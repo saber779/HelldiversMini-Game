@@ -1,0 +1,76 @@
+Shader "MiniHelldivers/EnvironmentSurface"
+{
+    Properties
+    {
+        _BaseMap("Albedo", 2D) = "white" {}
+        _BumpMap("Normal", 2D) = "bump" {}
+        _BaseColor("Tint", Color) = (1,1,1,1)
+        _BumpScale("Normal Strength", Float) = 0.55
+        _Triplanar("World Rock Mapping", Float) = 0
+        _Smoothness("Smoothness", Float) = 0.08
+        _Cutoff("Cutoff", Float) = 0.38
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
+        Pass
+        {
+            Tags { "LightMode"="UniversalForward" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fog
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+            CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST; half4 _BaseColor; half _BumpScale; half _Triplanar; half _Smoothness; half _Cutoff;
+            CBUFFER_END
+            struct A { float4 positionOS:POSITION; float3 normalOS:NORMAL; float4 tangentOS:TANGENT; float2 uv:TEXCOORD0; half4 color:COLOR; };
+            struct V { float4 positionCS:SV_POSITION; float3 world:TEXCOORD0; half3 normal:TEXCOORD1; half3 tangent:TEXCOORD2; half3 bitangent:TEXCOORD3; float2 uv:TEXCOORD4; half4 color:COLOR; half fog:TEXCOORD5; };
+            V vert(A v)
+            {
+                V o; o.world=TransformObjectToWorld(v.positionOS.xyz); o.positionCS=TransformWorldToHClip(o.world);
+                VertexNormalInputs n=GetVertexNormalInputs(v.normalOS,v.tangentOS);
+                o.normal=n.normalWS; o.tangent=n.tangentWS; o.bitangent=n.bitangentWS;
+                o.uv=TRANSFORM_TEX(v.uv,_BaseMap); o.color=v.color; o.fog=ComputeFogFactor(o.positionCS.z); return o;
+            }
+            half4 frag(V v):SV_Target
+            {
+                half3 normal=normalize(v.normal); half3 albedo;
+                if (_Triplanar>.5)
+                {
+                    float3 w=pow(abs(normal),4); w/=max(dot(w,1),.001);
+                    albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,v.world.zy*.34).rgb*w.x
+                        +SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,v.world.xz*.34).rgb*w.y
+                        +SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,v.world.xy*.34).rgb*w.z;
+                    half3 nx=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,v.world.zy*.34),_BumpScale);
+                    half3 ny=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,v.world.xz*.34),_BumpScale);
+                    half3 nz=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,v.world.xy*.34),_BumpScale);
+                    normal=normalize(normal+half3(0,nx.y,nx.x)*w.x+half3(ny.x,0,ny.y)*w.y+half3(nz.x,nz.y,0)*w.z);
+                }
+                else
+                {
+                    albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,v.uv).rgb;
+                    half3 bump=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,v.uv),_BumpScale);
+                    normal=normalize(v.tangent*bump.x+v.bitangent*bump.y+normal*bump.z);
+                }
+                albedo*=_BaseColor.rgb*lerp(half3(1,1,1),v.color.rgb,.45);
+                InputData data=(InputData)0;data.positionWS=v.world;data.normalWS=normal;
+                data.viewDirectionWS=normalize(_WorldSpaceCameraPos-v.world);data.shadowCoord=TransformWorldToShadowCoord(v.world);
+                data.bakedGI=max(SampleSH(normal),half3(.16,.17,.15));data.shadowMask=half4(1,1,1,1);
+                data.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(v.positionCS);
+                SurfaceData surface=(SurfaceData)0;surface.albedo=albedo;surface.smoothness=_Smoothness;
+                surface.occlusion=1;surface.alpha=1;
+                half3 result=UniversalFragmentPBR(data,surface).rgb;
+                return half4(MixFog(result,v.fog),1);
+            }
+            ENDHLSL
+        }
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+    }
+}

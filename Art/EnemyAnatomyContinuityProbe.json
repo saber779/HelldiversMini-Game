@@ -1,0 +1,241 @@
+{
+  "Scavenger": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": null,
+    "connectors": [
+      "Neck membrane"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 79,
+    "bones": 28
+  },
+  "Warrior": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 92,
+    "bones": 31
+  },
+  "Charger": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 86,
+    "bones": 21
+  },
+  "Hunter": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0.106,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 86,
+    "bones": 29
+  },
+  "BileSpewer": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0.59,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 74,
+    "bones": 27
+  },
+  "Titan": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0.252,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 68,
+    "bones": 21
+  },
+  "HiveGuard": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 96,
+    "bones": 31
+  },
+  "BroodCommander": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003",
+      "Commander flared neck shield",
+      "Commander flared neck shield.001"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 122,
+    "bones": 31
+  },
+  "Stalker": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0.106,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 86,
+    "bones": 29
+  },
+  "Shrieker": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0.106,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 86,
+    "bones": 29
+  },
+  "PheromoneCaller": {
+    "organic": true,
+    "body_to_head_gap_without_connectors_m": 0.59,
+    "connectors": [
+      "Continuous articulated neck",
+      "Layered throat carapace",
+      "Layered throat carapace.001",
+      "Layered throat carapace.002",
+      "Layered throat carapace.003"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 98,
+    "bones": 27
+  },
+  "Trooper": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [],
+    "missing_connector_warning": false,
+    "editable_parts": 65,
+    "bones": 15
+  },
+  "Berserker": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0.0615,
+    "connectors": [
+      "Recessed neck piston",
+      "Neck articulated collar",
+      "Neck articulated collar.001",
+      "Neck articulated collar.002"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 125,
+    "bones": 15
+  },
+  "Devastator": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [
+      "Recessed neck piston",
+      "Neck articulated collar",
+      "Neck articulated collar.001",
+      "Neck articulated collar.002"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 101,
+    "bones": 15
+  },
+  "ScoutStrider": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [],
+    "missing_connector_warning": false,
+    "editable_parts": 61,
+    "bones": 11
+  },
+  "Hulk": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [
+      "Recessed neck piston",
+      "Neck articulated collar",
+      "Neck articulated collar.001",
+      "Neck articulated collar.002"
+    ],
+    "missing_connector_warning": false,
+    "editable_parts": 127,
+    "bones": 15
+  },
+  "RocketTrooper": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [],
+    "missing_connector_warning": false,
+    "editable_parts": 73,
+    "bones": 15
+  },
+  "RocketDevastator": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": 0,
+    "connectors": [],
+    "missing_connector_warning": false,
+    "editable_parts": 75,
+    "bones": 15
+  },
+  "AnnihilatorTank": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": null,
+    "connectors": [],
+    "missing_connector_warning": false,
+    "editable_parts": 117,
+    "bones": 17
+  },
+  "Gunship": {
+    "organic": false,
+    "body_to_head_gap_without_connectors_m": null,
+    "connectors": [],
+    "missing_connector_warning": false,
+    "editable_parts": 22,
+    "bones": 5
+  }
+}

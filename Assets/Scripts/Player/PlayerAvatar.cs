@@ -7,6 +7,16 @@ namespace MiniHelldivers
     {
         private const string ModelResourcePath = "Player/TokaiTeio/source/1003_Tokai Teio";
         private const float TargetHeight = 1.78f;
+        private static readonly Dictionary<string, Material> avatarMaterials = new Dictionary<string, Material>();
+
+        private sealed class SecondaryBone
+        {
+            internal Transform Bone;
+            internal Quaternion RestRotation;
+            internal Vector3 Offset;
+            internal Vector3 Velocity;
+            internal int Kind;
+        }
 
         private PlayerController player;
         private Transform poseRoot;
@@ -20,6 +30,8 @@ namespace MiniHelldivers
         private Transform thighRight;
         private Transform kneeLeft;
         private Transform kneeRight;
+        private Transform footLeft;
+        private Transform footRight;
         private Transform shoulderLeft;
         private Transform shoulderRight;
         private Transform armLeft;
@@ -31,17 +43,73 @@ namespace MiniHelldivers
         private Transform tailRoot;
         private Transform weaponMount;
         private readonly Dictionary<Transform, Quaternion> baseRotations = new Dictionary<Transform, Quaternion>();
+        private readonly Dictionary<string, Transform> boneLookup = new Dictionary<string, Transform>();
         private readonly Dictionary<Transform, Vector3> basePositions = new Dictionary<Transform, Vector3>();
+        private readonly Dictionary<Transform, Quaternion> previousPose = new Dictionary<Transform, Quaternion>();
+        private readonly List<SecondaryBone> secondaryBones = new List<SecondaryBone>();
+        private readonly List<FingerJoint> fingers = new List<FingerJoint>();
+        private sealed class FingerJoint
+        {
+            internal Transform Bone;
+            internal Quaternion Rest;
+            internal Vector3 Axis;
+            internal int Segment;
+            internal bool Left, Index, Thumb;
+        }
         private float locomotionPhase;
         private float idlePhase;
         private float diveBlend;
+        private float crouchBlend;
+        private float proneBlend;
+        private float crouchBlendVelocity, proneBlendVelocity;
         private float lastDivePitch;
         private float throwGestureTimer;
         private float meleeGestureTimer;
         private bool throwAimActive;
         private bool initialized;
+        private float locomotionBlend;
+        private float runBlend;
+        private float airBlend;
+        private Vector3 smoothedMovementDirection = Vector3.forward;
+        private Vector3 smoothedMovementVelocity;
+        private readonly PlayerMotionTransitions motionTransitions = new PlayerMotionTransitions();
+        internal PlayerMotionTransitions MotionTransitions { get { return motionTransitions; } }
+        private float jumpGestureTimer;
+        private float landingCompression;
+        private float previousVerticalSpeed;
+        private bool wasAirborne;
+        private bool facingInitialized;
+        private float previousFacingYaw, turnLean;
+        private float diveHeading;
+        private float diveRecovery;
+        private PlayerFootPlacement footPlacement;
+        internal PlayerFootPlacement FootPlacement { get { return footPlacement; } }
+        private Quaternion wristToAttachment;
+        private Vector3 wristAttachmentOffset;
+        private float raisedWeaponBlend;
+        internal float RaisedWeaponBlend { get { return raisedWeaponBlend; } }
+        private Vector3 heldPosition;
+        private Quaternion heldRotation;
+        private bool holdingPoseInitialized;
+        private Vector3 heldLeftTarget;
+        private Vector3 heldLeftPosition;
+        private Quaternion heldLeftRotation;
+        private bool hasFinalHandTargets;
+        private bool holdingLeftInitialized;
+        private bool stanceChestInitialized;
+        private Vector3 previousStanceChest;
+        private float previousHandCrouchBlend, previousHandProneBlend;
+        private bool returningSupportHand;
+        private float supportHandReturnTime;
+        private bool finalArmsInitialized;
+        private Quaternion finalArmRight, finalElbowRight, finalArmLeft, finalElbowLeft;
+        private PlayerActionAnimation actionAnimation;
+        internal PlayerActionAnimation ActionAnimation { get { return actionAnimation; } }
 
         public Transform RightHandAnchor { get; private set; }
+        public Transform LeftHandAnchor { get { return wristLeft; } }
+        public void PlayJumpGesture() { jumpGestureTimer = 0.18f; }
+        public void PlayDamageGesture(float damage) { motionTransitions.Hit(damage); }
 
         public void PlayBeaconThrowGesture()
         {
@@ -64,7 +132,8 @@ namespace MiniHelldivers
             out PlayerAvatar avatar,
             out Transform weaponMount)
         {
-            GameObject source = Resources.Load<GameObject>(ModelResourcePath);
+            GameObject source = DeploymentAssets.Load<GameObject>("Player/TokaiTeio/refined/TokaiTeio_Refined")
+                ?? DeploymentAssets.Load<GameObject>(ModelResourcePath);
             if (source == null)
             {
                 avatar = null;
@@ -88,8 +157,20 @@ namespace MiniHelldivers
             avatar.FitToCharacterHeight();
             avatar.CreatePosePivot(parent);
             avatar.CaptureBones();
+            avatar.footPlacement = new PlayerFootPlacement(owner, avatar.transform,
+                avatar.thighLeft, avatar.kneeLeft, avatar.footLeft, avatar.thighRight, avatar.kneeRight, avatar.footRight);
+            if (avatar.wristRight != null && avatar.RightHandAnchor != null)
+            {
+                avatar.wristToAttachment = Quaternion.Inverse(avatar.wristRight.rotation) * avatar.RightHandAnchor.rotation;
+                avatar.wristAttachmentOffset = avatar.wristRight.InverseTransformPoint(avatar.RightHandAnchor.position);
+            }
             avatar.ApplyTextures();
+            avatar.CaptureSecondaryBones();
+            avatar.CaptureFingers();
             avatar.BuildWeaponMount(parent, out weaponMount);
+            avatar.actionAnimation = new PlayerActionAnimation();
+            if (!avatar.actionAnimation.Initialize(avatar, avatar.armRight, avatar.elbowRight, avatar.wristRight,
+                avatar.armLeft, avatar.elbowLeft, avatar.wristLeft)) avatar.actionAnimation = null;
             avatar.initialized = true;
             return true;
         }
@@ -111,43 +192,111 @@ namespace MiniHelldivers
             }
 
             float desiredDive = diving ? 1f : 0f;
+            PlayerStance stance = player != null ? player.Stance : PlayerStance.Standing;
+            crouchBlend = PlayerMotionTransitions.StanceWeight(crouchBlend, stance == PlayerStance.Crouching, ref crouchBlendVelocity, deltaTime);
+            proneBlend = PlayerMotionTransitions.StanceWeight(proneBlend, stance == PlayerStance.Prone, ref proneBlendVelocity, deltaTime);
             diveBlend = Mathf.MoveTowards(diveBlend, desiredDive, deltaTime * (diving ? 7f : 4.5f));
             if (diving)
             {
-                lastDivePitch = divePitch;
+                lastDivePitch = Mathf.Lerp(42f, 84f, Mathf.InverseLerp(-40f, 78f, divePitch));
             }
-            idlePhase += deltaTime * (running ? 10.5f : 7.4f);
-            locomotionPhase += deltaTime
-                * Mathf.Lerp(3.2f, running ? 12.4f : 9.2f, normalizedSpeed)
-                * Mathf.Max(0.2f, normalizedSpeed);
+            float poseSmoothing = 1f - Mathf.Exp(-deltaTime * 10f);
+            Vector3 localMotion = player != null ? player.LocalMovementVelocity : Vector3.forward * normalizedSpeed * 7.2f;
+            localMotion.y = 0f;
+            Vector3 actualVelocity = player != null ? player.transform.TransformDirection(localMotion) : localMotion;
+            // Keep the filter in world space. A local-space history rotates with
+            // the camera and invents a sideways step when turning while moving.
+            if (Vector3.Dot(smoothedMovementVelocity, actualVelocity) < 0f)
+                smoothedMovementVelocity = actualVelocity;
+            else smoothedMovementVelocity = Vector3.Lerp(smoothedMovementVelocity, actualVelocity, poseSmoothing);
+            Vector3 filteredLocal = player != null ? player.transform.InverseTransformDirection(smoothedMovementVelocity) : smoothedMovementVelocity;
+            if (filteredLocal.sqrMagnitude > .01f) smoothedMovementDirection = filteredLocal.normalized;
+            motionTransitions.Tick(player != null ? player.transform : transform, actualVelocity, !airborne, diving, deltaTime);
+            Vector3 inertiaLean = motionTransitions.Lean;
+            float facingYaw = player != null ? player.transform.eulerAngles.y : transform.eulerAngles.y;
+            float yawDelta = facingInitialized ? Mathf.DeltaAngle(previousFacingYaw, facingYaw) : 0f;
+            previousFacingYaw = facingYaw; facingInitialized = true;
+            turnLean = Mathf.Lerp(turnLean, Mathf.Clamp(-yawDelta / Mathf.Max(.001f, deltaTime) * .008f, -4f, 4f), poseSmoothing);
+            float wading = player != null ? Mathf.InverseLerp(.25f, PlayerController.SafeWadingDepth, player.WaterImmersionDepth) : 0f;
+            runBlend = Mathf.Lerp(runBlend, running ? 1f - wading * .85f : 0f, poseSmoothing);
+            airBlend = Mathf.Lerp(airBlend, airborne ? 1f : 0f, poseSmoothing);
+            float verticalSpeed = player != null ? player.VerticalSpeed : 0f;
+            if (wasAirborne && !airborne && !diving)
+                landingCompression = Mathf.Clamp01(-previousVerticalSpeed / 8f);
+            previousVerticalSpeed = verticalSpeed;
+            wasAirborne = airborne;
+            landingCompression = Mathf.MoveTowards(landingCompression, 0f, deltaTime * 3.8f);
+            jumpGestureTimer = Mathf.Max(0f, jumpGestureTimer - deltaTime);
+            float jumpPush = Mathf.Sin(Mathf.Clamp01(jumpGestureTimer / 0.18f) * Mathf.PI) * (1f - diveBlend);
+            idlePhase += deltaTime * Mathf.Lerp(7.4f, 10.5f, runBlend);
+            // Continuous phase and stride smooth fatigue, slopes and start/stop transitions.
+            float horizontalSpeed = Mathf.Clamp01(normalizedSpeed) * 7.2f;
+            float cycleDistance = Mathf.Lerp(Mathf.Lerp(PlayerFootPlacement.CycleDistance(runBlend), 1.35f, crouchBlend), 1.05f, proneBlend);
+            locomotionPhase += horizontalSpeed * deltaTime / (cycleDistance
+                * (footPlacement != null ? footPlacement.StrideMultiplier : 1f)) * Mathf.PI * 2f
+                * (1f - airBlend * 0.85f) * (1f - diveBlend);
 
-            float locomotion = Mathf.Clamp01(normalizedSpeed);
-            float stride = Mathf.Lerp(19f, running ? 43f : 33f, locomotion);
-            float leftSwing = Mathf.Sin(locomotionPhase) * stride * locomotion;
-            float rightSwing = -leftSwing;
-            float kneeBendLeft = Mathf.Max(0f, -Mathf.Sin(locomotionPhase)) * stride * 1.08f * locomotion;
-            float kneeBendRight = Mathf.Max(0f, -Mathf.Sin(locomotionPhase + Mathf.PI)) * stride * 1.08f * locomotion;
+            locomotionBlend = Mathf.Lerp(locomotionBlend, Mathf.Clamp01(normalizedSpeed),
+                1f - Mathf.Exp(-deltaTime * 12f));
+            float locomotion = locomotionBlend * (1f - diveBlend) * (1f - airBlend * 0.88f);
+            Transform rotationRoot = poseRoot != null ? poseRoot : visualRoot;
+            if (diving) diveRecovery = player != null && player.IsDiveLanding
+                ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 1f, player.DiveLandingProgress)) : 0f;
+            else if (diveBlend <= 0f) diveRecovery = 0f;
+            float recovery = diveRecovery;
+            Vector3 diveDirection = player != null ? player.LocalDiveDirection : Vector3.forward;
+            if (diving && diveDirection.sqrMagnitude > 0.01f)
+                diveHeading = Mathf.LerpAngle(diveHeading, Mathf.Atan2(diveDirection.x, diveDirection.z) * Mathf.Rad2Deg, poseSmoothing);
+            float groundProne = proneBlend * 88f;
+            float bodyPitch = Mathf.Lerp(diveBlend * lastDivePitch, groundProne, proneBlend)
+                + locomotion * Mathf.Lerp(3.5f, 9f, runBlend) * (1f - proneBlend) + landingCompression * 8f + inertiaLean.x * (1f - proneBlend);
+            Vector3 surfaceNormal = footPlacement != null ? footPlacement.SupportNormal : Vector3.up;
+            Vector3 localNormal = player != null ? player.transform.InverseTransformDirection(surfaceNormal) : surfaceNormal;
+            float slopeLean = Mathf.Clamp(Mathf.Atan2(-localNormal.z, localNormal.y) * Mathf.Rad2Deg, -25f, 25f) * .22f * locomotion * (1f - proneBlend) * (1f - airBlend);
+            bodyPitch += slopeLean;
+            rotationRoot.localRotation = Quaternion.Euler(bodyPitch,
+                diveHeading * diveBlend * (1f - recovery), ((-smoothedMovementDirection.x * 3f + turnLean) * locomotion + inertiaLean.z) * (1f - proneBlend));
+            if (poseRoot != null)
+                poseRoot.localPosition = new Vector3(0f, 0.95f - crouchBlend * .32f - proneBlend * .59f
+                    - diveBlend * (airborne ? .12f : .50f) * (1f - proneBlend)
+                    + (1f - Mathf.Cos(locomotionPhase * 2f)) * 0.013f * locomotion
+                    - locomotion * Mathf.Lerp(.018f, .065f, runBlend)
+                    + (footPlacement != null ? footPlacement.VisualOffset : 0f)
+                    - landingCompression * 0.105f - jumpPush * 0.045f - motionTransitions.Compression, 0f);
+            float stride = Mathf.Lerp(28f, 43f, runBlend);
+            float leftPhase = Mathf.Repeat(locomotionPhase / (Mathf.PI * 2f), 1f);
+            float rightPhase = Mathf.Repeat(leftPhase + 0.5f, 1f);
+            float leftSwing = GaitSwing(leftPhase) * stride * locomotion;
+            float rightSwing = GaitSwing(rightPhase) * stride * locomotion;
+            float kneeBendLeft = GaitLift(leftPhase) * Mathf.Lerp(38f, 72f, runBlend) * locomotion;
+            float kneeBendRight = GaitLift(rightPhase) * Mathf.Lerp(38f, 72f, runBlend) * locomotion;
+            float jumpTuck = airBlend * Mathf.Lerp(5f, 22f, Mathf.InverseLerp(-3f, 5.5f, verticalSpeed)) * (1f - diveBlend);
 
-            float airBlend = airborne ? 1f : 0f;
             float idleBreath = Mathf.Sin(idlePhase * 0.34f) * 1.4f;
             float armHold = aiming ? 63f : 49f;
 
-            ApplyRotation(hips, new Vector3(0f, leftSwing * 0.12f, 0f));
+            ApplyRotation(hips, new Vector3(landingCompression * 6f, leftSwing * 0.11f, leftSwing * 0.045f));
             ApplyRotation(spine, new Vector3(
-                idleBreath + locomotion * (running ? 8f : 5f) + diveBlend * 16f,
+                idleBreath + locomotion * Mathf.Lerp(5f, 7f, runBlend) + diveBlend * 6f,
                 -leftSwing * 0.035f,
                 -Mathf.Sin(locomotionPhase * 2f) * 1.2f));
             ApplyRotation(chest, new Vector3(
-                locomotion * (running ? 5f : 3f) + diveBlend * 12f,
+                locomotion * Mathf.Lerp(3f, 4f, runBlend) + diveBlend * 4f,
                 leftSwing * 0.025f,
                 0f));
-            ApplyRotation(neck, new Vector3(-diveBlend * 18f, 0f, 0f));
-            ApplyRotation(head, new Vector3(-diveBlend * 14f, Mathf.Sin(idlePhase * 0.25f) * 1.3f, 0f));
+            ApplyRotation(neck, new Vector3(-diveBlend * 35f, 0f, 0f));
+            ApplyRotation(head, new Vector3(-diveBlend * 40f, Mathf.Sin(idlePhase * 0.25f) * 1.3f, 0f));
 
-            ApplyRotation(thighLeft, new Vector3(leftSwing + airBlend * 9f + diveBlend * 14f, 0f, 0f));
-            ApplyRotation(thighRight, new Vector3(rightSwing + airBlend * 9f + diveBlend * 14f, 0f, 0f));
-            ApplyRotation(kneeLeft, new Vector3(-kneeBendLeft - airBlend * 20f - diveBlend * 10f, 0f, 0f));
-            ApplyRotation(kneeRight, new Vector3(-kneeBendRight - airBlend * 20f - diveBlend * 10f, 0f, 0f));
+            float forwardStride = Mathf.Clamp(smoothedMovementDirection.z, -1f, 1f);
+            float strafe = smoothedMovementDirection.x;
+            ApplyRotation(thighLeft, new Vector3(leftSwing * forwardStride + jumpTuck - diveBlend * 11f - landingCompression * 15f - jumpPush * 9f,
+                0f, -strafe * leftSwing * 0.55f));
+            ApplyRotation(thighRight, new Vector3(rightSwing * forwardStride + jumpTuck * 0.75f - diveBlend * 8f - landingCompression * 15f - jumpPush * 9f,
+                0f, -strafe * rightSwing * 0.55f));
+            ApplyRotation(kneeLeft, new Vector3(-kneeBendLeft - jumpTuck * 1.7f - diveBlend * (10f + recovery * 46f) - landingCompression * 28f - jumpPush * 16f, 0f, 0f));
+            ApplyRotation(kneeRight, new Vector3(-kneeBendRight - jumpTuck * 1.35f - diveBlend * (10f + recovery * 32f) - landingCompression * 28f - jumpPush * 16f, 0f, 0f));
+            ApplyRotation(footLeft, new Vector3(kneeBendLeft * 0.35f - leftSwing * 0.16f, 0f, 0f));
+            ApplyRotation(footRight, new Vector3(kneeBendRight * 0.35f - rightSwing * 0.16f, 0f, 0f));
 
             Vector3 forwardAxis = visualRoot.forward;
             ApplyWorldRotation(
@@ -235,62 +384,375 @@ namespace MiniHelldivers
                     new Vector3(-12f * strike, 0f, 0f));
             }
 
-            if (twoHanded
-                && !diving
-                && !meleeGesture
-                && chest != null
-                && wristLeft != null
-                && wristRight != null)
-            {
-                Vector3 chestPosition = chest.position;
-                Vector3 aimDirection = aimPoint - chestPosition;
-                if (aimDirection.sqrMagnitude < 0.01f)
-                {
-                    aimDirection = visualRoot.forward;
-                }
-                aimDirection.Normalize();
-
-                Vector3 bodyRight = visualRoot.right;
-                Vector3 bodyUp = visualRoot.up;
-                float gripBob = Mathf.Sin(locomotionPhase) * 0.018f * locomotion;
-                Vector3 rightHandTarget = chestPosition
-                    + aimDirection * (0.49f + gripBob)
-                    + bodyRight * 0.21f
-                    - bodyUp * 0.015f;
-                Vector3 leftHandTarget = chestPosition
-                    + aimDirection * (0.76f + gripBob)
-                    + bodyRight * 0.18f
-                    - bodyUp * 0.025f;
-                SolveArmIk(armRight, elbowRight, wristRight, rightHandTarget);
-                SolveArmIk(armLeft, elbowLeft, wristLeft, leftHandTarget);
-            }
-
             if (tailRoot != null)
             {
-                float speed = locomotion * (running ? 24f : 12f);
+                float speed = locomotion * Mathf.Lerp(12f, 21f, runBlend);
                 ApplyRotation(tailRoot, new Vector3(
                     speed + Mathf.Sin(locomotionPhase * 0.7f) * 6f * locomotion,
                     Mathf.Sin(locomotionPhase * 0.45f) * 8f * locomotion,
                     0f));
             }
-
-            float bodyLean = diveBlend * lastDivePitch + locomotion * (running ? 8f : 4f);
-            Transform rotationRoot = poseRoot != null ? poseRoot : visualRoot;
-            rotationRoot.localRotation = Quaternion.Euler(bodyLean, 0f, 0f);
-            if (poseRoot != null)
+            bool reloadAction = player != null && player.Weapon != null && player.Weapon.IsReloading;
+            bool fireAction = player != null && player.Weapon != null && player.Weapon.IsFiringRecently;
+            if (actionAnimation != null && !meleeGesture)
+                actionAnimation.Sample(Mathf.Lerp(Mathf.Min(locomotionBlend, .6f), 1f, runBlend)
+                    * Mathf.Clamp01(locomotionBlend / .12f), leftPhase, airborne, diving,
+                    aiming || fireAction, twoHanded, reloadAction, reloadAction ? player.Weapon.ReloadProgress : 0f,
+                    throwAimActive, throwGestureTimer > 0f ? 1f - throwGestureTimer / 0.75f : -1f, deltaTime,
+                    smoothedMovementDirection, yawDelta, verticalSpeed, player != null && player.IsDiveLanding,
+                    player != null ? player.DiveLandingProgress : 0f, stance);
+            if (!meleeGesture) ConstrainHeldItem(twoHanded, aiming, aimPoint, locomotion, deltaTime);
+            // Apply after the graph's hand pass and before smoothing, then solve
+            // contacts again. This brace never changes the aim camera.
+            if (chest != null && motionTransitions.DamageResponse > 0f)
+                chest.localRotation *= Quaternion.Euler(-3.5f * motionTransitions.DamageResponse,
+                    0f, 1.8f * motionTransitions.DamageResponse);
+            // Smooth authored transitions, then restore final ground and hand
+            // contacts so interpolation cannot pull boots or palms off their targets.
+            SmoothJointTransitions(deltaTime);
+            if (footPlacement != null)
             {
-                poseRoot.localPosition = new Vector3(
-                    0f,
-                    0.95f
-                        - diveBlend * 0.06f
-                        + Mathf.Abs(Mathf.Sin(locomotionPhase)) * 0.02f * locomotion,
-                    0f);
+                if (!airborne && !diving && player != null && !player.IsProne && proneBlend < .35f && player.UseGroundFootIk)
+                {
+                    float pelvisDelta = footPlacement.Tick(rotationRoot, leftPhase, Mathf.Min(locomotion, Mathf.Clamp01(normalizedSpeed)), runBlend,
+                        smoothedMovementDirection, deltaTime, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, .03f, proneBlend)), crouchBlend);
+                    heldPosition += player.transform.InverseTransformVector(Vector3.up * pelvisDelta);
+                    heldLeftTarget += Vector3.up * pelvisDelta;
+                }
+                else footPlacement.Reset(deltaTime, true);
+            }
+            if (!meleeGesture) FinalizeHandContacts(twoHanded, throwGestureTimer > 0f, deltaTime);
+            if (!meleeGesture && player != null) AttachHeldItem(twoHanded, throwGestureTimer > 0f,
+                player.transform.rotation * heldRotation);
+            UpdateFingerGrip(twoHanded, aiming, deltaTime);
+            UpdateSecondaryMotion(locomotion, running, deltaTime);
+            // Blend the next frame from the pose that was actually rendered,
+            // including ground IK. Retaining the pre-IK pose snaps the knees when
+            // a stair briefly loses capsule contact or a player steps off an edge.
+            foreach (var entry in baseRotations)
+                if (entry.Key != null) previousPose[entry.Key] = entry.Key.localRotation;
+            if (meleeGesture)
+            {
+                finalArmRight = armRight.localRotation; finalElbowRight = elbowRight.localRotation;
+                finalArmLeft = armLeft.localRotation; finalElbowLeft = elbowLeft.localRotation;
+            }
+        }
+
+        private void ConstrainHeldItem(bool gun, bool aiming, Vector3 aimPoint, float locomotion, float dt)
+        {
+            hasFinalHandTargets = false;
+            if (chest == null || wristRight == null || weaponMount == null || player == null) return;
+            Vector3 chestLocal = player.transform.InverseTransformPoint(chest.position);
+            bool stanceChanging = Mathf.Abs(previousHandCrouchBlend - crouchBlend) > .0001f
+                || Mathf.Abs(previousHandProneBlend - proneBlend) > .0001f;
+            if (stanceChestInitialized && stanceChanging)
+            {
+                // A prone-to-standing chest travels faster than the fine hand
+                // target smoothing. Transport both grips with the body first,
+                // then blend their offsets; otherwise the rifle stays behind on
+                // the floor and the support arm cannot reach it during recovery.
+                Vector3 transport = chestLocal - previousStanceChest;
+                if (holdingPoseInitialized) heldPosition += transport;
+                if (holdingLeftInitialized) heldLeftPosition += transport;
+            }
+            previousStanceChest = chestLocal; stanceChestInitialized = true;
+            previousHandCrouchBlend = crouchBlend; previousHandProneBlend = proneBlend;
+            bool throwing = throwGestureTimer > 0f;
+            Vector3 forward = Vector3.Slerp(player.transform.forward, visualRoot.forward, diveBlend);
+            Vector3 right = Vector3.Slerp(player.transform.right, visualRoot.right, diveBlend);
+            Vector3 up = Vector3.Slerp(Vector3.up, visualRoot.up, diveBlend);
+            float belly = proneBlend * (player.IsDiving ? diveRecovery : 1f);
+            forward = Vector3.Slerp(forward, player.transform.forward, belly);
+            right = Vector3.Slerp(right, player.transform.right, belly);
+            up = Vector3.Slerp(up, Vector3.up, belly);
+            Vector3 aim = (aimPoint - chest.position).normalized;
+            if (aim.sqrMagnitude < 0.1f) aim = forward;
+            bool reload = gun && !throwing && player.Weapon != null && player.Weapon.IsReloading;
+            bool raising = gun && !reload && (aiming || player.Weapon != null && player.Weapon.IsFiringRecently);
+            raisedWeaponBlend = Mathf.MoveTowards(raisedWeaponBlend, raising ? 1f : 0f, dt * (raising ? 8f : 4.5f));
+            Vector3 hand;
+            Quaternion rotation;
+            if (gun && !throwing)
+            {
+                // Low ready: the stock sits under the right armpit, with the
+                // receiver below the upper arm and the muzzle slightly lowered.
+                Vector3 carry = (forward * .78f - right * .56f - up * .18f).normalized;
+                rotation = Quaternion.LookRotation(Vector3.Slerp(carry, aim, raisedWeaponBlend), up);
+                // Keep the receiver on the right shoulder line and ahead of the
+                // torso. The old central, rearward aim target put the stock through
+                // the chest/cape even when both hand constraints were satisfied.
+                hand = chest.position + right * Mathf.Lerp(.15f, .18f, raisedWeaponBlend)
+                    + forward * Mathf.Lerp(.10f, .14f, raisedWeaponBlend)
+                    - up * Mathf.Lerp(.12f, .015f, raisedWeaponBlend);
+                float carryMotion = locomotion * (1f - raisedWeaponBlend)
+                    * (player.Weapon != null && player.Weapon.IsReloading ? .2f : 1f);
+                hand += right * Mathf.Sin(locomotionPhase) * Mathf.Lerp(.008f, .022f, runBlend) * carryMotion
+                    + up * Mathf.Sin(locomotionPhase * 2f) * Mathf.Lerp(.012f, .033f, runBlend) * carryMotion
+                    + forward * Mathf.Cos(locomotionPhase) * Mathf.Lerp(.018f, .042f, runBlend) * carryMotion;
+                rotation *= Quaternion.Euler(Mathf.Sin(locomotionPhase) * 4f * carryMotion,
+                    Mathf.Sin(locomotionPhase) * 3f * carryMotion, Mathf.Cos(locomotionPhase) * 2f * carryMotion);
+                if (reload)
+                {
+                    float service = PoseMath.Envelope(player.Weapon.ReloadProgress, .12f, .92f);
+                    // Tilt the receiver toward the supporting hand while keeping
+                    // the right grip and stock at their existing shoulder line.
+                    hand -= up * (.025f * service);
+                    rotation *= Quaternion.Euler(0f, 5f * service, -7f * service);
+                }
+                if (belly > 0f)
+                {
+                    Vector3 proneHand = chest.position + right * .18f + forward * .17f + Vector3.up * .025f;
+                    hand = Vector3.Lerp(hand, proneHand, belly);
+                    Vector3 proneAim = aiming || player.Weapon != null && player.Weapon.IsFiringRecently ? aim
+                        : (forward - Vector3.up * .06f).normalized;
+                    rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(proneAim, Vector3.up), belly);
+                }
+                // Follow the body's headward axis through flight. Both hands lift
+                // the rifle across and ahead of the head, then lower it as the
+                // character braces and stands. Raising the source clip alone is
+                // insufficient because the final hand constraints own the pose.
+                float overhead = diveBlend * (1f - Mathf.SmoothStep(0f, 1f, diveRecovery));
+                Vector3 overheadHand = chest.position + visualRoot.up * .35f
+                    + visualRoot.right * .21f - visualRoot.forward * .04f;
+                Quaternion overheadRotation = Quaternion.LookRotation(
+                    -visualRoot.right * .96f + visualRoot.up * .24f - visualRoot.forward * .10f, -visualRoot.forward);
+                hand = Vector3.Lerp(hand, overheadHand, overhead);
+                rotation = Quaternion.Slerp(rotation, overheadRotation, overhead);
+            }
+            else
+            {
+                float windup = throwAimActive ? 1f : 0f;
+                float follow = 0f;
+                if (throwing)
+                {
+                    float t = 1f - throwGestureTimer / 0.75f;
+                    windup = 1f - Mathf.SmoothStep(0f, 1f, t / 0.3f);
+                    follow = t < 0.36f ? Mathf.SmoothStep(0f, 1f, t / 0.36f)
+                        : t < 0.62f ? Mathf.Lerp(1f, 0.5f, Mathf.SmoothStep(0f, 1f, (t - 0.36f) / 0.26f))
+                        : Mathf.Lerp(0.5f, 0f, Mathf.SmoothStep(0f, 1f, (t - 0.62f) / 0.38f));
+                }
+                hand = chest.position + right * (0.26f + 0.06f * windup - 0.08f * follow)
+                    + forward * (0.13f - 0.19f * windup + 0.32f * follow)
+                    + up * (-0.18f + 0.32f * windup + 0.11f * follow);
+                rotation = Quaternion.LookRotation(Vector3.Slerp(forward, aim, windup), up)
+                    * Quaternion.Euler(-35f * windup + 25f * follow, 0f, -12f * windup);
+            }
+            Quaternion wristRotation = rotation * Quaternion.Inverse(wristToAttachment);
+            Vector3 attachmentOffset = wristRotation * Vector3.Scale(wristAttachmentOffset, wristRight.lossyScale);
+            Vector3 wristTarget = hand - attachmentOffset;
+            Vector3 localTarget = player.transform.InverseTransformPoint(wristTarget);
+            Quaternion localRotation = Quaternion.Inverse(player.transform.rotation) * rotation;
+            if (!holdingPoseInitialized) { heldPosition = localTarget; heldRotation = localRotation; holdingPoseInitialized = true; }
+            float blend = 1f - Mathf.Exp(-dt * 18f);
+            float handSpeed = Mathf.Lerp(1.6f, 3.4f, diveBlend);
+            heldPosition = Vector3.MoveTowards(heldPosition, Vector3.Lerp(heldPosition, localTarget, blend), dt * handSpeed);
+            heldRotation = Quaternion.Slerp(heldRotation, localRotation, blend);
+            Quaternion worldRotation = player.transform.rotation * heldRotation;
+            SolveArmIk(armRight, elbowRight, wristRight, player.transform.TransformPoint(heldPosition));
+            wristRight.rotation = worldRotation * Quaternion.Inverse(wristToAttachment);
+            AttachHeldItem(gun, throwing, worldRotation);
+            Vector3 leftTarget = gun && !throwing && player.Weapon != null && player.Weapon.SupportGrip != null
+                ? player.Weapon.SupportGrip.position
+                : chest.position - right * 0.25f + forward * 0.17f - up * 0.18f;
+            if (!gun && !throwing && !throwAimActive)
+                leftTarget += forward * Mathf.Sin(locomotionPhase + Mathf.PI) * .12f * locomotion
+                    + up * Mathf.Cos(locomotionPhase + Mathf.PI) * .035f * locomotion;
+            if (reload)
+            {
+                float t = player.Weapon.ReloadProgress;
+                Vector3 belt = hips.position - right * 0.17f + forward * 0.17f;
+                Transform magazine = player.Weapon.MagazineInteraction;
+                Transform bolt = player.Weapon.BoltInteraction;
+                Vector3 support = player.Weapon.SupportGrip != null ? player.Weapon.SupportGrip.position : leftTarget;
+                if (magazine != null)
+                    leftTarget = PlayerMotionTransitions.ReloadHand(t, support, magazine.position - up * .015f,
+                        belt, bolt != null ? bolt.position : support, up, -right);
+            }
+            if (reload || !gun || throwing) { returningSupportHand = true; supportHandReturnTime = .34f; }
+            else supportHandReturnTime = Mathf.Max(0f, supportHandReturnTime - dt);
+            // Smooth the target itself before the final contact solve. Smoothing
+            // only bone rotations gets undone by IK when a reload starts/cancels.
+            Vector3 desiredLeft = player.transform.InverseTransformPoint(leftTarget);
+            if (!holdingLeftInitialized) { heldLeftPosition = desiredLeft; holdingLeftInitialized = true; }
+            Vector3 smoothLeft = Vector3.Lerp(heldLeftPosition, desiredLeft, 1f - Mathf.Exp(-dt * 14f));
+            heldLeftPosition = Vector3.MoveTowards(heldLeftPosition, smoothLeft, dt * handSpeed);
+            leftTarget = player.transform.TransformPoint(heldLeftPosition);
+            if (returningSupportHand && gun && !reload && !throwing && player.Weapon.SupportGrip != null
+                && (Vector3.Distance(leftTarget, player.Weapon.SupportGrip.position) < .012f || supportHandReturnTime <= 0f))
+                returningSupportHand = false;
+            SolveArmIk(armLeft, elbowLeft, wristLeft, leftTarget);
+            if (gun && !reload && !throwing && wristLeft != null)
+            {
+                // Align the palm to the support grip, preserving the imported wrist basis.
+                Quaternion wristBasis = Quaternion.Inverse(wristToAttachment);
+                wristLeft.rotation = worldRotation * wristBasis * Quaternion.Euler(0f, 0f, 12f);
+            }
+            if (actionAnimation != null && actionAnimation.Active)
+            {
+                Vector3 rightPole = armRight.position + ArmPole(1f);
+                Vector3 leftPole = armLeft.position + ArmPole(-1f);
+                actionAnimation.ApplyHands(player.transform.TransformPoint(heldPosition), wristRight.rotation,
+                    leftTarget, wristLeft.rotation, rightPole, leftPole);
+                // The rig evaluates in the same graph as the clip. Reattach after its final
+                // solve so the gun follows the actual wrist, including reach constraints.
+                AttachHeldItem(gun, throwing, worldRotation);
+            }
+            heldLeftTarget = leftTarget;
+            heldLeftRotation = wristLeft.rotation;
+            hasFinalHandTargets = true;
+        }
+
+        private void FinalizeHandContacts(bool gun, bool throwing, float dt)
+        {
+            if (!hasFinalHandTargets) return;
+            Quaternion rotation = player.transform.rotation * heldRotation;
+            SolveArmIk(armRight, elbowRight, wristRight, player.transform.TransformPoint(heldPosition));
+            LimitFinalArm(armRight, elbowRight, ref finalArmRight, ref finalElbowRight, dt);
+            wristRight.rotation = rotation * Quaternion.Inverse(wristToAttachment);
+            AttachHeldItem(gun, throwing, rotation);
+            bool reload = player.Weapon != null && player.Weapon.IsReloading;
+            Vector3 target = gun && !throwing && !reload && !returningSupportHand && player.Weapon.SupportGrip != null
+                ? player.Weapon.SupportGrip.position : heldLeftTarget;
+            SolveArmIk(armLeft, elbowLeft, wristLeft, target);
+            LimitFinalArm(armLeft, elbowLeft, ref finalArmLeft, ref finalElbowLeft, dt);
+            wristLeft.rotation = heldLeftRotation;
+            finalArmsInitialized = true;
+        }
+
+        private void LimitFinalArm(Transform upper, Transform elbow, ref Quaternion previousUpper,
+            ref Quaternion previousElbow, float dt)
+        {
+            // Contact IK is the last writer. Bound its final rotations as well as
+            // the authored pose so action cancellation cannot snap a joint.
+            if (finalArmsInitialized)
+            {
+                upper.localRotation = Quaternion.RotateTowards(previousUpper, upper.localRotation, dt * 1200f);
+                elbow.localRotation = Quaternion.RotateTowards(previousElbow, elbow.localRotation, dt * 1200f);
+            }
+            previousUpper = upper.localRotation; previousElbow = elbow.localRotation;
+        }
+
+        private void AttachHeldItem(bool gun, bool throwing, Quaternion rotation)
+        {
+            if (weaponMount == null || wristRight == null || player == null) return;
+            Vector3 mountPoint = RightHandAnchor != null ? RightHandAnchor.position : wristRight.position;
+            weaponMount.SetPositionAndRotation(mountPoint, rotation);
+            if (gun && !throwing && player.Weapon != null && player.Weapon.RearGrip != null)
+                weaponMount.position += mountPoint - player.Weapon.RearGrip.position;
+        }
+
+        private void OnDestroy()
+        {
+            if (actionAnimation != null) actionAnimation.Dispose();
+        }
+
+        private void CaptureFingers()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                string suffix = side == 0 ? "L" : "R";
+                Transform index = FindBone("Index_01_" + suffix), pinky = FindBone("Pinky_01_" + suffix);
+                if (index == null || pinky == null) continue;
+                Vector3 across = (pinky.position - index.position).normalized;
+                foreach (string digit in new[] { "Index", "Middle", "Ring", "Pinky", "Thumb" })
+                    for (int segment = 1; segment <= 3; segment++)
+                    {
+                        Transform bone = FindBone(digit + "_0" + segment + "_" + suffix);
+                        if (bone == null) continue;
+                        fingers.Add(new FingerJoint { Bone = bone, Rest = bone.localRotation,
+                            Axis = bone.InverseTransformDirection(across) * (side == 0 ? 1f : -1f), Segment = segment,
+                            Left = side == 0, Index = digit == "Index", Thumb = digit == "Thumb" });
+                    }
+            }
+        }
+
+        private void UpdateFingerGrip(bool twoHanded, bool aiming, float dt)
+        {
+            bool reloading = player != null && player.Weapon != null && player.Weapon.IsReloading;
+            float progress = reloading ? player.Weapon.ReloadProgress : 0f;
+            foreach (FingerJoint finger in fingers)
+            {
+                float angle = finger.Thumb ? 18f : finger.Segment == 1 ? 32f : finger.Segment == 2 ? 52f : 24f;
+                if (finger.Index && !finger.Left) angle *= aiming ? 0.65f : 0.4f;
+                if (finger.Left && !twoHanded) angle *= 0.35f;
+                if (finger.Left && reloading) angle *= Mathf.Lerp(.3f, .8f, PlayerMotionTransitions.MagazineGrip(progress));
+                Quaternion desired = finger.Rest * Quaternion.AngleAxis(angle, finger.Axis);
+                finger.Bone.localRotation = Quaternion.Slerp(finger.Bone.localRotation, desired, 1f - Mathf.Exp(-dt * 18f));
+            }
+        }
+
+        private void SmoothJointTransitions(float deltaTime)
+        {
+            float blend = 1f - Mathf.Exp(-Mathf.Min(deltaTime, 0.1f) * 22f);
+            foreach (var entry in baseRotations)
+            {
+                Transform bone = entry.Key;
+                if (bone == null || bone == tailRoot) continue;
+                Quaternion previous;
+                if (!previousPose.TryGetValue(bone, out previous)) previous = entry.Value;
+                Quaternion smoothed = Quaternion.Slerp(previous, bone.localRotation, blend);
+                bone.localRotation = Quaternion.RotateTowards(previous, smoothed, deltaTime * 720f);
+                previousPose[bone] = bone.localRotation;
+            }
+        }
+
+        private static float GaitSwing(float phase)
+        {
+            const float stance = 0.62f;
+            return phase < stance ? Mathf.Lerp(1f, -1f, phase / stance)
+                : Mathf.Lerp(-1f, 1f, Mathf.SmoothStep(0f, 1f, (phase - stance) / (1f - stance)));
+        }
+
+        private static float GaitLift(float phase)
+        {
+            return phase < 0.62f ? 0f : Mathf.Sin((phase - 0.62f) / 0.38f * Mathf.PI);
+        }
+
+        private void CaptureSecondaryBones()
+        {
+            foreach (Transform bone in GetComponentsInChildren<Transform>())
+            {
+                string name = bone.name;
+                if (!name.EndsWith("_00", System.StringComparison.Ordinal)) continue;
+                int kind = name.StartsWith("Sp_He_Hair", System.StringComparison.Ordinal) ? 0
+                    : name.StartsWith("Sp_He_Ear", System.StringComparison.Ordinal) ? 1
+                    : name.StartsWith("Sp_Hi_MSkirt", System.StringComparison.Ordinal)
+                        || name.StartsWith("Sp_Ch_Mantle", System.StringComparison.Ordinal)
+                        || name.StartsWith("Sp_Ch_Ribbon", System.StringComparison.Ordinal) ? 2 : -1;
+                if (kind >= 0) secondaryBones.Add(new SecondaryBone
+                    { Bone = bone, RestRotation = bone.localRotation, Kind = kind });
+            }
+        }
+
+        private void UpdateSecondaryMotion(float movement, bool running, float deltaTime)
+        {
+            float step = Mathf.Min(deltaTime, 0.1f);
+            Vector3 localVelocity = player != null ? player.LocalMovementVelocity / 7.2f : Vector3.forward * movement;
+            for (int i = 0; i < secondaryBones.Count; i++)
+            {
+                SecondaryBone state = secondaryBones[i];
+                float phase = locomotionPhase * 0.6f + i * 0.73f;
+                float strength = state.Kind == 0 ? 5f : state.Kind == 1 ? 1.6f : 3.2f;
+                Vector3 desired = new Vector3(
+                    movement * strength * Mathf.Lerp(1f, 1.35f, runBlend) + Mathf.Sin(phase) * movement * 1.2f + diveBlend * strength,
+                    Mathf.Sin(phase * 0.7f) * (0.25f + movement) * (state.Kind == 1 ? 1.5f : 2f),
+                    -Mathf.Clamp(localVelocity.x, -1f, 1f) * strength * 0.6f);
+                // Analytic critically damped spring stays stable across varying frame times.
+                Vector3 displacement = state.Offset - desired;
+                Vector3 impulse = (state.Velocity + displacement * 10f) * step;
+                float decay = Mathf.Exp(-10f * step);
+                state.Offset = desired + (displacement + impulse) * decay;
+                state.Velocity = (state.Velocity - impulse * 10f) * decay;
+                state.Bone.localRotation = state.RestRotation * Quaternion.Euler(state.Offset);
             }
         }
 
         private void CaptureBones()
         {
-            hips = FindBone("Hips");
+            boneLookup.Clear();
+            foreach (Transform bone in GetComponentsInChildren<Transform>(true))
+                if (!boneLookup.ContainsKey(bone.name)) boneLookup.Add(bone.name, bone);
+            hips = FindBone("Hips") ?? FindBone("Hip") ?? FindBone("Pelvis");
             spine = FindBone("Spine");
             chest = FindBone("Chest");
             neck = FindBone("Neck");
@@ -299,6 +761,8 @@ namespace MiniHelldivers
             thighRight = FindBone("Thigh_R");
             kneeLeft = FindBone("Knee_L");
             kneeRight = FindBone("Knee_R");
+            footLeft = FindBone("Foot_L") ?? FindBone("Ankle_L");
+            footRight = FindBone("Foot_R") ?? FindBone("Ankle_R");
             shoulderLeft = FindBone("Shoulder_L");
             shoulderRight = FindBone("Shoulder_R");
             armLeft = FindBone("Arm_L");
@@ -321,6 +785,8 @@ namespace MiniHelldivers
                 thighRight,
                 kneeLeft,
                 kneeRight,
+                footLeft,
+                footRight,
                 shoulderLeft,
                 shoulderRight,
                 armLeft,
@@ -346,16 +812,7 @@ namespace MiniHelldivers
 
         private Transform FindBone(string boneName)
         {
-            Transform[] transforms = GetComponentsInChildren<Transform>(true);
-            for (int i = 0; i < transforms.Length; i++)
-            {
-                if (string.Equals(transforms[i].name, boneName, System.StringComparison.Ordinal))
-                {
-                    return transforms[i];
-                }
-            }
-
-            return null;
+            return boneLookup.TryGetValue(boneName, out Transform bone) ? bone : null;
         }
 
         private void ApplyRotation(Transform bone, Vector3 eulerOffset)
@@ -411,11 +868,21 @@ namespace MiniHelldivers
                 return;
             }
 
-            for (int iteration = 0; iteration < 9; iteration++)
-            {
-                RotateJointToward(upperArm, wrist, target, 24f);
-                RotateJointToward(elbow, wrist, target, 31f);
-            }
+            float side = upperArm == armLeft ? -1f : 1f;
+            float swing = Mathf.Sin(locomotionPhase + (side < 0f ? 0f : Mathf.PI))
+                * locomotionBlend * runBlend * (1f - raisedWeaponBlend) * .10f;
+            Vector3 pole = ArmPole(side) - visualRoot.forward * swing;
+            PoseMath.SolveTwoBone(upperArm, elbow, wrist, target, pole);
+        }
+
+        private Vector3 ArmPole(float side)
+        {
+            float overhead = diveBlend * (1f - Mathf.SmoothStep(0f, 1f, diveRecovery));
+            Vector3 tucked = visualRoot.right * side * .32f - visualRoot.forward * .30f - visualRoot.up * .55f;
+            Vector3 lifted = visualRoot.right * side * .48f - visualRoot.forward * .30f + visualRoot.up * .04f;
+            Vector3 result = Vector3.Lerp(tucked, lifted, overhead);
+            Vector3 prone = player.transform.right * side * .38f - player.transform.forward * .16f - Vector3.up * .28f;
+            return Vector3.Lerp(result, prone, proneBlend * (1f - overhead));
         }
 
         private static void RotateJointToward(
@@ -481,22 +948,22 @@ namespace MiniHelldivers
 
         private void ApplyTextures()
         {
-            Texture2D body = Resources.Load<Texture2D>("Player/TokaiTeio/textures/tex_bdy1003_00_diff");
-            Texture2D eye = Resources.Load<Texture2D>("Player/TokaiTeio/textures/tex_chr1003_00_eye0");
-            Texture2D face = Resources.Load<Texture2D>("Player/TokaiTeio/textures/tex_chr1003_00_face_diff");
-            Texture2D hair = Resources.Load<Texture2D>("Player/TokaiTeio/textures/tex_chr1003_00_hair_diff");
-            Texture2D tail = Resources.Load<Texture2D>("Player/TokaiTeio/textures/tex_tail0001_00_1003_diff");
+            Texture2D body = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/textures/tex_bdy1003_00_diff");
+            Texture2D eye = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/textures/tex_chr1003_00_eye0");
+            Texture2D face = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/textures/tex_chr1003_00_face_diff");
+            Texture2D hair = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/textures/tex_chr1003_00_hair_diff");
+            Texture2D tail = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/textures/tex_tail0001_00_1003_diff");
 
             Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
             for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
             {
-                Material[] materials = renderers[rendererIndex].materials;
+                Material[] materials = renderers[rendererIndex].sharedMaterials;
                 for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
                 {
                     Material original = materials[materialIndex];
                     string name = original != null ? original.name.ToLowerInvariant() : string.Empty;
                     Texture2D texture = body;
-                    if (name.Contains("face"))
+                    if (name.Contains("face") || name.Contains("mayu"))
                     {
                         texture = face;
                     }
@@ -516,12 +983,24 @@ namespace MiniHelldivers
                     materials[materialIndex] = CreateMaterial(name, texture);
                 }
 
-                renderers[rendererIndex].materials = materials;
+                renderers[rendererIndex].sharedMaterials = materials;
+                SkinnedMeshRenderer skin = renderers[rendererIndex] as SkinnedMeshRenderer;
+                if (skin != null)
+                {
+                    skin.enabled = true;
+                    // Procedural poses can extend beyond the FBX bind-pose bounds.
+                    Bounds bounds = skin.localBounds;
+                    bounds.Expand(bounds.size * 0.8f);
+                    skin.localBounds = bounds;
+                    skin.quality = SkinQuality.Bone4;
+                }
             }
         }
 
         private static Material CreateMaterial(string name, Texture2D texture)
         {
+            Material cached;
+            if (avatarMaterials.TryGetValue(name, out cached) && cached != null) return cached;
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null)
             {
@@ -545,18 +1024,42 @@ namespace MiniHelldivers
             }
             if (material.HasProperty("_Metallic"))
             {
-                material.SetFloat("_Metallic", 0.02f);
+                material.SetFloat("_Metallic", 0f);
+            }
+            string surface = name.Contains("eye") ? "eye" : name.Contains("face") || name.Contains("mayu") ? "face"
+                : name.Contains("hair") ? "hair" : name.Contains("tail") ? "tail" : "body";
+            Texture2D normal = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/refined/" + surface + "_Normal");
+            Texture2D mask = DeploymentAssets.Load<Texture2D>("Player/TokaiTeio/refined/" + surface + "_MetallicSmoothness");
+            if (normal != null && material.HasProperty("_BumpMap"))
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetFloat("_BumpScale", surface == "body" ? 0.32f : 0.2f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            if (mask != null && material.HasProperty("_MetallicGlossMap"))
+            {
+                material.SetTexture("_MetallicGlossMap", mask);
+                material.EnableKeyword("_METALLICSPECGLOSSMAP");
             }
             if (material.HasProperty("_Smoothness"))
             {
-                material.SetFloat("_Smoothness", 0.18f);
+                material.SetFloat("_Smoothness", mask != null ? 1f : name.Contains("eye") ? 0.65f : name.Contains("hair") ? 0.3f : 0.18f);
             }
             else if (material.HasProperty("_Glossiness"))
             {
                 material.SetFloat("_Glossiness", 0.18f);
             }
 
-            if (name.Contains("hair") || name.Contains("eye"))
+            if (name.Contains("hair") || name.Contains("mayu"))
+            {
+                // Write depth for hair cards, preserving alpha edges without transparent sorting artifacts.
+                material.SetFloat("_AlphaClip", 1f);
+                material.SetFloat("_Cutoff", 0.35f);
+                material.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                material.EnableKeyword("_ALPHATEST_ON");
+                material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+            }
+            else if (name.Contains("eye"))
             {
                 if (material.HasProperty("_Surface"))
                 {
@@ -574,7 +1077,7 @@ namespace MiniHelldivers
                 material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 material.renderQueue = 3000;
             }
-
+            avatarMaterials[name] = material;
             return material;
         }
 

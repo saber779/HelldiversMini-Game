@@ -23,7 +23,7 @@ namespace MiniHelldivers
         private float stunDuration;
         private bool exploded;
 
-        public static void Throw(
+        public static GrenadeProjectile Throw(
             Transform parent,
             PlayerController owner,
             Vector3 origin,
@@ -117,6 +117,30 @@ namespace MiniHelldivers
             grenade.explosionRadius = highExplosive ? 5.8f : type == ThrowableType.Gas ? 8.5f : 8f;
             grenade.explosionDamage = highExplosive ? 320f : type == ThrowableType.Incendiary ? 36f : 14f;
             grenade.stunDuration = type == ThrowableType.Stun ? 4.4f : 0f;
+            return grenade;
+        }
+
+        public static void LaunchRound(Transform parent, PlayerController owner,
+            Vector3 origin, Vector3 velocity, float damage)
+        {
+            GrenadeProjectile round = Throw(parent, owner, origin, velocity, ThrowableType.HighExplosive);
+            round.gameObject.name = "GL-21 Explosive Round";
+            round.fuse = 4f;
+            round.armTime = 0.12f;
+            round.explosionDamage = damage;
+            round.explosionRadius = 4.2f;
+            round.body.useGravity = true;
+            round.body.drag = 0.02f;
+            round.transform.localScale = Vector3.one * 0.55f;
+            TrailRenderer trail = round.gameObject.AddComponent<TrailRenderer>();
+            trail.time = 0.45f;
+            trail.startWidth = 0.055f;
+            trail.endWidth = 0.01f;
+            trail.minVertexDistance = 0.04f;
+            trail.sharedMaterial = RuntimeAssets.GetMaterial("grenade_round_trail",
+                new Color(0.84f, 0.65f, 0.2f), 0f, 0.2f, 1.3f);
+            trail.startColor = new Color(0.95f, 0.72f, 0.2f, 0.85f);
+            trail.endColor = new Color(0.95f, 0.72f, 0.2f, 0f);
         }
 
         private void Update()
@@ -169,6 +193,8 @@ namespace MiniHelldivers
         {
             exploded = true;
             Vector3 point = transform.position;
+            if(throwableType==ThrowableType.HighExplosive)
+                DestructibleCover.DamageBlast(transform.parent,point,explosionRadius,explosionDamage);
             Color burstColor = GetBurstColor(throwableType);
             RuntimeEffects.Explosion(
                 point,

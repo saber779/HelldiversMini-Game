@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Profiling;
 
 namespace MiniHelldivers
 {
@@ -8,11 +9,26 @@ namespace MiniHelldivers
     public sealed class EnemyController : MonoBehaviour
     {
         public static readonly List<EnemyController> Active = new List<EnemyController>();
+        internal const float CorpseLifetime = 9f;
+        private static readonly ProfilerMarker BrainMarker = new ProfilerMarker("MiniHelldivers.EnemyBrain");
+        private static readonly ProfilerMarker AnimationMarker = new ProfilerMarker("MiniHelldivers.EnemyAnimation");
+        private static readonly List<EnemyController> corpses = new List<EnemyController>(32);
+        internal const int CorpseLimit = 24;
+        internal static int CorpseCount { get { return corpses.Count; } }
+        private static int corpseBakeFrame = -1, corpseBakes;
+        internal int RangedShotCount { get; private set; }
+        internal float LastRangedShotTime { get; private set; }
 
         public EnemyKind Kind { get; private set; }
         public ArmorClass ArmorTier { get; private set; }
         public bool IsDead { get; private set; }
         public bool IsStunned { get { return stunTimer > 0f; } }
+        public bool IsInCombat { get { return hasTarget; } }
+        public bool IsPatrolling { get { return !IsDead && !hasTarget && Kind != EnemyKind.PheromoneCaller && patrolRoute != null; } }
+        internal float CallingProgress { get { return callWindup > 0f ? 1f - callWindup / 2.3f : -1f; } }
+        private float callWindup;
+        private float nextCallAttempt;
+        public Vector3 PatrolDestination { get { return wanderTarget; } }
         public float HealthNormalized
         {
             get { return maxHealth > 0f ? Mathf.Clamp01(health / maxHealth) : 0f; }
@@ -23,16 +39,16 @@ namespace MiniHelldivers
         }
         public Vector3 HeadHitboxWorldPosition
         {
-            get { return transform.TransformPoint(GetHeadHitboxLocalPosition()); }
+            get { return headHitbox != null ? headHitbox.position : visualRoot != null
+                ? visualRoot.TransformPoint(GetHeadHitboxLocalPosition())
+                : transform.TransformPoint(GetHeadHitboxLocalPosition()); }
         }
         public Vector3 Position { get { return transform.position; } }
         public MissionFaction Faction
         {
             get
             {
-                return Kind >= EnemyKind.Trooper
-                    ? MissionFaction.Automatons
-                    : MissionFaction.Terminids;
+                return GameContent.GetEnemyFaction(Kind);
             }
         }
 
@@ -40,6 +56,14 @@ namespace MiniHelldivers
         private EnemySpawner spawner;
         private Transform target;
         private Transform visualRoot;
+        private Transform headHitbox;
+        private Transform[] firingSockets;
+        private int firingSocketIndex;
+        internal Transform[] FiringSockets { get { return firingSockets; } }
+        internal EnemyAnimationRig AnimationRig { get; private set; }
+        private Vector3 visualVelocity;
+        private float attackDuration;
+        private float patrolPauseTimer;
         private float health;
         private float maxHealth;
         private float speed;
@@ -51,12 +75,19 @@ namespace MiniHelldivers
         private float verticalVelocity;
         private float attackTimer;
         private float specialTimer;
-        private float walkPhase;
+        private float animationAccumulator;
         private float stunTimer;
         private float dashTrailTimer;
         private float gasTimer;
         private float fireTimer;
         private float statusTickTimer;
+        private float stuckTimer;
+        private Vector3 lastStuckPosition;
+        private Vector3 movementIntent;
+        private Vector3 detourDirection;
+        private float detourTimer;
+        private float emergenceRemaining;
+        private readonly RaycastHit[] navigationHits = new RaycastHit[24];
         private Vector3 knockbackVelocity;
         private Vector3 baseVisualLocalPosition;
         private float separationRadius;
@@ -68,6 +99,14 @@ namespace MiniHelldivers
         private float nextWaterRippleTime;
         private Vector3 lastWaterRipplePosition;
         private float wanderTimer;
+        private Vector3[] patrolRoute;
+        private int patrolWaypoint;
+        private Vector3 patrolOffset;
+        private float investigationTimer;
+        private Vector3 investigationPoint;
+        private float nextPatrolNavigation;
+        private Vector3 patrolDirection;
+        private float lostSightTimer;
         private Vector3 wanderCenter;
         private Vector3 wanderTarget;
         private bool attackApplied;
@@ -77,13 +116,40 @@ namespace MiniHelldivers
         private int specialState;
         private Vector3 chargeDirection;
         private bool chargeHit;
+        private bool firingBurst;
+        private bool flying;
+        private float suppressionTimer;
         private Color projectileColor;
         private Coroutine flashRoutine;
+        private float flashUntil;
         private readonly List<Renderer> renderers = new List<Renderer>();
-        private readonly List<Material> originalMaterials = new List<Material>();
-        private readonly List<Transform> animatedLegs = new List<Transform>();
-        private readonly List<Vector3> legBaseRotations = new List<Vector3>();
-        private readonly List<float> legPhases = new List<float>();
+        private readonly List<Material[]> originalMaterials = new List<Material[]>();
+        private readonly List<Material[]> flashMaterials = new List<Material[]>();
+        private readonly List<Mesh> modelMeshes = new List<Mesh>();
+        private readonly List<EnemyController> neighbours = new List<EnemyController>(24);
+        private Vector3 cachedSeparation;
+        private float nextSeparationTime, nextSightTime, nextShadowTime;
+        private bool cachedSight;
+        private int flankRole;
+        private float flankPhase, nextContactReport;
+        private float nextCombatNavigation;
+        private Vector3 cachedNavigationDirection, cachedNavigationIntent;
+        private float nextCoverSearch, nextManeuverChange, coverExpires;
+        private Vector3 coverPosition, peekPosition, maneuverGoal;
+        private bool hasTacticalCover, tacticalPeek;
+        private Collider tacticalCoverObstacle;
+        internal bool HasTacticalCover { get { return hasTacticalCover; } }
+        internal Vector3 TacticalCoverPosition { get { return coverPosition; } }
+        internal int FlankRole { get { return flankRole; } }
+        public EnemyPartDamage PartDamage { get; private set; }
+        internal float MaximumHealth { get { return maxHealth; } }
+        internal bool CanUseRangedWeapon { get { return PartDamage == null || PartDamage.HasRangedWeapon; } }
+        private bool flankCommitted, flankCompleted;
+        private Vector3 flankWaypoint, flankTargetSnapshot;
+        private float flankDeadline;
+        private float nextPatrolDecision, nextVisibilityCheck;
+        private bool visualVisible = true;
+        internal int PatrolDecisionCount { get; private set; }
 
         public static EnemyController Spawn(
             Transform parent,
@@ -106,8 +172,17 @@ namespace MiniHelldivers
             enemy.wanderCenter = position;
             enemy.wanderTarget = position;
             enemy.ConfigureStats(healthMultiplier, damageMultiplier);
+            enemy.flankRole = enemy.Faction == MissionFaction.Terminids && Random.value < .70f
+                ? 0 : Random.value < .5f ? -1 : 1;
+            enemy.flankPhase = Random.Range(0f, Mathf.PI * 2f);
+            enemy.nextCoverSearch = Time.time + Random.Range(.2f, 1.2f);
+            enemy.nextSightTime = Time.time + Random.Range(0f, .18f);
+            enemy.nextPatrolDecision = Time.time + Random.Range(0f, .18f);
+            enemy.animationAccumulator = Random.Range(0f, .25f);
+            enemy.nextVisibilityCheck = Time.time + Random.Range(0f, .3f);
             enemy.BuildVisual();
             Active.Add(enemy);
+            owner.InvalidateSpatialCache();
             return enemy;
         }
 
@@ -123,6 +198,56 @@ namespace MiniHelldivers
 
             switch (Kind)
             {
+                case EnemyKind.PheromoneCaller:
+                    ArmorTier = ArmorClass.Light;
+                    SetStats(150f * healthMultiplier, 0f, 0f, 0f, 3f, 1f, 1.5f, 0.7f);
+                    break;
+                case EnemyKind.HiveGuard:
+                    ArmorTier = ArmorClass.Heavy;
+                    SetStats(280f * healthMultiplier, 2.3f, 21f * damageMultiplier, 2.3f, 1.95f, 14f, 1.5f, 0.64f);
+                    break;
+                case EnemyKind.BroodCommander:
+                    ArmorTier = ArmorClass.Medium;
+                    SetStats(400f * healthMultiplier, 3.4f, 28f * damageMultiplier, 2.6f, 2f, 10f, 1.8f, 0.73f);
+                    break;
+                case EnemyKind.Stalker:
+                    ArmorTier = ArmorClass.Medium;
+                    SetStats(300f * healthMultiplier, 5.2f, 23f * damageMultiplier, 2.2f, 2.3f, 6f, 1.3f, 0.58f);
+                    break;
+                case EnemyKind.Shrieker:
+                    ArmorTier = ArmorClass.Light;
+                    SetStats(80f * healthMultiplier, 4.9f, 12f * damageMultiplier, 2f, 2.8f, 0f, 0.85f, 0.5f);
+                    flying = true;
+                    break;
+                case EnemyKind.RocketTrooper:
+                case EnemyKind.RocketDevastator:
+                    bool rocketHeavy = Kind == EnemyKind.RocketDevastator;
+                    ArmorTier = rocketHeavy ? ArmorClass.Medium : ArmorClass.Light;
+                    SetStats((rocketHeavy ? 380f : 85f) * healthMultiplier, rocketHeavy ? 2f : 2.8f,
+                        30f * damageMultiplier, 2f, 3.8f, rocketHeavy ? 12f : 2f, rocketHeavy ? 2.05f : 1.65f, rocketHeavy ? 0.64f : 0.43f);
+                    ranged = true;
+                    preferredMinRange = 12f;
+                    preferredMaxRange = 28f;
+                    projectileSpeed = 20f;
+                    break;
+                case EnemyKind.AnnihilatorTank:
+                    ArmorTier = ArmorClass.Heavy;
+                    SetStats(1500f * healthMultiplier, 1.2f, 42f * damageMultiplier, 2.5f, 5.2f, 32f, 1.5f, 1.5f);
+                    ranged = true;
+                    preferredMinRange = 14f;
+                    preferredMaxRange = 35f;
+                    projectileSpeed = 25f;
+                    separationRadius = 3.2f;
+                    break;
+                case EnemyKind.Gunship:
+                    ArmorTier = ArmorClass.Medium;
+                    SetStats(340f * healthMultiplier, 3.6f, 16f * damageMultiplier, 2f, 3.8f, 9f, 0.9f, 0.7f);
+                    flying = true;
+                    ranged = true;
+                    preferredMinRange = 13f;
+                    preferredMaxRange = 26f;
+                    projectileSpeed = 27f;
+                    break;
                 case EnemyKind.Warrior:
                     ArmorTier = ArmorClass.Medium;
                     SetStats(145f * healthMultiplier, 3.05f, 20f * damageMultiplier, 2.15f, 1.55f, 6f, 1.55f, 0.55f);
@@ -208,9 +333,15 @@ namespace MiniHelldivers
             }
 
             controller.skinWidth = 0.035f;
-            controller.stepOffset = 0.35f;
-            targetAcquireRange = ranged ? 48f : controller.height >= 2f ? 39f : 34f;
-            targetLoseRange = targetAcquireRange + 12f;
+            controller.stepOffset = Mathf.Min(GroundTraversal.StepHeight, controller.height * 0.44f);
+            controller.slopeLimit = GroundTraversal.SlopeLimit;
+            if (spawner != null)
+            {
+                attackCooldownDuration *= spawner.AttackCooldownMultiplier;
+            }
+            attackCooldown = Random.Range(0.8f, 2.8f);
+            targetAcquireRange = ranged || Kind == EnemyKind.PheromoneCaller ? 58f : controller.height >= 2f ? 47f : 41f;
+            targetLoseRange = targetAcquireRange + 15f;
         }
 
         private void SetStats(
@@ -226,6 +357,7 @@ namespace MiniHelldivers
             maxHealth = hp;
             health = hp;
             speed = moveSpeed;
+            if(Faction==MissionFaction.Terminids) speed*=.78f;
             attackDamage = damage;
             attackRange = range;
             attackCooldownDuration = cooldown;
@@ -237,6 +369,11 @@ namespace MiniHelldivers
 
         private void Update()
         {
+            using (BrainMarker.Auto()) UpdateBrain();
+        }
+
+        private void UpdateBrain()
+        {
             if (IsDead || target == null || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
             {
                 return;
@@ -247,56 +384,120 @@ namespace MiniHelldivers
             {
                 return;
             }
+            PlayerController player = GameManager.Instance.Player;
+            if (player == null || !player.IsAlive) return;
+            visualVelocity = Vector3.zero;
+            attackCooldown = Mathf.Max(0f, attackCooldown - Time.deltaTime);
+            suppressionTimer = Mathf.Max(0f, suppressionTimer - Time.deltaTime);
+            if (callWindup > 0f && (stunTimer > 0f || !player.IsAlive)) CancelCall();
+            // Distant squads still patrol continuously; only navigation scans run less often.
+            if (!hasTarget && callWindup <= 0f && !firingBurst && stunTimer <= 0f && knockbackVelocity.sqrMagnitude < 0.01f
+                && (player.transform.position - transform.position).sqrMagnitude > 110f * 110f)
+            {
+                emergenceRemaining = Mathf.Max(0f, emergenceRemaining - Time.deltaTime);
+                if (emergenceRemaining <= 0f) UpdatePatrol(Time.deltaTime, true);
+                return;
+            }
             UpdateWaterInteraction();
+            UpdateStuckRecovery();
+            if (emergenceRemaining > 0f)
+            {
+                emergenceRemaining = Mathf.Max(0f, emergenceRemaining - Time.deltaTime);
+                Move(Vector3.zero);
+                return;
+            }
 
             if (stunTimer > 0f)
             {
                 stunTimer -= Time.deltaTime;
-                if (knockbackVelocity.sqrMagnitude > 0.001f)
-                {
-                    Move(Vector3.zero);
-                }
-                AnimateVisual();
+                Move(Vector3.zero);
                 return;
             }
 
-            PlayerController player = GameManager.Instance.Player;
-            if (player == null || !player.IsAlive)
-            {
-                return;
-            }
-
-            attackCooldown = Mathf.Max(0f, attackCooldown - Time.deltaTime);
             Vector3 toTarget = player.transform.position - transform.position;
             toTarget.y = 0f;
             float distance = toTarget.magnitude;
-            if (hasTarget && distance > targetLoseRange)
+            // Far patrols and enemies outside their acquisition radius need no sight rays.
+            if (distance > targetLoseRange + 3f) cachedSight = false;
+            else if (Time.time >= nextSightTime && (spawner.Combat == null || spawner.Combat.TrySightProbe(this)))
             {
+                cachedSight = HasClearShot(player);
+                nextSightTime = Time.time + (hasTarget ? Random.Range(.18f, .28f) : Random.Range(.30f, .45f));
+            }
+            if (hasTarget)
+                lostSightTimer = cachedSight ? 0f : lostSightTimer + Time.deltaTime;
+            if (hasTarget && (distance > targetLoseRange || lostSightTimer > 5f))
+            {
+                CancelCall();
                 hasTarget = false;
                 attackTimer = 0f;
                 specialState = 0;
+                hasTacticalCover = false;
+                flankCommitted = flankCompleted = false;
+                if (spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+                if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this);
                 wanderCenter = transform.position;
                 PickWanderTarget();
             }
-            else if (!hasTarget && distance <= targetAcquireRange)
+            else if (!hasTarget && distance <= targetAcquireRange
+                && (distance <= 7f || cachedSight))
             {
                 hasTarget = true;
+                lostSightTimer = 0f;
+                nextContactReport = 0f;
+                flankCommitted = flankCompleted = false;
             }
 
             if (!hasTarget)
             {
+                if (Kind == EnemyKind.PheromoneCaller && investigationTimer > 0f)
+                {
+                    // A rear caller reacts to an ally's last-known contact while
+                    // staying at its post; the alert never grants direct sight.
+                    investigationTimer = Mathf.Max(0f, investigationTimer - Time.deltaTime);
+                    Vector3 contact = investigationPoint - Position; contact.y = 0f;
+                    UpdateReinforcementCall(contact.normalized, contact.magnitude);
+                    Move(Vector3.zero);
+                    return;
+                }
                 UpdateWander();
-                AnimateVisual();
                 return;
             }
 
             Vector3 direction = distance > 0.01f ? toTarget / distance : transform.forward;
+            if (cachedSight && Time.time >= nextContactReport && spawner.Combat != null)
+            {
+                spawner.Combat.ReportContact(this, player.transform.position);
+                nextContactReport = Time.time + Random.Range(2.5f, 4f);
+            }
 
-            if (ranged)
+            if (UpdateReinforcementCall(direction, distance))
+            {
+                Move(Vector3.zero);
+                return;
+            }
+
+            if (Kind == EnemyKind.Shrieker)
+            {
+                FaceDirection(direction, 6f);
+                Move(direction * speed + GetSeparation());
+                if (distance < 2.4f && Mathf.Abs(transform.position.y - player.transform.position.y) < 1.8f
+                    && attackCooldown <= 0f)
+                {
+                    DamagePlayer(player, direction);
+                    attackCooldown = attackCooldownDuration;
+                }
+            }
+            else if (ranged && !CanUseRangedWeapon && flying)
+            {
+                FaceDirection(-direction, 3f);
+                Move(-direction * speed * .5f + GetSeparation());
+            }
+            else if (ranged && CanUseRangedWeapon)
             {
                 UpdateRanged(player, direction, distance);
             }
-            else if (Kind == EnemyKind.Hunter)
+            else if (Kind == EnemyKind.Hunter || Kind == EnemyKind.Stalker)
             {
                 UpdateHunter(player, direction, distance);
             }
@@ -309,7 +510,114 @@ namespace MiniHelldivers
                 UpdateMelee(player, direction, distance);
             }
 
-            AnimateVisual();
+        }
+
+        private void UpdateStuckRecovery()
+        {
+            if (flying) return;
+            Vector3 traveled = transform.position - lastStuckPosition;
+            traveled.y = 0f;
+            lastStuckPosition = transform.position;
+            detourTimer = Mathf.Max(0f, detourTimer - Time.deltaTime);
+            if (movementIntent.sqrMagnitude < 0.1f || stunTimer > 0f)
+            {
+                stuckTimer = 0f;
+                return;
+            }
+            stuckTimer = traveled.magnitude < 0.02f ? stuckTimer + Time.deltaTime : 0f;
+            if (stuckTimer < 0.8f) return;
+            stuckTimer = 0f;
+            detourDirection = ChooseWalkDirection(movementIntent.normalized, true);
+            detourTimer = 1.8f;
+        }
+
+        private bool UpdateReinforcementCall(Vector3 direction, float distance)
+        {
+            bool stationary = Kind == EnemyKind.PheromoneCaller;
+            bool signalTrooper = Kind == EnemyKind.Trooper || Kind == EnemyKind.RocketTrooper;
+            if (!stationary && !signalTrooper) return false;
+            if (callWindup <= 0f && Time.time >= nextCallAttempt && distance < (stationary ? 48f : 40f)
+                && distance > 8f && !firingBurst && spawner.ReserveReinforcementCall(this))
+            {
+                callWindup = 2.3f;
+                CombatAudio.Play(transform.parent, stationary ? "bug_call" : "robot_call", Position, .68f, 2);
+                nextCallAttempt = Time.time + 35f;
+                RuntimeEffects.AttackTelegraph(Position, stationary ? new Color(0.95f, 0.63f, 0.1f)
+                    : new Color(1f, 0.1f, 0.06f), 1.2f, 2.3f);
+            }
+            if (callWindup > 0f)
+            {
+                FaceDirection(direction, 2f);
+                callWindup -= Time.deltaTime;
+                if (callWindup <= 0f) spawner.CompleteReinforcementCall(this);
+                return true;
+            }
+            return stationary;
+        }
+
+        private void CancelCall()
+        {
+            if (spawner != null) spawner.CancelReinforcementCall(this);
+            callWindup = 0f;
+            nextCallAttempt = Mathf.Max(nextCallAttempt, Time.time + 12f);
+        }
+
+        private bool CanWalkDirection(Vector3 direction)
+        {
+            float lookAhead = Mathf.Max(1.6f, controller.radius * 1.65f);
+            Vector3 candidate = transform.position + direction * lookAhead;
+            float edge = MissionBuilder.MapHalfExtent - controller.radius - 1f;
+            if (Mathf.Abs(candidate.x) > edge || Mathf.Abs(candidate.z) > edge) return false;
+            float ground = MissionBuilder.GetSurfaceHeight(spawner.Terrain, transform.position.x, transform.position.z);
+            float nextGround = MissionBuilder.GetSurfaceHeight(spawner.Terrain, candidate.x, candidate.z);
+            if (!GroundTraversal.CanRise(nextGround - ground, lookAhead)
+                || MissionBuilder.GetWaterDepth(candidate) > 1.05f) return false;
+            // Terrain/water checks always run. If this frame's obstacle lookahead
+            // budget is exhausted, capsule collision still prevents entering cover.
+            if (spawner.Combat != null && !spawner.Combat.TryNavigationProbe()) return true;
+            Vector3 origin = transform.position + Vector3.up * (controller.radius + controller.stepOffset + 0.05f);
+            Vector3 slopeDirection = (direction * lookAhead + Vector3.up * (nextGround - ground)).normalized;
+            int count = Physics.SphereCastNonAlloc(origin, controller.radius * 0.65f, slopeDirection,
+                navigationHits, lookAhead, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider obstacle = navigationHits[i].collider;
+                if (obstacle.transform.IsChildOf(transform)
+                    || obstacle.GetComponentInParent<EnemyController>() != null
+                    || obstacle.GetComponentInParent<PlayerController>() != null) continue;
+                RaycastHit hit = navigationHits[i];
+                if (GroundTraversal.IsWalkableNormal(hit.normal)
+                    && GroundTraversal.CanRise(hit.point.y - transform.position.y, hit.distance)) continue;
+                return false;
+            }
+            return true;
+        }
+
+        private Vector3 ChooseWalkDirection(Vector3 wanted, bool escape)
+        {
+            if (spawner == null || spawner.Terrain == null || flying) return wanted;
+            if (!escape && CanWalkDirection(wanted)) return wanted;
+            Vector3 best = Vector3.zero;
+            float bestScore = float.MinValue;
+            float sideBias = (GetInstanceID() & 1) == 0 ? 1f : -1f;
+            for (int step = 1; step <= 6; step++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 direction = Quaternion.Euler(0f, step * 30f * side, 0f) * wanted;
+                    if (!CanWalkDirection(direction)) continue;
+                    float score = Vector3.Dot(direction, wanted) + side * sideBias * 0.05f;
+                    if (score <= bestScore) continue;
+                    bestScore = score;
+                    best = direction;
+                }
+            return best;
+        }
+
+        internal void BeginEmergence()
+        {
+            emergenceRemaining = 0.85f;
+            RuntimeEffects.Impact(transform.position + Vector3.up * 0.04f, Vector3.up,
+                new Color(0.4f, 0.32f, 0.18f));
         }
 
         private void UpdateWaterInteraction()
@@ -379,39 +687,138 @@ namespace MiniHelldivers
             }
         }
 
+        public void RebindPlayer(PlayerController player)
+        {
+            CancelCall();
+            target = player.transform;
+            hasTarget = false;
+            flankCommitted = flankCompleted = false;
+            lostSightTimer = 0f;
+            attackTimer = 0f;
+            specialState = 0;
+            firingBurst = false;
+            hasTacticalCover = false;
+            cachedSight = false;
+            nextSightTime = 0f;
+            nextCombatNavigation = 0f;
+            nextManeuverChange = 0f;
+            nextCoverSearch = Time.time + Random.Range(.2f, 1.2f);
+            if (spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+            if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this);
+            StopAllCoroutines();
+            flashRoutine = null;
+            for (int i = 0; i < renderers.Count; i++)
+                if (renderers[i] != null) renderers[i].sharedMaterials = originalMaterials[i];
+            investigationTimer = 0f;
+            PickWanderTarget();
+        }
+
+        internal void AssignPatrol(Vector3[] route, int member)
+        {
+            if (route == null || route.Length < 2) return;
+            patrolRoute = route;
+            patrolWaypoint = 0;
+            float best = float.MaxValue;
+            for (int i = 0; i < route.Length / 2 + 1; i++)
+                if ((route[i] - Position).sqrMagnitude < best) { best = (route[i] - Position).sqrMagnitude; patrolWaypoint = i; }
+            Vector2 offset = Random.insideUnitCircle * 1.4f;
+            patrolOffset = new Vector3(offset.x, 0f, offset.y);
+            wanderTimer = Random.Range(16f, 34f);
+            wanderTarget = route[patrolWaypoint] + patrolOffset;
+        }
+
+        internal void Investigate(Vector3 point)
+        {
+            if (IsDead || hasTarget) return;
+            investigationPoint = point;
+            investigationTimer = 12f;
+            nextPatrolNavigation = 0f;
+            nextPatrolDecision = 0f;
+        }
+
+        internal void OrderObjectiveAssault(Vector3 point)
+        {
+            if (IsDead || Kind == EnemyKind.PheromoneCaller) return;
+            investigationPoint=point;
+            investigationTimer=Mathf.Clamp(Vector3.Distance(Position,point)/Mathf.Max(.5f,speed*.6f)+10f,12f,150f);
+            wanderTimer=investigationTimer+1f;
+            patrolPauseTimer=0f;
+            nextPatrolNavigation=0f;
+            nextPatrolDecision=0f;
+        }
+
         private void UpdateWander()
         {
-            wanderTimer -= Time.deltaTime;
-            Vector3 offset = wanderTarget - transform.position;
-            offset.y = 0f;
-            if (wanderTimer <= 0f || offset.sqrMagnitude < 1f)
-            {
-                PickWanderTarget();
-                offset = wanderTarget - transform.position;
-                offset.y = 0f;
-            }
+            UpdatePatrol(Time.deltaTime, false);
+        }
 
-            if (offset.sqrMagnitude < 0.01f)
+        internal void UpdatePatrol(float deltaTime, bool distant)
+        {
+            if (Kind == EnemyKind.PheromoneCaller) { MovePatrolStep(Vector3.zero, false, deltaTime); return; }
+            investigationTimer = Mathf.Max(0f, investigationTimer - deltaTime);
+            if (investigationTimer > 0f) patrolPauseTimer = 0f;
+            if (patrolPauseTimer > 0f)
             {
+                patrolPauseTimer = Mathf.Max(0f, patrolPauseTimer - deltaTime);
+                MovePatrolStep(Vector3.zero, false, deltaTime);
                 return;
             }
-
-            Vector3 direction = offset.normalized;
-            FaceDirection(direction, 3.2f);
-            Move(direction * (speed * 0.34f) + GetSeparation() * 0.45f);
+            wanderTimer -= deltaTime;
+            // Movement/collision remain continuous. Only road choice and steering are
+            // scheduled; a distant patrol is never removed or moved in large jumps.
+            if (Time.time < nextPatrolDecision)
+            {
+                FaceDirection(patrolDirection, 3.2f);
+                Vector3 cachedVelocity = patrolDirection * speed * (investigationTimer > 0f ? .6f : .38f);
+                if (!distant) cachedVelocity += GetSeparation() * .45f;
+                MovePatrolStep(cachedVelocity, false, deltaTime);
+                return;
+            }
+            nextPatrolDecision = Time.time + (distant ? Random.Range(.5f, .7f) : Random.Range(.12f, .18f));
+            PatrolDecisionCount++;
+            Vector3 destination = investigationTimer > 0f ? investigationPoint : wanderTarget;
+            Vector3 offset = destination - Position;
+            offset.y = 0f;
+            if (offset.sqrMagnitude < 3f || wanderTimer <= 0f)
+            {
+                if (offset.sqrMagnitude < 3f && investigationTimer <= 0f && Random.value < 0.025f)
+                    patrolPauseTimer = Random.Range(0.6f, 2.3f);
+                if (investigationTimer <= 0f) PickWanderTarget();
+                destination = investigationTimer > 0f ? investigationPoint : wanderTarget;
+                offset = destination - Position;
+                offset.y = 0f;
+            }
+            if (offset.sqrMagnitude < 0.5f) { patrolDirection = Vector3.zero; MovePatrolStep(Vector3.zero, false, deltaTime); return; }
+            if (Time.time >= nextPatrolNavigation)
+            {
+                nextPatrolNavigation = Time.time + (distant ? .45f : .15f);
+                patrolDirection = flying ? offset.normalized : ChooseWalkDirection(offset.normalized, false);
+            }
+            FaceDirection(patrolDirection, 3.2f);
+            Vector3 velocity = patrolDirection * speed * (investigationTimer > 0f ? 0.6f : 0.38f);
+            if (!distant) velocity += GetSeparation() * 0.45f;
+            MovePatrolStep(velocity, false, deltaTime);
         }
 
         private void PickWanderTarget()
         {
-            Vector2 randomCircle = Random.insideUnitCircle * 9f;
-            wanderTarget = wanderCenter + new Vector3(randomCircle.x, 0f, randomCircle.y);
-            wanderTimer = Random.Range(2.4f, 5.2f);
+            if (patrolRoute != null && patrolRoute.Length > 1)
+            {
+                patrolWaypoint = (patrolWaypoint + 1) % patrolRoute.Length;
+                wanderTarget = patrolRoute[patrolWaypoint] + patrolOffset;
+                wanderTimer = Random.Range(18f, 38f);
+                return;
+            }
+            Vector2 circle = Random.insideUnitCircle * 18f;
+            wanderTarget = wanderCenter + new Vector3(circle.x, 0f, circle.y);
+            wanderTimer = Random.Range(10f, 18f);
         }
 
         private void UpdateMelee(PlayerController player, Vector3 direction, float distance)
         {
             if (attackTimer > 0f)
             {
+                Move(Vector3.zero);
                 attackTimer -= Time.deltaTime;
                 FaceDirection(direction, 14f);
                 if (!attackApplied && attackTimer <= 0.20f)
@@ -430,6 +837,7 @@ namespace MiniHelldivers
                 attackTimer = Kind == EnemyKind.Berserker ? 0.68f
                     : Kind == EnemyKind.Warrior ? 0.52f
                     : 0.34f;
+                attackDuration = attackTimer;
                 attackApplied = false;
                 attackCooldown = attackCooldownDuration;
                 RuntimeEffects.AttackTelegraph(
@@ -441,13 +849,44 @@ namespace MiniHelldivers
             }
 
             FaceDirection(direction, 7f);
-            Move(direction * speed + GetSeparation());
+            Vector3 approach = PlanInsectApproach(player.transform.position, direction, distance);
+            Vector3 separation = GetSeparation() * (distance < 6f ? .32f : 1f);
+            Move(approach * speed + separation);
+        }
+
+        // A flank is a short, fixed approach segment. Repeatedly rotating the current
+        // player radial vector makes every insect orbit clockwise/counterclockwise.
+        internal Vector3 PlanInsectApproach(Vector3 playerPosition, Vector3 direction, float distance)
+        {
+            if (Faction != MissionFaction.Terminids || flankRole == 0 || flankCompleted) return direction;
+            if (distance <= Mathf.Max(5f, attackRange + 1.4f))
+            { flankCompleted = true; if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this); return direction; }
+            if (!flankCommitted)
+            {
+                float duration = Mathf.Clamp(distance / Mathf.Max(.5f, speed) * .7f, 2f, 6f);
+                if (spawner.Combat != null && !spawner.Combat.TryReserveFlank(this, duration))
+                { flankCompleted = true; return direction; }
+                flankWaypoint = EnemyCombatCoordinator.FlankWaypoint(Position, playerPosition, flankRole, flankPhase);
+                flankTargetSnapshot = playerPosition;
+                flankDeadline = Time.time + duration;
+                flankCommitted = true;
+            }
+            Vector3 offset = flankWaypoint - Position; offset.y = 0f;
+            Vector3 targetTravel = playerPosition - flankTargetSnapshot; targetTravel.y = 0f;
+            if (offset.sqrMagnitude < 1.5f * 1.5f || Time.time >= flankDeadline || targetTravel.sqrMagnitude > 7f * 7f
+                || Vector3.Dot(offset.normalized, direction) < .4f)
+            { flankCompleted = true; if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this); return direction; }
+            return offset.normalized;
         }
 
         private void UpdateRanged(PlayerController player, Vector3 direction, float distance)
         {
             Vector3 movement = Vector3.zero;
-            if (distance < preferredMinRange)
+            if (Faction == MissionFaction.Automatons && !flying && Kind != EnemyKind.AnnihilatorTank)
+            {
+                movement = PlanRobotMovement(player, direction, distance);
+            }
+            else if (distance < preferredMinRange)
             {
                 movement -= direction * speed;
             }
@@ -463,18 +902,262 @@ namespace MiniHelldivers
             }
 
             FaceDirection(direction, 8f);
-            Move(movement + GetSeparation());
+            Move(firingBurst ? Vector3.zero : movement + GetSeparation());
 
-            if (attackCooldown <= 0f && distance <= preferredMaxRange + 5f)
+            if (!firingBurst
+                && attackCooldown <= 0f
+                && suppressionTimer <= 0f
+                && distance <= preferredMaxRange + 5f
+                && (!hasTacticalCover || tacticalPeek)
+                && cachedSight
+                && PrepareSafeShot(player))
             {
+                float warning = Kind == EnemyKind.AnnihilatorTank ? 1.1f
+                    : Kind == EnemyKind.BileSpewer ? .72f : .65f;
                 RuntimeEffects.AttackTelegraph(
                     transform.position,
                     projectileColor,
                     controller.radius * 2.4f,
-                    0.22f);
-                ShootPlayer(player);
-                attackCooldown = attackCooldownDuration;
+                    warning);
+                StartCoroutine(FireAutomatonBurst(player));
             }
+        }
+
+        private bool PrepareSafeShot(PlayerController player)
+        {
+            bool coordinated = spawner.Combat != null;
+            if (coordinated && !spawner.Combat.TryReserveFire(this, 4f)) return false;
+            if (HasClearShot(player)) return true;
+            if (coordinated) spawner.Combat.ReleaseFire(this);
+            cachedSight = false;
+            nextSightTime = 0f;
+            return false;
+        }
+
+        private IEnumerator FireAutomatonBurst(PlayerController player)
+        {
+            firingBurst = true;
+            int shotCount = Faction == MissionFaction.Terminids || Kind == EnemyKind.AnnihilatorTank || Kind == EnemyKind.RocketTrooper
+                || Kind == EnemyKind.RocketDevastator ? 1 : Random.Range(2, 4);
+            attackCooldown = attackCooldownDuration
+                + shotCount * 0.5f;
+            float nextRound = Time.time + (Kind == EnemyKind.AnnihilatorTank ? 1.1f
+                : Kind == EnemyKind.BileSpewer ? .72f : .65f);
+            float expires = Time.time + 3.7f;
+
+            for (int shot = 0; shot < shotCount; shot++)
+            {
+                // Keep the windup/shot cadence through pause, and cancel promptly if
+                // suppression, a lost target or a destroyed weapon interrupts it.
+                while (true)
+                {
+                    if (GameManager.Instance != null && GameManager.Instance.State == GameState.Paused)
+                    { yield return null; continue; }
+                    if (IsDead || player == null || !player.IsAlive || !hasTarget || IsStunned
+                        || !CanUseRangedWeapon || suppressionTimer > 0f || Time.time >= expires
+                        || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
+                        break;
+                    if (Time.time >= nextRound && (spawner.Combat == null || spawner.Combat.TryReleaseShot(this))) break;
+                    yield return null;
+                }
+                if (IsDead
+                    || player == null
+                    || !player.IsAlive
+                    || !hasTarget || IsStunned || !CanUseRangedWeapon || suppressionTimer > 0f || Time.time >= expires
+                    || (player.transform.position - Position).sqrMagnitude > (preferredMaxRange + 7f) * (preferredMaxRange + 7f)
+                    || !HasClearShot(player)
+                    || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
+                {
+                    break;
+                }
+
+                RuntimeEffects.AttackTelegraph(
+                    transform.position,
+                    projectileColor,
+                    controller.radius * 1.8f,
+                    0.1f);
+                ShootPlayer(player);
+                nextRound = Time.time + .5f;
+            }
+
+            firingBurst = false;
+            if (spawner != null && spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+            if (hasTacticalCover)
+            {
+                tacticalPeek = false;
+                nextManeuverChange = Time.time + Random.Range(1.0f, 2.0f);
+            }
+            attackCooldown = attackCooldownDuration * Random.Range(1.25f, 1.65f);
+        }
+
+        private Vector3 PlanRobotMovement(PlayerController player, Vector3 direction, float distance)
+        {
+            if(hasTacticalCover && (tacticalCoverObstacle==null || !tacticalCoverObstacle.enabled
+                || !tacticalCoverObstacle.gameObject.activeInHierarchy))InvalidateCover();
+            // Firing is planted. After a burst a robot walks back behind actual cover;
+            // neither the attack nor the cover state ever changes transform.position.
+            if (firingBurst) return Vector3.zero;
+            if (distance < preferredMinRange - 1f)
+            {
+                hasTacticalCover = false;
+                return -direction * speed;
+            }
+            // Cover behind the unit naturally adds a few meters. Keep the chosen
+            // maneuver until the player really leaves the position's usable range;
+            // otherwise the approach cancels halfway through and oscillates forward.
+            if (distance > preferredMaxRange + (hasTacticalCover ? 7f : 3f))
+            {
+                hasTacticalCover = false;
+                return direction * speed;
+            }
+            if (hasTacticalCover && (Time.time > coverExpires || stuckTimer > .65f)) hasTacticalCover = false;
+            if (!hasTacticalCover && Time.time >= nextCoverSearch)
+            {
+                nextCoverSearch = Time.time + Random.Range(3.5f, 5.5f);
+                if (FindTacticalCover(player, direction))
+                {
+                    hasTacticalCover = true;
+                    tacticalPeek = false;
+                    coverExpires = Time.time + Random.Range(10f, 16f);
+                    nextManeuverChange = Time.time + Random.Range(1.1f, 2f);
+                }
+            }
+            if (hasTacticalCover)
+            {
+                if (suppressionTimer > 0f)
+                {
+                    tacticalPeek = false;
+                    nextManeuverChange = Time.time + 1f;
+                }
+                else if (Time.time >= nextManeuverChange)
+                {
+                    tacticalPeek = !tacticalPeek;
+                    nextManeuverChange = Time.time + (tacticalPeek ? Random.Range(1.6f, 2.4f) : Random.Range(.8f, 1.7f));
+                }
+                return MoveTowardTacticalGoal(tacticalPeek ? peekPosition : coverPosition);
+            }
+            if (Time.time >= nextManeuverChange)
+            {
+                float side = flankRole < 0 ? -1f : 1f;
+                Vector3 strafe = Vector3.Cross(Vector3.up, direction) * side;
+                maneuverGoal = Position + strafe * Random.Range(2.5f, 5f)
+                    - direction * (suppressionTimer > 0f ? 2f : Random.Range(-.5f, .8f));
+                nextManeuverChange = Time.time + Random.Range(2.0f, 4.5f);
+            }
+            return MoveTowardTacticalGoal(maneuverGoal) * .65f;
+        }
+
+        private Vector3 MoveTowardTacticalGoal(Vector3 goal)
+        {
+            Vector3 offset = goal - Position;
+            offset.y = 0f;
+            float distance = offset.magnitude;
+            return distance <= .45f ? Vector3.zero : offset / distance * speed * Mathf.Clamp01(distance / .9f);
+        }
+
+        private bool FindTacticalCover(PlayerController player, Vector3 direction)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, direction);
+            float bias = flankRole < 0 ? -1f : 1f;
+            for (int sample = 0; sample < 4; sample++)
+            {
+                float sign = sample % 2 == 0 ? bias : -bias;
+                Vector3 candidate = Position + side * sign * (sample < 2 ? 3f : 5f) - direction * 1.2f;
+                candidate.y = MissionBuilder.GetSurfaceHeight(spawner.Terrain, candidate.x, candidate.z) + .12f;
+                Vector3 toPlayer = player.transform.position - candidate; toPlayer.y = 0f;
+                if (toPlayer.sqrMagnitude > (preferredMaxRange + 4.5f) * (preferredMaxRange + 4.5f)
+                    || toPlayer.sqrMagnitude < (preferredMinRange - 1f) * (preferredMinRange - 1f)) continue;
+                if (!CanReachTacticalPoint(Position, candidate)) continue;
+                if (spawner.Combat != null && !spawner.Combat.TryCoverProbe()) return false;
+                RaycastHit coverHit;
+                Vector3 playerChest = player.CombatTargetPosition;
+                if (!Physics.Linecast(candidate + Vector3.up * controller.height * .72f,
+                    playerChest, out coverHit, ~0, QueryTriggerInteraction.Ignore)
+                    || coverHit.distance > 4.5f
+                    || coverHit.collider.GetComponentInParent<EnemyController>() != null
+                    || coverHit.collider.GetComponentInParent<PlayerController>() != null) continue;
+                Vector3 peek = candidate + side * sign * Mathf.Max(1.7f, controller.radius * 3f);
+                peek.y = MissionBuilder.GetSurfaceHeight(spawner.Terrain, peek.x, peek.z) + .12f;
+                if (!CanReachTacticalPoint(candidate, peek)) continue;
+                if (spawner.Combat != null && !spawner.Combat.TryCoverProbe()) return false;
+                RaycastHit peekHit;
+                bool visible = !Physics.Linecast(peek + Vector3.up * controller.height * .72f,
+                    playerChest, out peekHit, ~0, QueryTriggerInteraction.Ignore)
+                    || peekHit.collider.GetComponentInParent<PlayerController>() == player;
+                if (!visible) continue;
+                if (spawner.Combat != null && !spawner.Combat.TryReserveCover(this, candidate)) continue;
+                coverPosition = candidate;
+                peekPosition = peek;
+                tacticalCoverObstacle = coverHit.collider;
+                return true;
+            }
+            return false;
+        }
+
+        private void InvalidateCover()
+        {
+            hasTacticalCover=false;tacticalPeek=false;tacticalCoverObstacle=null;
+            nextCoverSearch=Time.time+Random.Range(.15f,.5f);
+            nextManeuverChange=0f;
+            spawner?.Combat?.ReleaseManeuvers(this);
+        }
+        internal void OnCoverDestroyed(Collider obstacle,Bounds bounds)
+        {
+            if(tacticalCoverObstacle==obstacle)InvalidateCover();
+            // A recently chosen detour must not remain after the blocking geometry is gone.
+            if(bounds.SqrDistance(Position)<12f*12f)
+            {
+                nextCombatNavigation=nextPatrolNavigation=nextSightTime=0f;
+                detourTimer=0f;stuckTimer=0f;cachedSight=false;
+            }
+        }
+
+        private bool CanReachTacticalPoint(Vector3 from, Vector3 destination)
+        {
+            Vector3 horizontal = destination - from;
+            horizontal.y = 0f;
+            float run = horizontal.magnitude;
+            float edge = MissionBuilder.MapHalfExtent - controller.radius - 1f;
+            if (run < .1f || Mathf.Abs(destination.x) > edge || Mathf.Abs(destination.z) > edge
+                || MissionBuilder.GetWaterDepth(destination) > .75f
+                || !GroundTraversal.CanRise(Mathf.Abs(destination.y - from.y), run)) return false;
+            Vector3 midpoint = Vector3.Lerp(from, destination, .5f);
+            if (MissionBuilder.GetWaterDepth(midpoint) > .75f) return false;
+            if (spawner.Combat != null && !spawner.Combat.TryCoverProbe()) return false;
+            Vector3 offset = destination - from;
+            Vector3 origin = from + Vector3.up * (controller.radius + controller.stepOffset + .08f);
+            int count = Physics.SphereCastNonAlloc(origin, controller.radius * .7f, offset.normalized,
+                navigationHits, offset.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider obstacle = navigationHits[i].collider;
+                if (obstacle.transform.IsChildOf(transform)
+                    || obstacle.GetComponentInParent<EnemyController>() != null
+                    || obstacle.GetComponentInParent<PlayerController>() != null) continue;
+                if (GroundTraversal.IsWalkableNormal(navigationHits[i].normal)) continue;
+                return false;
+            }
+            return count < navigationHits.Length;
+        }
+
+        private bool HasClearShot(PlayerController player)
+        {
+            Vector3 origin = transform.position + Vector3.up * (controller.height * 0.72f)
+                + transform.forward * (controller.radius + 0.55f);
+            Vector3 targetPoint = player.CombatTargetPosition;
+            Vector3 delta = targetPoint - origin;
+            if (delta.sqrMagnitude < .001f) return true;
+            int count = Physics.RaycastNonAlloc(origin, delta.normalized, navigationHits, delta.magnitude,
+                ~0, QueryTriggerInteraction.Ignore);
+            if (count == navigationHits.Length) return false;
+            Collider closest = null; float nearest = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = navigationHits[i];
+                if (hit.collider.transform.IsChildOf(transform) || hit.distance >= nearest) continue;
+                nearest = hit.distance; closest = hit.collider;
+            }
+            return closest == null || closest.GetComponentInParent<PlayerController>() == player;
         }
 
         private void UpdateHunter(PlayerController player, Vector3 direction, float distance)
@@ -495,7 +1178,7 @@ namespace MiniHelldivers
 
                 case 2:
                     FaceDirection(chargeDirection, 18f);
-                    Move(chargeDirection * 11.8f);
+                    Move(chargeDirection * 8.8f);
                     EmitDashTrail(0.72f);
                     specialTimer -= Time.deltaTime;
                     if (!chargeHit && distance <= 2.15f)
@@ -541,6 +1224,7 @@ namespace MiniHelldivers
             bool isHulk = Kind == EnemyKind.Hulk;
             bool isTitan = Kind == EnemyKind.Titan;
             float chargeSpeed = isTitan ? 7.6f : isHulk ? 8.5f : 9.4f;
+            if(!isHulk) chargeSpeed*=.78f;
             float chargeDuration = isTitan ? 2.25f : isHulk ? 1.9f : 1.65f;
             float windup = isTitan ? 1.5f : isHulk ? 1.22f : 0.95f;
             float hitDistance = isTitan ? 4.1f : isHulk ? 2.9f : 2.35f;
@@ -613,39 +1297,71 @@ namespace MiniHelldivers
 
         private void ShootPlayer(PlayerController player)
         {
-            Vector3 origin = transform.position
+            if (!CanUseRangedWeapon) return;
+            if (AnimationRig != null) AnimationRig.NotifyShot();
+            Transform muzzle = null;
+            if (firingSockets != null && firingSockets.Length > 0)
+                for (int attempt=0;attempt<firingSockets.Length;attempt++)
+                {
+                    int socket=firingSocketIndex++ % firingSockets.Length;
+                    if (PartDamage == null || PartDamage.IsSocketFunctional(socket)) { muzzle=firingSockets[socket]; break; }
+                }
+            Vector3 origin = muzzle != null ? muzzle.position : transform.position
                 + Vector3.up * (controller.height * 0.72f)
                 + transform.forward * (controller.radius + 0.55f);
-            Vector3 targetPoint = player.transform.position + Vector3.up * 1.05f;
+            Vector3 targetPoint = player.CombatTargetPosition;
             float distanceFactor = Mathf.Clamp01(Vector3.Distance(origin, targetPoint) / 30f);
-            Vector3 aimError = new Vector3(
-                Random.Range(-1f, 1f),
-                Random.Range(-0.45f, 0.45f),
-                Random.Range(-1f, 1f)) * (0.08f + distanceFactor * 0.32f);
+            float accuracy = spawner != null
+                ? spawner.RangedAccuracy
+                : 0.3f;
+            if (Kind == EnemyKind.BileSpewer)
+            {
+                accuracy *= 0.9f;
+            }
+            else if (Kind == EnemyKind.ScoutStrider)
+            {
+                accuracy *= 1.08f;
+            }
+            else if (Kind == EnemyKind.Devastator)
+            {
+                accuracy *= 0.95f;
+            }
+            if (player.IsRunning || player.IsDiving) accuracy *= 0.5f;
+            accuracy = Mathf.Clamp(accuracy, 0.03f, 0.3f);
+
+            bool predictedHit = Random.value < accuracy;
+            Vector3 ideal = (targetPoint - origin).normalized;
+            Vector3 right = Vector3.Cross(ideal, Vector3.up).normalized;
+            Vector3 up = Vector3.Cross(right, ideal).normalized;
+            Vector2 error = predictedHit ? Random.insideUnitCircle * (0.18f + distanceFactor * 0.25f)
+                : Random.insideUnitCircle.normalized * Random.Range(1.15f + distanceFactor, 2.3f + distanceFactor * 2f);
+            Vector3 aimError = right * error.x + up * error.y;
             Vector3 direction = (targetPoint + aimError - origin).normalized;
 
-            EnemyProjectile.Spawn(
+            EnemyProjectile projectile = EnemyProjectile.Spawn(
                 spawner != null ? spawner.ProjectileRoot : transform.parent,
                 origin,
                 direction,
-                attackDamage,
+                attackDamage * (PartDamage != null ? PartDamage.AttackMultiplier : 1f),
                 projectileSpeed,
-                Kind == EnemyKind.Hulk ? 0.18f : 0.095f,
+                Kind == EnemyKind.AnnihilatorTank ? 0.22f : Kind == EnemyKind.RocketTrooper
+                    || Kind == EnemyKind.RocketDevastator ? 0.15f : 0.075f,
                 projectileColor,
-                transform);
-            float tracerDistance = Mathf.Min(30f, Vector3.Distance(origin, targetPoint));
-            RuntimeEffects.ProjectileTracer(
-                origin,
-                origin + direction * tracerDistance,
-                projectileColor);
-            RuntimeEffects.Muzzle(origin, projectileColor);
+                transform,
+                Kind);
+            if (projectile == null) return;
+            RangedShotCount++;
+            LastRangedShotTime = Time.time;
+            EnemyAttackEffects.Get(spawner != null ? spawner.ProjectileRoot : transform.parent)
+                .Muzzle(origin, direction, EnemyAttackEffects.StyleFor(Kind));
         }
 
         private void DamagePlayer(PlayerController player, Vector3 direction, float multiplier = 1f)
         {
-            player.TakeDamage(attackDamage * multiplier);
+            player.TakeDamage(attackDamage * multiplier * (PartDamage != null ? PartDamage.AttackMultiplier : 1f));
+            CombatAudio.Play(transform.parent, "melee", Position, .6f, 2);
             RuntimeEffects.AttackSlash(
-                player.transform.position + Vector3.up * 1.05f,
+                player.CombatTargetPosition,
                 direction,
                 AttackColor,
                 Kind == EnemyKind.Titan
@@ -654,7 +1370,7 @@ namespace MiniHelldivers
                         ? 2.2f
                         : 1.45f);
             RuntimeEffects.Impact(
-                player.transform.position + Vector3.up * 1.1f,
+                player.CombatTargetPosition,
                 -direction,
                 Faction == MissionFaction.Automatons
                     ? new Color(1f, 0.35f, 0.05f)
@@ -695,33 +1411,81 @@ namespace MiniHelldivers
 
         private void Move(Vector3 horizontalVelocity)
         {
+            MovePatrolStep(horizontalVelocity, true, Time.deltaTime);
+        }
+
+        private void MovePatrolStep(Vector3 horizontalVelocity, bool navigate, float deltaTime)
+        {
+            // Includes rushes and patrols: losing a leg cannot be bypassed by a
+            // hard-coded leap/charge velocity in a different AI state.
+            if (PartDamage != null) horizontalVelocity *= PartDamage.MovementMultiplier;
+            movementIntent = horizontalVelocity;
+            if (navigate && !flying && horizontalVelocity.sqrMagnitude > 0.01f && spawner != null)
+            {
+                Vector3 wanted = horizontalVelocity.normalized;
+                if (Time.time >= nextCombatNavigation || Vector3.Dot(wanted, cachedNavigationIntent) < .8f)
+                {
+                    cachedNavigationDirection = ChooseWalkDirection(wanted, false);
+                    cachedNavigationIntent = wanted;
+                    nextCombatNavigation = Time.time + Random.Range(.14f, .22f);
+                }
+                Vector3 direction = detourTimer > 0f && detourDirection.sqrMagnitude > 0.01f
+                    ? detourDirection : cachedNavigationDirection;
+                horizontalVelocity = direction * horizontalVelocity.magnitude;
+            }
             Vector3 combinedVelocity = horizontalVelocity + knockbackVelocity;
             knockbackVelocity = Vector3.MoveTowards(
                 knockbackVelocity,
                 Vector3.zero,
-                10.5f * Time.deltaTime);
+                10.5f * deltaTime);
 
-            if (controller.isGrounded)
+            if (flying)
+            {
+                float ground = spawner != null && spawner.Terrain != null
+                    ? MissionBuilder.GetSurfaceHeight(spawner.Terrain, transform.position.x, transform.position.z)
+                    : transform.position.y;
+                float height = Kind == EnemyKind.Gunship ? 5.2f : hasTarget && target != null
+                    && Vector3.Distance(transform.position, target.position) < 8f ? 0.75f : 3.3f;
+                verticalVelocity = Mathf.Clamp((ground + height - transform.position.y) * 2f, -4f, 4f);
+            }
+            else if (controller.isGrounded)
             {
                 verticalVelocity = -2f;
+                // A small capsule needs an uphill component as well as gravity. This is a
+                // continuous controller move, using the same climb limit as the player.
+                if (spawner != null && horizontalVelocity.sqrMagnitude > 0.01f)
+                {
+                    Vector3 next = transform.position + horizontalVelocity.normalized * Mathf.Max(0.3f, controller.radius);
+                    float rise = MissionBuilder.GetSurfaceHeight(spawner.Terrain, next.x, next.z)
+                        - MissionBuilder.GetSurfaceHeight(spawner.Terrain, transform.position.x, transform.position.z);
+                    float run = Vector2.Distance(new Vector2(next.x, next.z), new Vector2(transform.position.x, transform.position.z));
+                    if (rise > 0f && GroundTraversal.CanRise(rise, run))
+                        verticalVelocity = rise / run * horizontalVelocity.magnitude;
+                }
             }
             else
             {
-                verticalVelocity += Physics.gravity.y * Time.deltaTime;
+                verticalVelocity += Physics.gravity.y * deltaTime;
             }
 
             Vector3 velocity = combinedVelocity;
             velocity.y = verticalVelocity;
-            controller.Move(velocity * Time.deltaTime);
+            Vector3 before = transform.position;
+            controller.Move(velocity * Mathf.Min(deltaTime, 0.05f));
+            visualVelocity = (transform.position - before) / Mathf.Max(0.001f, deltaTime);
         }
 
         private Vector3 GetSeparation()
         {
+            if(Time.time<nextSeparationTime) return cachedSeparation;
+            nextSeparationTime=Time.time+Random.Range(.08f,.14f);
+            if(spawner!=null) spawner.GetNeighbours(Position,neighbours);
+            else {neighbours.Clear();neighbours.AddRange(Active);}
             Vector3 separation = Vector3.zero;
-            for (int i = 0; i < Active.Count; i++)
+            for (int i = 0; i < neighbours.Count; i++)
             {
-                EnemyController other = Active[i];
-                if (other == this || other == null || other.IsDead)
+                EnemyController other = neighbours[i];
+                if (other == this || other == null || other.IsDead || !other.gameObject.activeInHierarchy)
                 {
                     continue;
                 }
@@ -736,7 +1500,8 @@ namespace MiniHelldivers
                 }
             }
 
-            return Vector3.ClampMagnitude(separation * 1.7f, speed);
+            cachedSeparation=Vector3.ClampMagnitude(separation * 1.7f, speed);
+            return cachedSeparation;
         }
 
         private void FaceDirection(Vector3 direction, float turnSpeed)
@@ -758,26 +1523,59 @@ namespace MiniHelldivers
             Vector3 hitDirection,
             ArmorClass penetration)
         {
+            TakeDamageInternal(rawDamage, hitPoint, hitDirection, penetration, ArmorTier, 1f);
+        }
+
+        public void TakeHit(float rawDamage, RaycastHit hit, Vector3 hitDirection, ArmorClass penetration)
+        {
+            if (IsDead) return;
+            EnemyPartHitbox part = PartDamage != null ? PartDamage.ResolveHit(hit, hitDirection) : null;
+            ArmorClass hitArmor = ArmorTier;
+            float damageMultiplier = 1f;
+            if (part != null && part.Owner == PartDamage)
+                PartDamage.ApplyHit(part.PartIndex, rawDamage, penetration, hit.point, hitDirection,
+                    out hitArmor, out damageMultiplier);
+            TakeDamageInternal(rawDamage, hit.point, hitDirection, penetration, hitArmor, damageMultiplier);
+        }
+
+        internal void NotifyPartDestroyed(EnemyPartKind part)
+        {
+            if (part == EnemyPartKind.Head) health = 0f;
+            else if (part == EnemyPartKind.Armor && PartDamage.RemainingArmorCount==0)
+            {
+                armor *= .4f;
+                ArmorTier = ArmorTier == ArmorClass.Heavy ? ArmorClass.Medium : ArmorClass.Light;
+            }
+            if (PartDamage != null && PartDamage.MovementMultiplier < .7f)
+            { specialState = 0; attackCooldown = Mathf.Max(attackCooldown, 1f); }
+            if (flying && part == EnemyPartKind.Leg && !PartDamage.HasFlightSupport) health = 0f;
+            if (!CanUseRangedWeapon && spawner != null && spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+        }
+
+        private void TakeDamageInternal(float rawDamage, Vector3 hitPoint, Vector3 hitDirection,
+            ArmorClass penetration, ArmorClass hitArmor, float damageMultiplier)
+        {
             if (IsDead)
             {
                 return;
             }
+            suppressionTimer = Mathf.Max(suppressionTimer, 0.55f);
 
             float penetrationMultiplier = GameContent.GetArmorDamageMultiplier(
                 penetration,
-                ArmorTier);
+                hitArmor);
             float damage = Mathf.Max(
                 0.65f,
-                rawDamage * penetrationMultiplier - armor * 0.16f);
+                rawDamage * penetrationMultiplier * damageMultiplier - (hitArmor==ArmorClass.Light ? 0f : armor * 0.16f));
             health -= damage;
+            if (AnimationRig != null) AnimationRig.NotifyHit(hitDirection, damage);
             ApplyKnockback(hitDirection, rawDamage, penetrationMultiplier);
             FlashHit();
-            RuntimeEffects.Impact(
-                hitPoint,
-                -hitDirection,
-                Faction == MissionFaction.Automatons
-                    ? new Color(1f, 0.55f, 0.08f)
-                    : new Color(0.64f, 0.86f, 0.14f));
+            ShootingEffects shotEffects = GetComponentInParent<ShootingEffects>();
+            if (shotEffects != null) shotEffects.HitParticles(hitPoint,-hitDirection,
+                Faction == MissionFaction.Automatons,Faction == MissionFaction.Terminids);
+            else RuntimeEffects.Impact(hitPoint,-hitDirection,Faction == MissionFaction.Automatons
+                ? new Color(1f,.55f,.08f) : new Color(.64f,.86f,.14f));
 
             if (health <= 0f)
             {
@@ -817,10 +1615,8 @@ namespace MiniHelldivers
 
         private void FlashHit()
         {
-            if (flashRoutine != null)
-            {
-                StopCoroutine(flashRoutine);
-            }
+            flashUntil = Time.time + .065f;
+            if (flashRoutine != null) return;
             flashRoutine = StartCoroutine(FlashRoutine());
         }
 
@@ -838,7 +1634,7 @@ namespace MiniHelldivers
                 rawDamage * penetrationMultiplier * 0.055f,
                 0.16f,
                 3.2f) * armorResistance;
-            Vector3 direction = -hitDirection;
+            Vector3 direction = hitDirection;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.001f)
             {
@@ -852,22 +1648,21 @@ namespace MiniHelldivers
 
         private IEnumerator FlashRoutine()
         {
-            Material flash = RuntimeAssets.GetMaterial("enemy_hit_flash", new Color(0.95f, 1f, 0.75f), 0f, 0.2f, 3f);
             for (int i = 0; i < renderers.Count; i++)
             {
                 if (renderers[i] != null)
                 {
-                    renderers[i].sharedMaterial = flash;
+                    renderers[i].sharedMaterials = flashMaterials[i];
                 }
             }
 
-            yield return new WaitForSeconds(0.065f);
+            while (Time.time < flashUntil) yield return null;
 
             for (int i = 0; i < renderers.Count; i++)
             {
                 if (renderers[i] != null && i < originalMaterials.Count)
                 {
-                    renderers[i].sharedMaterial = originalMaterials[i];
+                    renderers[i].sharedMaterials = originalMaterials[i];
                 }
             }
             flashRoutine = null;
@@ -875,9 +1670,30 @@ namespace MiniHelldivers
 
         private void Die(Vector3 hitDirection)
         {
+            CancelCall();
+            CombatAudio.Play(transform.parent, Faction == MissionFaction.Automatons
+                ? "enemy_death_metal" : "enemy_death_bug", Position, .65f, 2);
             IsDead = true;
             Active.Remove(this);
+            if (spawner != null && spawner.Combat != null)
+            { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseManeuvers(this); }
+            corpses.RemoveAll(corpse => corpse == null);
+            if (corpses.Count >= CorpseLimit)
+            {
+                EnemyController oldest = corpses[0]; corpses.RemoveAt(0);
+                if (oldest != null) Destroy(oldest.gameObject);
+            }
+            corpses.Add(this);
+            if (AnimationRig != null) AnimationRig.Dispose();
+            StopAllCoroutines();
+            flashRoutine = null;
+            firingBurst = false;
+            for (int i = 0; i < renderers.Count; i++)
+                if (renderers[i] != null) renderers[i].sharedMaterials = originalMaterials[i];
             controller.enabled = false;
+            foreach (Collider hitbox in GetComponentsInChildren<Collider>()) hitbox.enabled = false;
+            // Cleanup must survive an interrupted death animation or a disabled behaviour.
+            Destroy(gameObject, CorpseLifetime);
             if (spawner != null)
             {
                 spawner.NotifyEnemyKilled(this);
@@ -898,131 +1714,180 @@ namespace MiniHelldivers
 
         private IEnumerator DeathRoutine(Vector3 hitDirection)
         {
-            float duration = 0.38f;
+            const float duration = 0.75f;
             float elapsed = 0f;
-            Vector3 startScale = transform.localScale;
-            Quaternion startRotation = transform.rotation;
-            Quaternion endRotation = startRotation * Quaternion.Euler(0f, 0f, 74f);
-
+            Quaternion start = transform.rotation;
+            Quaternion fallen = start * Quaternion.Euler(0f, 0f, Faction == MissionFaction.Automatons ? 82f : 35f);
+            Vector3 originalPosition = transform.position;
+            SkinnedMeshRenderer corpseSkin = null;
+            if (target != null && (target.position-Position).sqrMagnitude < 50f*50f)
+                foreach (Renderer renderer in renderers)
+                    if (renderer is SkinnedMeshRenderer candidate && candidate.name.EndsWith("LOD0")) { corpseSkin=candidate; break; }
+            Mesh corpseSnapshot = corpseSkin != null ? new Mesh { name="Corpse contact snapshot" } : null;
+            if (corpseSnapshot != null) modelMeshes.Add(corpseSnapshot);
+            float nextContactSample = 0f, contactMinimum = 0f, actualHeight = controller.height;
+            var contactVertices = new List<Vector3>();
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
-                transform.position += Vector3.up * Time.deltaTime * 0.65f * (1f - t);
-                transform.rotation = Quaternion.Slerp(startRotation, endRotation, t);
-                transform.localScale = Vector3.Lerp(startScale, new Vector3(startScale.x, 0.08f, startScale.z), t);
+                float t = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+                transform.rotation = Quaternion.Slerp(start, fallen, t);
+                if (AnimationRig != null) AnimationRig.PoseDeath(t);
+                if (spawner != null && spawner.Terrain != null)
+                {
+                    if (corpseBakeFrame != Time.frameCount) { corpseBakeFrame = Time.frameCount; corpseBakes = 0; }
+                    if (corpseSkin != null && elapsed >= nextContactSample && corpseBakes < 2)
+                    {
+                        corpseBakes++;
+                        nextContactSample=elapsed+.18f;
+                        corpseSkin.BakeMesh(corpseSnapshot,false);
+                        corpseSnapshot.GetVertices(contactVertices);
+                        float low=float.MaxValue, high=float.MinValue;
+                        foreach(Vector3 vertex in contactVertices)
+                        {
+                            float y=corpseSkin.transform.TransformPoint(vertex).y-transform.position.y;
+                            low=Mathf.Min(low,y); high=Mathf.Max(high,y);
+                        }
+                        if (low<float.MaxValue) { contactMinimum=low; actualHeight=high-low; }
+                    }
+                    float ground = MissionBuilder.GetSurfaceHeight(spawner.Terrain, originalPosition.x, originalPosition.z);
+                    // Culling bounds are deliberately expanded for stride / IK and do
+                    // not describe visible corpse contact. Using them lifted corpses.
+                    transform.position = new Vector3(originalPosition.x,
+                        Mathf.Lerp(originalPosition.y,ground+.035f-contactMinimum,t),originalPosition.z);
+                }
                 yield return null;
             }
-
+            if (corpseSnapshot != null) { modelMeshes.Remove(corpseSnapshot); Destroy(corpseSnapshot); }
+            const float sinkDuration = 1.5f;
+            yield return new WaitForSeconds(CorpseLifetime - duration - sinkDuration);
+            Vector3 settledPosition = transform.position;
+            float sinkDepth = Mathf.Max(.5f,actualHeight)+.2f;
+            elapsed = 0f;
+            while (elapsed < sinkDuration)
+            {
+                elapsed += Time.deltaTime;
+                transform.position = settledPosition - Vector3.up * sinkDepth * Mathf.SmoothStep(0f, 1f, elapsed / sinkDuration);
+                yield return null;
+            }
             Destroy(gameObject);
         }
 
         private void OnDestroy()
         {
             Active.Remove(this);
+            corpses.Remove(this);
+            if (spawner != null)
+            {
+                if (spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+                if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this);
+                spawner.InvalidateSpatialCache();
+            }
+            if (AnimationRig != null) AnimationRig.Dispose();
+            foreach (Mesh mesh in modelMeshes)
+            {
+                if (mesh != null) Destroy(mesh);
+            }
         }
 
         private void LateUpdate()
         {
-            if (IsDead || visualRoot == null || spawner == null || spawner.Terrain == null)
+            if (IsDead || visualRoot == null)
             {
                 return;
             }
+            // Clip sampling and contact IK must be the final pose after Unity's
+            // animation pass, including frames that exit early during AI updates.
+            if (!AnimateVisual()) return;
+            if (spawner == null || spawner.Terrain == null) return;
 
             float surface = MissionBuilder.GetSurfaceHeight(
                 spawner.Terrain,
                 transform.position.x,
                 transform.position.z);
-            float lift = Mathf.Max(0f, surface + 0.015f - transform.position.y);
-            visualRoot.localPosition = baseVisualLocalPosition + Vector3.up * lift;
+            float lift = Mathf.Clamp(surface + 0.015f - transform.position.y, 0f, 0.3f);
+            float emergence = -controller.height * Mathf.SmoothStep(0f, 1f, emergenceRemaining / 0.85f);
+            visualRoot.localPosition = baseVisualLocalPosition + Vector3.up * (lift + emergence)
+                + (AnimationRig != null ? AnimationRig.BodyOffset : Vector3.zero);
         }
 
-        private void AnimateVisual()
+        private bool AnimateVisual()
+        {
+            using (AnimationMarker.Auto()) return SampleVisual();
+        }
+
+        private bool SampleVisual()
         {
             if (visualRoot == null)
             {
-                return;
+                return false;
             }
 
-            walkPhase += Time.deltaTime * (3.2f + speed * 0.75f);
-            for (int i = 0; i < animatedLegs.Count; i++)
+            if (AnimationRig != null)
             {
-                if (animatedLegs[i] == null)
+                float distanceSquared=target!=null ? (target.position-Position).sqrMagnitude : 0f;
+                if (Time.time >= nextVisibilityCheck)
                 {
-                    continue;
+                    nextVisibilityCheck = Time.time + .3f;
+                    visualVisible = false;
+                    foreach (Renderer mesh in renderers)
+                        if (mesh != null && mesh.isVisible) { visualVisible = true; break; }
                 }
-
-                float angle = Mathf.Sin(walkPhase + legPhases[i]) * (ranged ? 4.5f : 8f);
-                animatedLegs[i].localRotation = Quaternion.Euler(
-                    legBaseRotations[i] + new Vector3(angle, 0f, angle * 0.22f));
+                bool performing = firingBurst || attackTimer > 0f || callWindup > 0f || specialState != 0;
+                float interval = distanceSquared < 35f * 35f ? 0f : distanceSquared < 70f * 70f ? .05f
+                    : distanceSquared < 140f * 140f ? .125f : .3f;
+                if (!visualVisible && distanceSquared > 18f * 18f && !performing)
+                    interval = Mathf.Max(interval, hasTarget ? .08f : .25f);
+                animationAccumulator += Time.deltaTime;
+                if (Time.deltaTime <= 0f || animationAccumulator < interval) return false;
+                if(Time.time>=nextShadowTime)
+                {
+                    nextShadowTime=Time.time+Random.Range(.4f,.7f);
+                    foreach(Renderer mesh in renderers) if(mesh!=null) mesh.shadowCastingMode=distanceSquared<65f*65f
+                        ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                float progress = attackTimer > 0f ? 1f - attackTimer / Mathf.Max(0.01f, attackDuration) : -1f;
+                if (progress >= 0f)
+                {
+                    float impact = Mathf.Clamp01(1f - 0.2f / Mathf.Max(0.01f, attackDuration));
+                    progress = progress < impact ? progress / Mathf.Max(0.01f, impact) * 0.64f
+                        : 0.64f + (progress - impact) / Mathf.Max(0.01f, 1f - impact) * 0.36f;
+                }
+                bool near = distanceSquared < 35f * 35f;
+                AnimationRig.SetCallProgress(callWindup > 0f ? 1f-callWindup/2.3f : -1f);
+                AnimationRig.Tick(transform.InverseTransformDirection(visualVelocity), animationAccumulator,
+                    hasTarget, firingBurst, progress, specialState, IsStunned,
+                    spawner != null ? spawner.Terrain : null, near && controller.isGrounded);
+                if (callWindup > 0f && !AnimationRig.UsesAuthoredAnimations) AnimationRig.PoseCalling(1f - callWindup / 2.3f);
+                animationAccumulator = 0f;
             }
-
-            visualRoot.localPosition = new Vector3(
-                0f,
-                Mathf.Abs(Mathf.Sin(walkPhase * 2f)) * 0.018f,
-                0f);
-        }
-
-        private void AddAnimatedLeg(GameObject leg, float phase)
-        {
-            animatedLegs.Add(leg.transform);
-            legBaseRotations.Add(leg.transform.localEulerAngles);
-            legPhases.Add(phase);
+            return true;
         }
 
         private void BuildVisual()
         {
             visualRoot = new GameObject("Body").transform;
             visualRoot.SetParent(transform, false);
+            AnimationRig = new EnemyAnimationRig();
+            AnimationRig.Initialize(visualRoot, Kind);
 
-            switch (Kind)
-            {
-                case EnemyKind.Warrior:
-                    BuildWarriorVisual(visualRoot);
-                    break;
-                case EnemyKind.Charger:
-                    BuildChargerVisual(visualRoot);
-                    break;
-                case EnemyKind.Hunter:
-                    BuildHunterVisual(visualRoot);
-                    break;
-                case EnemyKind.BileSpewer:
-                    BuildBileSpewerVisual(visualRoot);
-                    break;
-                case EnemyKind.Titan:
-                    BuildTitanVisual(visualRoot);
-                    break;
-                case EnemyKind.Trooper:
-                    BuildTrooperVisual(visualRoot);
-                    break;
-                case EnemyKind.Berserker:
-                    BuildBerserkerVisual(visualRoot);
-                    break;
-                case EnemyKind.Devastator:
-                    BuildDevastatorVisual(visualRoot);
-                    break;
-                case EnemyKind.ScoutStrider:
-                    BuildScoutStriderVisual(visualRoot);
-                    break;
-                case EnemyKind.Hulk:
-                    BuildHulkVisual(visualRoot);
-                    break;
-                default:
-                    BuildScavengerVisual(visualRoot);
-                    break;
-            }
-
-            AddFactionDetails(visualRoot);
+            modelMeshes.AddRange(EnemyModelBuilder.Build(visualRoot, Kind));
             CreateHeadHitbox(visualRoot);
 
             Renderer[] found = visualRoot.GetComponentsInChildren<Renderer>();
+            Material flash = RuntimeAssets.GetMaterial("enemy_hit_flash", new Color(.95f, 1f, .75f), 0f, .2f, 3f);
             for (int i = 0; i < found.Length; i++)
             {
                 renderers.Add(found[i]);
-                originalMaterials.Add(found[i].sharedMaterial);
+                originalMaterials.Add(found[i].sharedMaterials);
+                Material[] hitMaterials = new Material[originalMaterials[i].Length];
+                for (int part = 0; part < hitMaterials.Length; part++) hitMaterials[part] = flash;
+                flashMaterials.Add(hitMaterials);
             }
 
-            if (found.Length > 0)
+            // Authored feet are already on the ground. Expanded skin culling bounds are
+            // intentionally larger than the geometry and must not lift the insect into the air.
+            if (found.Length > 0 && !AnimationRig.UsesImportedSkin)
             {
                 Bounds bounds = found[0].bounds;
                 for (int i = 1; i < found.Length; i++)
@@ -1036,700 +1901,26 @@ namespace MiniHelldivers
                 }
             }
             baseVisualLocalPosition = visualRoot.localPosition;
+            firingSockets = EnemyFiringSockets.Bind(visualRoot, Kind);
+            PartDamage = gameObject.AddComponent<EnemyPartDamage>();
+            PartDamage.Initialize(this, visualRoot, headHitbox);
         }
 
         private void CreateHeadHitbox(Transform root)
         {
             GameObject hitbox = new GameObject("Head Hitbox");
-            hitbox.transform.SetParent(root, false);
-            hitbox.transform.localPosition = GetHeadHitboxLocalPosition();
+            Transform joint = AnimationRig.HeadTransform;
+            hitbox.transform.SetParent(joint != null ? joint : root, false);
+            hitbox.transform.localPosition = joint != null ? Vector3.zero : GetHeadHitboxLocalPosition();
+            headHitbox = hitbox.transform;
             BoxCollider collider = hitbox.AddComponent<BoxCollider>();
-            float size = Mathf.Max(0.22f, controller.radius * 1.45f);
-            collider.size = new Vector3(
-                size,
-                Mathf.Max(0.22f, controller.height * 0.25f),
-                size);
+            collider.size = EnemyModelBuilder.HeadHitboxSize(Kind);
             collider.isTrigger = true;
         }
 
         private Vector3 GetHeadHitboxLocalPosition()
         {
-            float forwardOffset = Faction == MissionFaction.Terminids
-                ? controller.radius * (Kind == EnemyKind.Titan ? 1.35f : 0.72f)
-                : 0f;
-            return new Vector3(
-                0f,
-                controller.height * 0.86f,
-                forwardOffset);
-        }
-
-        private void AddFactionDetails(Transform root)
-        {
-            if (Faction == MissionFaction.Automatons)
-            {
-                AddAutomatonDetails(root);
-            }
-            else
-            {
-                AddTerminidDetails(root);
-            }
-        }
-
-        private void AddTerminidDetails(Transform root)
-        {
-            bool heavy = Kind == EnemyKind.Charger
-                || Kind == EnemyKind.BileSpewer
-                || Kind == EnemyKind.Titan;
-            Material carapace = RuntimeAssets.GetMaterial(
-                heavy ? "detail_bug_heavy_carapace" : "detail_bug_carapace",
-                heavy ? new Color(0.29f, 0.25f, 0.1f) : new Color(0.4f, 0.34f, 0.11f),
-                0.08f,
-                0.34f);
-            Material glow = RuntimeAssets.GetMaterial(
-                "detail_bug_glow",
-                Kind == EnemyKind.BileSpewer
-                    ? new Color(0.7f, 1f, 0.08f)
-                    : new Color(1f, 0.3f, 0.035f),
-                0f,
-                0.58f,
-                3.6f);
-
-            int spineCount = Kind == EnemyKind.Titan ? 10 : heavy ? 7 : 5;
-            float height = controller.height;
-            float length = Kind == EnemyKind.Titan ? 3.1f : heavy ? 1.45f : 0.86f;
-            for (int i = 0; i < spineCount; i++)
-            {
-                float t = spineCount == 1 ? 0.5f : i / (spineCount - 1f);
-                float z = Mathf.Lerp(-length * 0.56f, length * 0.48f, t);
-                float y = height * (0.62f + Mathf.Sin(t * Mathf.PI) * 0.18f);
-                GameObject spike = RuntimeAssets.Primitive(
-                    "Dorsal Spine",
-                    PrimitiveType.Capsule,
-                    root,
-                    new Vector3(0f, y, z),
-                    new Vector3(heavy ? 0.12f : 0.075f, heavy ? 0.42f : 0.27f, heavy ? 0.12f : 0.075f),
-                    carapace);
-                spike.transform.localRotation = Quaternion.Euler(-28f + t * 34f, 0f, 0f);
-            }
-
-            GameObject weakGlow = RuntimeAssets.Primitive(
-                "Exposed Nerve",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(0f, height * 0.53f, heavy ? -0.62f : -0.38f),
-                Vector3.one * (heavy ? 0.19f : 0.12f),
-                glow);
-            weakGlow.transform.localScale = new Vector3(
-                weakGlow.transform.localScale.x * 1.4f,
-                weakGlow.transform.localScale.y,
-                weakGlow.transform.localScale.z);
-
-            float sideX = controller.radius + (heavy ? 0.2f : 0.1f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                GameObject armor = RuntimeAssets.Primitive(
-                    "Side Carapace",
-                    PrimitiveType.Cube,
-                    root,
-                    new Vector3(side * sideX, height * 0.58f, -0.05f),
-                    new Vector3(0.1f, height * 0.32f, heavy ? 1.05f : 0.62f),
-                    carapace);
-                armor.transform.localRotation = Quaternion.Euler(-8f, 0f, side * -19f);
-
-                GameObject joint = RuntimeAssets.Primitive(
-                    "Leg Joint",
-                    PrimitiveType.Sphere,
-                    root,
-                    new Vector3(side * sideX, height * 0.3f, 0.22f),
-                    Vector3.one * (heavy ? 0.18f : 0.105f),
-                    carapace);
-                joint.transform.localScale = new Vector3(
-                    joint.transform.localScale.x,
-                    joint.transform.localScale.y * 0.72f,
-                    joint.transform.localScale.z * 1.3f);
-            }
-
-            float headForward = Kind == EnemyKind.Titan
-                ? 2.2f
-                : controller.radius * 0.92f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                GameObject mandible = RuntimeAssets.Primitive(
-                    "Mandible",
-                    PrimitiveType.Capsule,
-                    root,
-                    new Vector3(
-                        side * controller.radius * 0.32f,
-                        height * 0.54f,
-                        headForward + controller.radius * 0.28f),
-                    new Vector3(
-                        heavy ? 0.085f : 0.05f,
-                        heavy ? 0.48f : 0.28f,
-                        heavy ? 0.085f : 0.05f),
-                    carapace);
-                mandible.transform.localRotation = Quaternion.Euler(
-                    72f,
-                    side * 18f,
-                    side * -24f);
-
-                GameObject legClaw = RuntimeAssets.Primitive(
-                    "Leg Claw",
-                    PrimitiveType.Capsule,
-                    root,
-                    new Vector3(
-                        side * (controller.radius + 0.08f),
-                        0.13f,
-                        0.38f),
-                    new Vector3(
-                        heavy ? 0.11f : 0.065f,
-                        heavy ? 0.58f : 0.38f,
-                        heavy ? 0.11f : 0.065f),
-                    carapace);
-                legClaw.transform.localRotation = Quaternion.Euler(
-                    82f,
-                    0f,
-                    side * 24f);
-            }
-
-            int plateCount = heavy ? 5 : 4;
-            for (int i = 0; i < plateCount; i++)
-            {
-                float t = plateCount == 1 ? 0.5f : i / (plateCount - 1f);
-                GameObject bellyPlate = RuntimeAssets.Primitive(
-                    "Underbelly Plate",
-                    PrimitiveType.Sphere,
-                    root,
-                    new Vector3(
-                        0f,
-                        height * 0.40f,
-                        Mathf.Lerp(-length * 0.42f, length * 0.32f, t)),
-                    new Vector3(
-                        controller.radius * (heavy ? 0.88f : 0.72f),
-                        height * 0.09f,
-                        length * (heavy ? 0.2f : 0.16f)),
-                    i == plateCount - 1 ? glow : carapace);
-                bellyPlate.transform.localRotation = Quaternion.Euler(
-                    -8f + t * 16f,
-                    0f,
-                    0f);
-            }
-        }
-
-        private void AddAutomatonDetails(Transform root)
-        {
-            bool heavy = Kind == EnemyKind.Devastator
-                || Kind == EnemyKind.ScoutStrider
-                || Kind == EnemyKind.Hulk;
-            Material armor = RuntimeAssets.GetMaterial(
-                heavy ? "detail_robot_heavy_armor" : "detail_robot_armor",
-                heavy ? new Color(0.27f, 0.29f, 0.28f) : new Color(0.39f, 0.41f, 0.39f),
-                0.72f,
-                0.46f);
-            Material dark = RuntimeAssets.GetMaterial(
-                "detail_robot_dark",
-                new Color(0.085f, 0.095f, 0.09f),
-                0.76f,
-                0.4f);
-            Material core = RuntimeAssets.GetMaterial(
-                "detail_robot_core",
-                new Color(1f, 0.1f, 0.02f),
-                0f,
-                0.62f,
-                5f);
-
-            float height = controller.height;
-            RuntimeAssets.Primitive(
-                "Chest Core",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(0f, height * 0.62f, controller.radius * 0.72f),
-                Vector3.one * (heavy ? 0.18f : 0.105f),
-                core);
-
-            float shoulderX = controller.radius + (heavy ? 0.25f : 0.14f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                GameObject shoulder = RuntimeAssets.Primitive(
-                    "Armored Shoulder",
-                    PrimitiveType.Cube,
-                    root,
-                    new Vector3(side * shoulderX, height * 0.72f, -0.02f),
-                    new Vector3(heavy ? 0.32f : 0.2f, heavy ? 0.25f : 0.16f, 0.42f),
-                    armor);
-                shoulder.transform.localRotation = Quaternion.Euler(0f, 0f, side * -11f);
-
-                RuntimeAssets.Primitive(
-                    "Shoulder Bolt",
-                    PrimitiveType.Cylinder,
-                    root,
-                    new Vector3(side * shoulderX, height * 0.72f, -0.25f),
-                    new Vector3(0.065f, 0.035f, 0.065f),
-                    dark).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            }
-
-            GameObject antenna = RuntimeAssets.Primitive(
-                "Communications Antenna",
-                PrimitiveType.Capsule,
-                root,
-                new Vector3(heavy ? -0.28f : -0.16f, height * 0.94f, -0.12f),
-                new Vector3(0.035f, heavy ? 0.38f : 0.25f, 0.035f),
-                dark);
-            antenna.transform.localRotation = Quaternion.Euler(-12f, 0f, -18f);
-            RuntimeAssets.Primitive(
-                "Antenna Tip",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(heavy ? -0.45f : -0.25f, height * 1.12f, -0.12f),
-                Vector3.one * 0.065f,
-                core);
-
-            float torsoZ = controller.radius * 0.48f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                RuntimeAssets.Primitive(
-                    "Chest Vent",
-                    PrimitiveType.Cube,
-                    root,
-                    new Vector3(
-                        side * controller.radius * 0.3f,
-                        height * 0.63f,
-                        torsoZ),
-                    new Vector3(
-                        heavy ? 0.2f : 0.13f,
-                        heavy ? 0.26f : 0.17f,
-                        0.055f),
-                    dark);
-
-                GameObject hipPlate = RuntimeAssets.Primitive(
-                    "Hip Armor",
-                    PrimitiveType.Sphere,
-                    root,
-                    new Vector3(
-                        side * (controller.radius + 0.08f),
-                        height * 0.41f,
-                        -0.05f),
-                    new Vector3(
-                        heavy ? 0.24f : 0.15f,
-                        heavy ? 0.22f : 0.14f,
-                        heavy ? 0.34f : 0.22f),
-                    armor);
-                hipPlate.transform.localRotation = Quaternion.Euler(
-                    0f,
-                    0f,
-                    side * -12f);
-            }
-
-            RuntimeAssets.Primitive(
-                "Backpack",
-                PrimitiveType.Cube,
-                root,
-                new Vector3(0f, height * 0.66f, -controller.radius * 0.7f),
-                new Vector3(
-                    heavy ? 0.58f : 0.36f,
-                    heavy ? 0.52f : 0.34f,
-                    heavy ? 0.28f : 0.18f),
-                dark);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                GameObject exhaust = RuntimeAssets.Primitive(
-                    "Exhaust Pipe",
-                    PrimitiveType.Cylinder,
-                    root,
-                    new Vector3(
-                        side * (heavy ? 0.24f : 0.15f),
-                        height * 0.96f,
-                        -controller.radius * 0.7f),
-                    new Vector3(
-                        0.055f,
-                        heavy ? 0.26f : 0.18f,
-                        0.055f),
-                    armor);
-                exhaust.transform.localRotation = Quaternion.Euler(
-                    -12f,
-                    0f,
-                    side * 7f);
-            }
-        }
-
-        private static Material MaterialFor(string key, Color color, float metallic, float smoothness, float emission = 0f)
-        {
-            return RuntimeAssets.GetMaterial(key, color, metallic, smoothness, emission);
-        }
-
-        private static void BuildScavengerVisual(Transform root)
-        {
-            Material carapace = MaterialFor("scavenger_carapace", new Color(0.53f, 0.42f, 0.16f), 0.05f, 0.22f);
-            Material flesh = MaterialFor("scavenger_flesh", new Color(0.31f, 0.2f, 0.11f), 0f, 0.18f);
-            Material eye = MaterialFor("bug_eye", new Color(0.9f, 0.65f, 0.08f), 0f, 0.6f, 3f);
-
-            RuntimeAssets.Primitive("Thorax", PrimitiveType.Sphere, root, new Vector3(0f, 0.48f, -0.06f), new Vector3(0.7f, 0.48f, 0.86f), carapace);
-            RuntimeAssets.Primitive("Head", PrimitiveType.Sphere, root, new Vector3(0f, 0.57f, 0.54f), new Vector3(0.5f, 0.4f, 0.52f), flesh);
-            RuntimeAssets.Primitive("Eye L", PrimitiveType.Sphere, root, new Vector3(-0.19f, 0.64f, 0.75f), Vector3.one * 0.10f, eye);
-            RuntimeAssets.Primitive("Eye R", PrimitiveType.Sphere, root, new Vector3(0.19f, 0.64f, 0.75f), Vector3.one * 0.10f, eye);
-            RuntimeAssets.Primitive("Spine", PrimitiveType.Cube, root, new Vector3(0f, 0.82f, -0.08f), new Vector3(0.12f, 0.35f, 0.72f), carapace).transform.localRotation = Quaternion.Euler(-9f, 0f, 0f);
-            AddSimpleLegSet(root, carapace, 0.36f, 0.22f, 0.055f);
-        }
-
-        private static void BuildWarriorVisual(Transform root)
-        {
-            Material carapace = MaterialFor("warrior_carapace", new Color(0.33f, 0.42f, 0.15f), 0.08f, 0.32f);
-            Material flesh = MaterialFor("warrior_flesh", new Color(0.22f, 0.25f, 0.1f), 0f, 0.2f);
-            Material claw = MaterialFor("warrior_claw", new Color(0.12f, 0.13f, 0.08f), 0.2f, 0.38f);
-
-            RuntimeAssets.Primitive("Abdomen", PrimitiveType.Sphere, root, new Vector3(0f, 0.72f, -0.28f), new Vector3(0.9f, 0.75f, 1.05f), carapace);
-            RuntimeAssets.Primitive("Thorax", PrimitiveType.Sphere, root, new Vector3(0f, 0.85f, 0.38f), new Vector3(0.72f, 0.72f, 0.78f), carapace);
-            RuntimeAssets.Primitive("Head", PrimitiveType.Sphere, root, new Vector3(0f, 0.98f, 0.88f), new Vector3(0.48f, 0.5f, 0.55f), flesh);
-            RuntimeAssets.Primitive("Crest", PrimitiveType.Cube, root, new Vector3(0f, 1.28f, 0.65f), new Vector3(0.16f, 0.62f, 0.48f), carapace).transform.localRotation = Quaternion.Euler(34f, 0f, 0f);
-            RuntimeAssets.Primitive("Back Plate L", PrimitiveType.Cube, root, new Vector3(-0.38f, 1.05f, -0.24f), new Vector3(0.12f, 0.55f, 0.9f), carapace).transform.localRotation = Quaternion.Euler(-10f, 0f, -18f);
-            RuntimeAssets.Primitive("Back Plate R", PrimitiveType.Cube, root, new Vector3(0.38f, 1.05f, -0.24f), new Vector3(0.12f, 0.55f, 0.9f), carapace).transform.localRotation = Quaternion.Euler(-10f, 0f, 18f);
-            BuildClawArm(root, -1f, carapace, claw);
-            BuildClawArm(root, 1f, carapace, claw);
-            AddSimpleLegSet(root, carapace, 0.49f, 0.29f, 0.075f);
-        }
-
-        private static void BuildChargerVisual(Transform root)
-        {
-            Material armor = MaterialFor("charger_armor", new Color(0.28f, 0.31f, 0.14f), 0.25f, 0.4f);
-            Material flesh = MaterialFor("charger_flesh", new Color(0.22f, 0.2f, 0.08f), 0f, 0.22f);
-            Material horn = MaterialFor("charger_horn", new Color(0.52f, 0.45f, 0.25f), 0.15f, 0.5f);
-
-            RuntimeAssets.Primitive("Armored Back", PrimitiveType.Sphere, root, new Vector3(0f, 1.05f, -0.12f), new Vector3(1.25f, 0.88f, 1.62f), armor);
-            RuntimeAssets.Primitive("Armor Plate", PrimitiveType.Cube, root, new Vector3(0f, 1.72f, -0.22f), new Vector3(1.55f, 0.24f, 1.75f), armor);
-            RuntimeAssets.Primitive("Head", PrimitiveType.Sphere, root, new Vector3(0f, 1.03f, 1.14f), new Vector3(0.78f, 0.72f, 0.86f), flesh);
-            RuntimeAssets.Primitive("Horn", PrimitiveType.Capsule, root, new Vector3(0f, 1.48f, 1.54f), new Vector3(0.16f, 0.64f, 0.16f), horn).transform.localRotation = Quaternion.Euler(64f, 0f, 0f);
-            AddHeavyLegs(root, armor);
-        }
-
-        private static void BuildHunterVisual(Transform root)
-        {
-            Material carapace = MaterialFor("hunter_carapace", new Color(0.42f, 0.31f, 0.12f), 0.1f, 0.28f);
-            Material flesh = MaterialFor("hunter_flesh", new Color(0.28f, 0.12f, 0.07f), 0f, 0.18f);
-            Material eye = MaterialFor("hunter_eye", new Color(0.95f, 0.22f, 0.04f), 0f, 0.55f, 4f);
-
-            RuntimeAssets.Primitive("Low Body", PrimitiveType.Sphere, root, new Vector3(0f, 0.48f, -0.12f), new Vector3(0.72f, 0.42f, 1f), carapace);
-            RuntimeAssets.Primitive("Hunter Head", PrimitiveType.Sphere, root, new Vector3(0f, 0.52f, 0.64f), new Vector3(0.45f, 0.34f, 0.5f), flesh);
-            RuntimeAssets.Primitive("Eye", PrimitiveType.Cube, root, new Vector3(0f, 0.58f, 0.86f), new Vector3(0.24f, 0.08f, 0.05f), eye);
-            RuntimeAssets.Primitive("Tail", PrimitiveType.Capsule, root, new Vector3(0f, 0.43f, -0.92f), new Vector3(0.11f, 0.55f, 0.11f), carapace).transform.localRotation = Quaternion.Euler(78f, 0f, 0f);
-            AddSimpleLegSet(root, carapace, 0.42f, 0.31f, 0.065f);
-            GameObject bladeL = RuntimeAssets.Primitive("Leap Blade L", PrimitiveType.Cube, root, new Vector3(-0.45f, 0.42f, 0.82f), new Vector3(0.07f, 0.09f, 0.48f), carapace);
-            bladeL.transform.localRotation = Quaternion.Euler(-18f, 0f, -16f);
-            GameObject bladeR = RuntimeAssets.Primitive("Leap Blade R", PrimitiveType.Cube, root, new Vector3(0.45f, 0.42f, 0.82f), new Vector3(0.07f, 0.09f, 0.48f), carapace);
-            bladeR.transform.localRotation = Quaternion.Euler(-18f, 0f, 16f);
-        }
-
-        private static void BuildBileSpewerVisual(Transform root)
-        {
-            Material sac = MaterialFor("bile_sac", new Color(0.4f, 0.58f, 0.08f), 0.04f, 0.42f);
-            Material carapace = MaterialFor("bile_carapace", new Color(0.3f, 0.3f, 0.1f), 0.08f, 0.28f);
-            Material glow = MaterialFor("bile_glow", new Color(0.7f, 1f, 0.08f), 0f, 0.55f, 3.4f);
-
-            RuntimeAssets.Primitive("Acid Sack", PrimitiveType.Sphere, root, new Vector3(0f, 0.95f, -0.28f), new Vector3(1.1f, 1.1f, 1.3f), sac);
-            RuntimeAssets.Primitive("Body", PrimitiveType.Sphere, root, new Vector3(0f, 0.72f, 0.42f), new Vector3(0.8f, 0.7f, 0.85f), carapace);
-            RuntimeAssets.Primitive("Spitter Head", PrimitiveType.Sphere, root, new Vector3(0f, 0.92f, 1.02f), new Vector3(0.5f, 0.42f, 0.58f), carapace);
-            RuntimeAssets.Primitive("Nozzle", PrimitiveType.Cylinder, root, new Vector3(0f, 0.93f, 1.42f), new Vector3(0.15f, 0.25f, 0.15f), glow).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            RuntimeAssets.Primitive("Sac Glow", PrimitiveType.Sphere, root, new Vector3(0f, 1.12f, -0.08f), Vector3.one * 0.22f, glow);
-            AddSimpleLegSet(root, carapace, 0.56f, 0.42f, 0.09f);
-        }
-
-        private static void BuildTitanVisual(Transform root)
-        {
-            Material armor = MaterialFor(
-                "titan_armor",
-                new Color(0.34f, 0.33f, 0.12f),
-                0.2f,
-                0.42f);
-            Material darkArmor = MaterialFor(
-                "titan_dark_armor",
-                new Color(0.19f, 0.2f, 0.08f),
-                0.28f,
-                0.38f);
-            Material flesh = MaterialFor(
-                "titan_flesh",
-                new Color(0.28f, 0.15f, 0.06f),
-                0f,
-                0.24f);
-            Material glow = MaterialFor(
-                "titan_glow",
-                new Color(1f, 0.28f, 0.02f),
-                0f,
-                0.58f,
-                4.5f);
-
-            RuntimeAssets.Primitive(
-                "Titan Abdomen",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(0f, 2.2f, -1.4f),
-                new Vector3(2.5f, 2.05f, 3.4f),
-                armor);
-            RuntimeAssets.Primitive(
-                "Titan Thorax",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(0f, 2.5f, 0.75f),
-                new Vector3(2.05f, 2.0f, 2.2f),
-                armor);
-            RuntimeAssets.Primitive(
-                "Titan Head",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(0f, 2.85f, 2.25f),
-                new Vector3(1.55f, 1.4f, 1.55f),
-                flesh);
-            RuntimeAssets.Primitive(
-                "Titan Skull",
-                PrimitiveType.Cube,
-                root,
-                new Vector3(0f, 3.18f, 2.18f),
-                new Vector3(1.75f, 0.48f, 1.8f),
-                darkArmor);
-            RuntimeAssets.Primitive(
-                "Titan Horn L",
-                PrimitiveType.Capsule,
-                root,
-                new Vector3(-0.7f, 3.55f, 2.55f),
-                new Vector3(0.18f, 1.05f, 0.18f),
-                darkArmor).transform.localRotation = Quaternion.Euler(58f, 0f, -18f);
-            RuntimeAssets.Primitive(
-                "Titan Horn R",
-                PrimitiveType.Capsule,
-                root,
-                new Vector3(0.7f, 3.55f, 2.55f),
-                new Vector3(0.18f, 1.05f, 0.18f),
-                darkArmor).transform.localRotation = Quaternion.Euler(58f, 0f, 18f);
-            RuntimeAssets.Primitive(
-                "Titan Core",
-                PrimitiveType.Sphere,
-                root,
-                new Vector3(0f, 2.72f, 2.25f),
-                Vector3.one * 0.42f,
-                glow);
-            RuntimeAssets.Primitive(
-                "Titan Back Plate",
-                PrimitiveType.Cube,
-                root,
-                new Vector3(0f, 4.05f, -0.65f),
-                new Vector3(2.65f, 0.42f, 3.45f),
-                darkArmor);
-
-            for (int side = -1; side <= 1; side += 2)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    float z = -1.9f + i * 1.15f;
-                    GameObject leg = RuntimeAssets.Primitive(
-                        "Titan Leg",
-                        PrimitiveType.Capsule,
-                        root,
-                        new Vector3(side * 1.65f, 1.35f, z),
-                        new Vector3(0.38f, 1.65f, 0.38f),
-                        armor);
-                    leg.transform.localRotation = Quaternion.Euler(
-                        i < 2 ? -19f : 18f,
-                        0f,
-                        side * (i < 2 ? -18f : 18f));
-                    RuntimeAssets.Primitive(
-                        "Titan Knee",
-                        PrimitiveType.Sphere,
-                        root,
-                        new Vector3(side * 1.72f, 1.12f, z),
-                        Vector3.one * 0.42f,
-                        darkArmor);
-                    AddAnimatedLegStatic(root, leg, i * Mathf.PI * 0.5f);
-                }
-
-                RuntimeAssets.Primitive(
-                    "Titan Claw Arm",
-                    PrimitiveType.Capsule,
-                    root,
-                    new Vector3(side * 1.85f, 1.8f, 1.55f),
-                    new Vector3(0.36f, 1.45f, 0.36f),
-                    flesh).transform.localRotation = Quaternion.Euler(66f, 0f, side * -18f);
-                RuntimeAssets.Primitive(
-                    "Titan Claw",
-                    PrimitiveType.Cube,
-                    root,
-                    new Vector3(side * 2.28f, 1.2f, 2.48f),
-                    new Vector3(0.16f, 0.24f, 1.15f),
-                    darkArmor).transform.localRotation = Quaternion.Euler(-14f, side * 9f, 0f);
-            }
-        }
-
-        private static void BuildTrooperVisual(Transform root)
-        {
-            Material armor = MaterialFor("trooper_armor", new Color(0.37f, 0.4f, 0.39f), 0.65f, 0.42f);
-            Material dark = MaterialFor("automaton_dark", new Color(0.105f, 0.115f, 0.11f), 0.72f, 0.38f);
-            Material eye = MaterialFor("automaton_eye", new Color(1f, 0.14f, 0.025f), 0f, 0.6f, 5f);
-
-            RuntimeAssets.Primitive("Torso", PrimitiveType.Cube, root, new Vector3(0f, 1.15f, 0f), new Vector3(0.62f, 0.62f, 0.34f), armor);
-            RuntimeAssets.Primitive("Chest", PrimitiveType.Cube, root, new Vector3(0f, 1.17f, 0.21f), new Vector3(0.5f, 0.42f, 0.1f), dark);
-            RuntimeAssets.Primitive("Head", PrimitiveType.Cube, root, new Vector3(0f, 1.62f, 0.03f), new Vector3(0.4f, 0.34f, 0.38f), dark);
-            RuntimeAssets.Primitive("Eye", PrimitiveType.Cube, root, new Vector3(0f, 1.64f, 0.23f), new Vector3(0.27f, 0.055f, 0.045f), eye);
-            BuildRobotLegs(root, armor, dark);
-            BuildRobotArm(root, -1f, armor, dark);
-            BuildRobotArm(root, 1f, armor, dark);
-            RuntimeAssets.Primitive("Rifle", PrimitiveType.Cube, root, new Vector3(0.45f, 0.95f, 0.52f), new Vector3(0.1f, 0.1f, 0.72f), dark);
-        }
-
-        private static void BuildBerserkerVisual(Transform root)
-        {
-            Material armor = MaterialFor("berserker_armor", new Color(0.32f, 0.34f, 0.33f), 0.72f, 0.4f);
-            Material dark = MaterialFor("automaton_dark", new Color(0.105f, 0.115f, 0.11f), 0.72f, 0.38f);
-            Material eye = MaterialFor("automaton_eye", new Color(1f, 0.14f, 0.025f), 0f, 0.6f, 5f);
-            Material blade = MaterialFor("berserker_blade", new Color(0.62f, 0.64f, 0.59f), 0.8f, 0.62f);
-
-            RuntimeAssets.Primitive("Slim Torso", PrimitiveType.Cube, root, new Vector3(0f, 1.22f, 0f), new Vector3(0.52f, 0.68f, 0.3f), armor);
-            RuntimeAssets.Primitive("Head", PrimitiveType.Cube, root, new Vector3(0f, 1.72f, 0.03f), new Vector3(0.35f, 0.3f, 0.34f), dark);
-            RuntimeAssets.Primitive("Eye", PrimitiveType.Cube, root, new Vector3(0f, 1.73f, 0.21f), new Vector3(0.23f, 0.05f, 0.04f), eye);
-            BuildRobotLegs(root, armor, dark);
-            BuildBladeArm(root, -1f, armor, blade);
-            BuildBladeArm(root, 1f, armor, blade);
-        }
-
-        private static void BuildDevastatorVisual(Transform root)
-        {
-            Material armor = MaterialFor("devastator_armor", new Color(0.25f, 0.28f, 0.27f), 0.72f, 0.46f);
-            Material dark = MaterialFor("automaton_dark", new Color(0.105f, 0.115f, 0.11f), 0.72f, 0.38f);
-            Material eye = MaterialFor("automaton_eye", new Color(1f, 0.14f, 0.025f), 0f, 0.6f, 5f);
-
-            RuntimeAssets.Primitive("Heavy Torso", PrimitiveType.Cube, root, new Vector3(0f, 1.25f, 0f), new Vector3(0.86f, 0.82f, 0.48f), armor);
-            RuntimeAssets.Primitive("Shoulder Plate", PrimitiveType.Cube, root, new Vector3(0f, 1.66f, -0.02f), new Vector3(1.18f, 0.18f, 0.58f), armor);
-            RuntimeAssets.Primitive("Head", PrimitiveType.Cube, root, new Vector3(0f, 1.82f, 0.02f), new Vector3(0.42f, 0.34f, 0.38f), dark);
-            RuntimeAssets.Primitive("Eye", PrimitiveType.Cube, root, new Vector3(0f, 1.84f, 0.23f), new Vector3(0.28f, 0.06f, 0.05f), eye);
-            RuntimeAssets.Primitive("Shield", PrimitiveType.Cube, root, new Vector3(-0.72f, 1.25f, 0.34f), new Vector3(0.18f, 1.05f, 0.74f), dark);
-            BuildRobotLegs(root, armor, dark);
-            BuildMinigunArm(root, armor, dark);
-        }
-
-        private static void BuildScoutStriderVisual(Transform root)
-        {
-            Material armor = MaterialFor("strider_armor", new Color(0.37f, 0.39f, 0.36f), 0.68f, 0.45f);
-            Material dark = MaterialFor("automaton_dark", new Color(0.105f, 0.115f, 0.11f), 0.72f, 0.38f);
-            Material eye = MaterialFor("automaton_eye", new Color(1f, 0.14f, 0.025f), 0f, 0.6f, 5f);
-
-            RuntimeAssets.Primitive("Cabin", PrimitiveType.Cube, root, new Vector3(0f, 1.78f, 0f), new Vector3(0.88f, 0.72f, 0.9f), armor);
-            RuntimeAssets.Primitive("Cockpit", PrimitiveType.Cube, root, new Vector3(0f, 1.77f, 0.48f), new Vector3(0.62f, 0.46f, 0.12f), dark);
-            RuntimeAssets.Primitive("Eye", PrimitiveType.Cube, root, new Vector3(0f, 1.79f, 0.56f), new Vector3(0.38f, 0.055f, 0.04f), eye);
-            RuntimeAssets.Primitive("Underslung Gun", PrimitiveType.Cylinder, root, new Vector3(0f, 1.3f, 0.55f), new Vector3(0.12f, 0.36f, 0.12f), dark).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-
-            GameObject legL = RuntimeAssets.Primitive("Strider Leg L", PrimitiveType.Capsule, root, new Vector3(-0.55f, 0.88f, 0f), new Vector3(0.12f, 1.08f, 0.12f), armor);
-            legL.transform.localRotation = Quaternion.Euler(-13f, 0f, -20f);
-            GameObject legR = RuntimeAssets.Primitive("Strider Leg R", PrimitiveType.Capsule, root, new Vector3(0.55f, 0.88f, 0f), new Vector3(0.12f, 1.08f, 0.12f), armor);
-            legR.transform.localRotation = Quaternion.Euler(-13f, 0f, 20f);
-            AddAnimatedLegStatic(root, legL, 0f);
-            AddAnimatedLegStatic(root, legR, Mathf.PI);
-        }
-
-        private static void BuildHulkVisual(Transform root)
-        {
-            Material armor = MaterialFor("hulk_armor", new Color(0.23f, 0.25f, 0.23f), 0.78f, 0.5f);
-            Material dark = MaterialFor("automaton_dark", new Color(0.105f, 0.115f, 0.11f), 0.72f, 0.38f);
-            Material eye = MaterialFor("automaton_eye", new Color(1f, 0.14f, 0.025f), 0f, 0.6f, 5f);
-
-            RuntimeAssets.Primitive("Hulk Core", PrimitiveType.Cube, root, new Vector3(0f, 1.62f, 0f), new Vector3(1.55f, 1.35f, 0.92f), armor);
-            RuntimeAssets.Primitive("Reactor", PrimitiveType.Cylinder, root, new Vector3(0f, 1.68f, -0.54f), new Vector3(0.34f, 0.22f, 0.34f), eye).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            RuntimeAssets.Primitive("Hulk Head", PrimitiveType.Cube, root, new Vector3(0f, 2.42f, 0.04f), new Vector3(0.62f, 0.44f, 0.52f), dark);
-            RuntimeAssets.Primitive("Hulk Eye", PrimitiveType.Cube, root, new Vector3(0f, 2.44f, 0.31f), new Vector3(0.38f, 0.07f, 0.05f), eye);
-            RuntimeAssets.Primitive("Shoulder L", PrimitiveType.Sphere, root, new Vector3(-0.93f, 2.0f, 0f), new Vector3(0.45f, 0.42f, 0.58f), armor);
-            RuntimeAssets.Primitive("Shoulder R", PrimitiveType.Sphere, root, new Vector3(0.93f, 2.0f, 0f), new Vector3(0.45f, 0.42f, 0.58f), armor);
-            BuildHeavyRobotLeg(root, -0.58f, armor);
-            BuildHeavyRobotLeg(root, 0.58f, armor);
-            RuntimeAssets.Primitive("Flame Arm L", PrimitiveType.Capsule, root, new Vector3(-1.13f, 1.43f, 0.42f), new Vector3(0.28f, 0.82f, 0.28f), dark).transform.localRotation = Quaternion.Euler(68f, 0f, -8f);
-            RuntimeAssets.Primitive("Flame Arm R", PrimitiveType.Capsule, root, new Vector3(1.13f, 1.43f, 0.42f), new Vector3(0.28f, 0.82f, 0.28f), dark).transform.localRotation = Quaternion.Euler(68f, 0f, 8f);
-        }
-
-        private static void AddSimpleLegSet(Transform root, Material material, float x, float height, float width)
-        {
-            GameObject legA = RuntimeAssets.Primitive("Insect Leg FL", PrimitiveType.Capsule, root, new Vector3(-x, height * 0.55f, 0.18f), new Vector3(width, height, width), material);
-            legA.transform.localRotation = Quaternion.Euler(-22f, 0f, -28f);
-            GameObject legB = RuntimeAssets.Primitive("Insect Leg FR", PrimitiveType.Capsule, root, new Vector3(x, height * 0.55f, 0.18f), new Vector3(width, height, width), material);
-            legB.transform.localRotation = Quaternion.Euler(-22f, 0f, 28f);
-            GameObject legC = RuntimeAssets.Primitive("Insect Leg BL", PrimitiveType.Capsule, root, new Vector3(-x, height * 0.55f, -0.34f), new Vector3(width, height, width), material);
-            legC.transform.localRotation = Quaternion.Euler(18f, 0f, -30f);
-            GameObject legD = RuntimeAssets.Primitive("Insect Leg BR", PrimitiveType.Capsule, root, new Vector3(x, height * 0.55f, -0.34f), new Vector3(width, height, width), material);
-            legD.transform.localRotation = Quaternion.Euler(18f, 0f, 30f);
-            AddAnimatedLegStatic(root, legA, 0f);
-            AddAnimatedLegStatic(root, legB, Mathf.PI);
-            AddAnimatedLegStatic(root, legC, Mathf.PI * 0.5f);
-            AddAnimatedLegStatic(root, legD, Mathf.PI * 1.5f);
-        }
-
-        private static void AddHeavyLegs(Transform root, Material material)
-        {
-            Vector3[] positions =
-            {
-                new Vector3(-0.92f, 0.62f, 0.55f),
-                new Vector3(0.92f, 0.62f, 0.55f),
-                new Vector3(-0.95f, 0.62f, -0.65f),
-                new Vector3(0.95f, 0.62f, -0.65f)
-            };
-            float[] rotations = { -30f, 30f, 24f, -24f };
-
-            for (int i = 0; i < positions.Length; i++)
-            {
-                GameObject leg = RuntimeAssets.Primitive("Charger Leg", PrimitiveType.Capsule, root, positions[i], new Vector3(0.18f, 0.9f, 0.18f), material);
-                leg.transform.localRotation = Quaternion.Euler(0f, 0f, rotations[i]);
-                AddAnimatedLegStatic(root, leg, i * Mathf.PI * 0.5f);
-            }
-        }
-
-        private static void BuildClawArm(Transform root, float side, Material material, Material claw)
-        {
-            GameObject arm = RuntimeAssets.Primitive("Claw Arm", PrimitiveType.Capsule, root, new Vector3(side * 0.7f, 0.75f, 0.65f), new Vector3(0.11f, 0.65f, 0.11f), material);
-            arm.transform.localRotation = Quaternion.Euler(52f, 0f, side * -24f);
-            GameObject blade = RuntimeAssets.Primitive("Claw", PrimitiveType.Cube, root, new Vector3(side * 0.98f, 0.58f, 1.08f), new Vector3(0.08f, 0.12f, 0.52f), claw);
-            blade.transform.localRotation = Quaternion.Euler(-18f, side * 10f, 0f);
-        }
-
-        private static void BuildRobotLegs(Transform root, Material armor, Material dark)
-        {
-            GameObject legL = RuntimeAssets.Primitive("Robot Leg L", PrimitiveType.Capsule, root, new Vector3(-0.25f, 0.56f, 0f), new Vector3(0.16f, 0.58f, 0.16f), dark);
-            legL.transform.localRotation = Quaternion.Euler(0f, 0f, 3f);
-            GameObject legR = RuntimeAssets.Primitive("Robot Leg R", PrimitiveType.Capsule, root, new Vector3(0.25f, 0.56f, 0f), new Vector3(0.16f, 0.58f, 0.16f), dark);
-            legR.transform.localRotation = Quaternion.Euler(0f, 0f, -3f);
-            RuntimeAssets.Primitive("Foot L", PrimitiveType.Cube, root, new Vector3(-0.25f, 0.08f, 0.1f), new Vector3(0.28f, 0.12f, 0.42f), armor);
-            RuntimeAssets.Primitive("Foot R", PrimitiveType.Cube, root, new Vector3(0.25f, 0.08f, 0.1f), new Vector3(0.28f, 0.12f, 0.42f), armor);
-            AddAnimatedLegStatic(root, legL, 0f);
-            AddAnimatedLegStatic(root, legR, Mathf.PI);
-        }
-
-        private static void BuildRobotArm(Transform root, float side, Material armor, Material dark)
-        {
-            GameObject arm = RuntimeAssets.Primitive("Robot Arm", PrimitiveType.Capsule, root, new Vector3(side * 0.48f, 1.15f, 0.05f), new Vector3(0.12f, 0.48f, 0.12f), dark);
-            arm.transform.localRotation = Quaternion.Euler(52f, 0f, side * -9f);
-            RuntimeAssets.Primitive("Shoulder", PrimitiveType.Sphere, root, new Vector3(side * 0.44f, 1.4f, 0f), new Vector3(0.23f, 0.19f, 0.27f), armor);
-        }
-
-        private static void BuildBladeArm(Transform root, float side, Material armor, Material blade)
-        {
-            GameObject arm = RuntimeAssets.Primitive("Berserker Arm", PrimitiveType.Capsule, root, new Vector3(side * 0.58f, 1.1f, 0.28f), new Vector3(0.12f, 0.72f, 0.12f), armor);
-            arm.transform.localRotation = Quaternion.Euler(72f, 0f, side * -8f);
-            GameObject knife = RuntimeAssets.Primitive("Chain Blade", PrimitiveType.Cube, root, new Vector3(side * 0.68f, 0.95f, 0.92f), new Vector3(0.08f, 0.13f, 0.72f), blade);
-            knife.transform.localRotation = Quaternion.Euler(-10f, side * 8f, 0f);
-        }
-
-        private static void BuildMinigunArm(Transform root, Material armor, Material dark)
-        {
-            RuntimeAssets.Primitive("Minigun Body", PrimitiveType.Cylinder, root, new Vector3(0.75f, 1.18f, 0.58f), new Vector3(0.22f, 0.45f, 0.22f), dark).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            RuntimeAssets.Primitive("Minigun Barrel 1", PrimitiveType.Cylinder, root, new Vector3(0.68f, 1.18f, 1.02f), new Vector3(0.035f, 0.38f, 0.035f), armor).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            RuntimeAssets.Primitive("Minigun Barrel 2", PrimitiveType.Cylinder, root, new Vector3(0.82f, 1.18f, 1.02f), new Vector3(0.035f, 0.38f, 0.035f), armor).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        }
-
-        private static void BuildHeavyRobotLeg(Transform root, float x, Material armor)
-        {
-            GameObject upper = RuntimeAssets.Primitive("Heavy Leg", PrimitiveType.Capsule, root, new Vector3(x, 0.92f, 0f), new Vector3(0.25f, 0.92f, 0.25f), armor);
-            upper.transform.localRotation = Quaternion.Euler(0f, 0f, x < 0f ? -6f : 6f);
-            RuntimeAssets.Primitive("Heavy Foot", PrimitiveType.Cube, root, new Vector3(x, 0.12f, 0.16f), new Vector3(0.46f, 0.2f, 0.72f), armor);
-            AddAnimatedLegStatic(root, upper, x < 0f ? 0f : Mathf.PI);
-        }
-
-        private static void AddAnimatedLegStatic(Transform root, GameObject leg, float phase)
-        {
-            EnemyController owner = root.GetComponentInParent<EnemyController>();
-            if (owner != null)
-            {
-                owner.AddAnimatedLeg(leg, phase);
-            }
+            return EnemyModelBuilder.HeadPosition(Kind);
         }
     }
 }

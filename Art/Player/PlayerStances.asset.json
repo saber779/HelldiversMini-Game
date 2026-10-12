@@ -1,0 +1,79 @@
+{
+  "CrouchIdle": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "CrouchWalkCarry": {
+    "frames": 36,
+    "fps": 30,
+    "seconds": 1.2,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "CrouchWalkLeft": {
+    "frames": 36,
+    "fps": 30,
+    "seconds": 1.2,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "CrouchWalkRight": {
+    "frames": 36,
+    "fps": 30,
+    "seconds": 1.2,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "CrouchWalkBackward": {
+    "frames": 36,
+    "fps": 30,
+    "seconds": 1.2,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ProneIdle": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ProneCrawlCarry": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ProneCrawlLeft": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ProneCrawlRight": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ProneCrawlBackward": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ProneAim": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  }
+}

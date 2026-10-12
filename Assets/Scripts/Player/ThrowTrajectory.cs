@@ -4,6 +4,11 @@ namespace MiniHelldivers
 {
     public static class ThrowTrajectory
     {
+        public static Vector3 GetOrigin(PlayerController player)
+        {
+            return player.WeaponMount!=null ? player.WeaponMount.position
+                : player.transform.position + Vector3.up * 1.35f + player.transform.forward * 0.55f;
+        }
         public static float GetHorizontalDistance(
             float pitchDegrees,
             float minimumDistance,

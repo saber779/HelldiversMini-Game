@@ -16,8 +16,17 @@ namespace MiniHelldivers.Editor
         private const string UrpRendererPath = "Assets/Settings/MiniHelldiversRenderer.asset";
         private const string SmokeTestKey = "MiniHelldivers.SmokeTest";
         private const string GameplayPreviewKey = "MiniHelldivers.GameplayPreview";
+        private const string PreviewFactionKey =
+            "MiniHelldivers.PreviewFaction";
+        private const string PreviewFileKey =
+            "MiniHelldivers.PreviewFile";
         private static int smokeFrames;
+        private static int smokeLastGameFrame = -1;
         private static int gameplayPreviewFrames;
+        private static MissionFaction gameplayPreviewFaction =
+            MissionFaction.Terminids;
+        private static string gameplayPreviewFileName =
+            "GameplayPreview.png";
         private static float smokeDiveStartY;
         private static bool smokeDiveRaised;
         private static float smokeHealthBeforeDiveHit;
@@ -27,6 +36,217 @@ namespace MiniHelldivers.Editor
         private static bool smokeExtractionBeaconValid;
         private static bool smokeNestExplosiveValid;
         private static bool smokeWaterInteractionValid;
+        private static bool smokePlayerSpawnDry;
+        private static bool smokeMapLandingValid;
+        private static Vector2 smokeRequestedLanding;
+        private static bool smokeSelectedLandingApplied;
+        private const string LandingTestKey = "MiniHelldivers.LandingTest";
+        private static int landingTestCase;
+        private static int landingTestStage;
+        private static float landingTestStartTime;
+        private static Vector2 landingTestPoint;
+        private static double landingLoadStarted;
+
+        [InitializeOnLoadMethod]
+        private static void ResumeLandingTestAfterReload()
+        {
+            if (SessionState.GetBool(LandingTestKey, false))
+            {
+                landingTestCase = 0;
+                landingTestStage = 0;
+                EditorApplication.update -= LandingTestUpdate;
+                EditorApplication.update += LandingTestUpdate;
+            }
+        }
+
+        public static void RunLandingTest()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            landingTestCase = 0;
+            landingTestStage = 0;
+            SessionState.SetBool(LandingTestKey, true);
+            EditorApplication.update += LandingTestUpdate;
+            EditorApplication.isPlaying = true;
+        }
+
+        private static void LandingTestUpdate()
+        {
+            if (!EditorApplication.isPlaying)
+            {
+                FinishLandingTest(false, "Play Mode did not start.");
+                return;
+            }
+
+            GameManager game = Object.FindObjectOfType<GameManager>();
+            if (game == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (landingTestStage == 3)
+                {
+                    if (EditorApplication.timeSinceStartup - landingLoadStarted > 90d)
+                        throw new System.InvalidOperationException("Selected deployment timed out.");
+                    if (game.State == GameState.Deploying) return;
+                    if (game.State != GameState.Playing || game.Player == null)
+                        throw new System.InvalidOperationException("Selected deployment did not finish.");
+                    if (Vector2.Distance(landingTestPoint, game.SelectedLandingPoint) > 14f)
+                        throw new System.InvalidOperationException("Deployment ignored the selected map region.");
+                    landingTestPoint = game.SelectedLandingPoint;
+                    PrepareLandingTestWorld();
+                    landingTestStage = 1; landingTestStartTime = Time.time;
+                    return;
+                }
+                if (landingTestStage == 0)
+                {
+                    MissionFaction faction = (MissionFaction)(landingTestCase / 6);
+                    game.SelectedFaction = faction;
+                    game.SelectedDifficulty = landingTestCase % 6 < 2 ? 1 : 5;
+                    landingTestPoint = MissionBuilder.GetRandomValidLandingPoint(
+                        faction,
+                        GameContent.GetDifficulty(game.SelectedDifficulty).ObjectiveCount,
+                        13579 + landingTestCase * 7919);
+                    if (landingTestCase % 6 >= 4)
+                    {
+                        Vector2 unsafePoint = FindDeepestPreviewWaterPoint(faction);
+                        game.StartMission(game.SelectedDifficulty, game.SelectedPrimary,
+                            game.SelectedSecondary, game.SelectedTactical, faction,
+                            landingTestCase % 6 == 4 ? (Vector2?)null : unsafePoint);
+                        landingTestPoint = game.SelectedLandingPoint;
+                        if (!game.HasSelectedLandingPoint
+                            || (landingTestCase % 6 == 5
+                                && Vector2.Distance(landingTestPoint, unsafePoint) < 0.5f))
+                        {
+                            throw new System.InvalidOperationException("Unsafe or random spawn was not resolved and saved.");
+                        }
+                    }
+                    else
+                    {
+                        game.ReturnToMenu(); game.OpenLoadoutMenu(); game.OpenDeploymentMap();
+                        if (!game.SetSelectedLandingPoint(landingTestPoint))
+                        {
+                            throw new System.InvalidOperationException("Map rejected landing point.");
+                        }
+                        game.ConfirmDeployment();
+                        landingTestStage = 3;
+                        landingLoadStarted = EditorApplication.timeSinceStartup;
+                        return;
+                    }
+                    PrepareLandingTestWorld();
+                    landingTestStage = 1;
+                    landingTestStartTime = Time.time;
+                    return;
+                }
+
+                if (game.State != GameState.Playing)
+                {
+                    throw new System.InvalidOperationException("Player died after deployment.");
+                }
+                if (Time.time - landingTestStartTime < 1f)
+                {
+                    return;
+                }
+
+                Vector3 position = game.Player.transform.position;
+                Terrain terrain = Object.FindObjectOfType<Terrain>();
+                RaycastHit ground;
+                bool grounded = terrain.GetComponent<TerrainCollider>().Raycast(
+                    new Ray(new Vector3(position.x, 50f, position.z), Vector3.down),
+                    out ground,
+                    100f);
+                float distance = Vector2.Distance(
+                    new Vector2(position.x, position.z), landingTestPoint);
+                float depth = grounded
+                    ? MissionBuilder.GetWaterDepthAtGround(ground.point)
+                    : float.PositiveInfinity;
+                Debug.Log("LANDING_CASE case=" + landingTestCase
+                    + " stage=" + landingTestStage
+                    + " requested=" + landingTestPoint.ToString("F3")
+                    + " actual=" + position.ToString("F3")
+                    + " ground=" + ground.point.ToString("F3")
+                    + " depth=" + depth.ToString("F3"));
+                if (game.State != GameState.Playing || !game.Player.IsAlive
+                    || distance > 0.5f || !grounded || depth > 0.05f
+                    || position.y < ground.point.y - 0.15f
+                    || position.y > ground.point.y + 0.5f)
+                {
+                    throw new System.InvalidOperationException(
+                        "Selected spawn drifted, is submerged, or does not match terrain collision.");
+                }
+
+                if (landingTestStage == 1)
+                {
+                    game.Player.TakeDamage(10000f);
+                    if (game.State != GameState.Defeat)
+                    {
+                        throw new System.InvalidOperationException("Death did not enter Defeat.");
+                    }
+                    game.RedeployPlayer();
+                    if (Vector2.Distance(landingTestPoint, game.SelectedLandingPoint) > 14f)
+                    {
+                        throw new System.InvalidOperationException("Redeployment ignored the saved landing region.");
+                    }
+                    landingTestPoint = game.SelectedLandingPoint;
+                    PrepareLandingTestWorld();
+                    landingTestStage = 2;
+                    landingTestStartTime = Time.time;
+                    return;
+                }
+
+                landingTestCase++;
+                landingTestStage = 0;
+                if (landingTestCase == 12)
+                {
+                    FinishLandingTest(true, "Both factions, difficulties 1/5, eight map selections, four fallback spawns and twelve death redeployments.");
+                }
+            }
+            catch (System.Exception exception)
+            {
+                FinishLandingTest(false, exception.ToString());
+            }
+        }
+
+        private static void PrepareLandingTestWorld()
+        {
+            PlayerController player = GameManager.Instance.Player;
+            Terrain terrain = Object.FindObjectOfType<Terrain>();
+            Vector3 position = player.transform.position;
+            RaycastHit ground;
+            if (!terrain.GetComponent<TerrainCollider>().Raycast(
+                new Ray(new Vector3(position.x, 50f, position.z), Vector3.down),
+                out ground, 100f)
+                || Mathf.Abs(ground.point.y
+                    - MissionBuilder.GetSurfaceHeight(terrain, position.x, position.z)) > 0.05f)
+            {
+                throw new System.InvalidOperationException(
+                    "Terrain collision is not synchronized at deployment.");
+            }
+            EnemySpawner spawner = Object.FindObjectOfType<EnemySpawner>();
+            spawner.StopAllCoroutines();
+            spawner.enabled = false;
+            foreach (EnemyController enemy in Object.FindObjectsOfType<EnemyController>())
+            {
+                enemy.enabled = false;
+            }
+        }
+
+        private static void FinishLandingTest(bool passed, string message)
+        {
+            EditorApplication.update -= LandingTestUpdate;
+            SessionState.SetBool(LandingTestKey, false);
+            EditorApplication.isPlaying = false;
+            if (passed)
+            {
+                Debug.Log("LANDING_TEST_PASS: " + message);
+            }
+            else
+            {
+                Debug.LogError("LANDING_TEST_FAIL: " + message);
+            }
+            EditorApplication.Exit(passed ? 0 : 1);
+        }
 
         [InitializeOnLoadMethod]
         private static void ResumeSmokeTestAfterReload()
@@ -34,6 +254,7 @@ namespace MiniHelldivers.Editor
             if (SessionState.GetBool(SmokeTestKey, false))
             {
                 smokeFrames = 0;
+                smokeLastGameFrame = -1;
                 EditorApplication.update -= SmokeTestUpdate;
                 EditorApplication.update += SmokeTestUpdate;
             }
@@ -44,6 +265,12 @@ namespace MiniHelldivers.Editor
         {
             if (SessionState.GetBool(GameplayPreviewKey, false))
             {
+                gameplayPreviewFaction = (MissionFaction)SessionState.GetInt(
+                    PreviewFactionKey,
+                    0);
+                gameplayPreviewFileName = SessionState.GetString(
+                    PreviewFileKey,
+                    "GameplayPreview.png");
                 gameplayPreviewFrames = 0;
                 EditorApplication.update -= GameplayPreviewUpdate;
                 EditorApplication.update += GameplayPreviewUpdate;
@@ -168,6 +395,7 @@ namespace MiniHelldivers.Editor
             SetupProject();
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             smokeFrames = 0;
+            smokeLastGameFrame = -1;
             SessionState.SetBool(SmokeTestKey, true);
             EditorApplication.update += SmokeTestUpdate;
             EditorApplication.isPlaying = true;
@@ -176,7 +404,32 @@ namespace MiniHelldivers.Editor
         [MenuItem("Mini Helldivers/Capture Gameplay Preview")]
         public static void CaptureGameplayPreview()
         {
+            SessionState.SetInt(PreviewFactionKey, 0);
+            SessionState.SetString(
+                PreviewFileKey,
+                "GameplayPreview.png");
+            StartGameplayPreview();
+        }
+
+        [MenuItem("Mini Helldivers/Capture Automaton Gameplay Preview")]
+        public static void CaptureAutomatonGameplayPreview()
+        {
+            SessionState.SetInt(PreviewFactionKey, 1);
+            SessionState.SetString(
+                PreviewFileKey,
+                "AutomatonGameplayPreview.png");
+            StartGameplayPreview();
+        }
+
+        private static void StartGameplayPreview()
+        {
             SetupProject();
+            gameplayPreviewFaction = (MissionFaction)SessionState.GetInt(
+                PreviewFactionKey,
+                0);
+            gameplayPreviewFileName = SessionState.GetString(
+                PreviewFileKey,
+                "GameplayPreview.png");
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             gameplayPreviewFrames = 0;
             SessionState.SetBool(GameplayPreviewKey, true);
@@ -203,7 +456,7 @@ namespace MiniHelldivers.Editor
                         WeaponType.PrimaryLiberator,
                         WeaponType.SecondaryPeacemaker,
                         WeaponType.TacticalMachineGun,
-                        MissionFaction.Terminids);
+                        gameplayPreviewFaction);
                 }
             }
 
@@ -235,7 +488,10 @@ namespace MiniHelldivers.Editor
             image.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
             image.Apply();
             File.WriteAllBytes(
-                Path.Combine(Application.dataPath, "..", "GameplayPreview.png"),
+                Path.Combine(
+                    Application.dataPath,
+                    "..",
+                    gameplayPreviewFileName),
                 image.EncodeToPNG());
 
             RenderTexture.active = previous;
@@ -244,6 +500,8 @@ namespace MiniHelldivers.Editor
             Object.DestroyImmediate(renderTexture);
             EditorApplication.update -= GameplayPreviewUpdate;
             SessionState.SetBool(GameplayPreviewKey, false);
+            SessionState.SetInt(PreviewFactionKey, 0);
+            SessionState.SetString(PreviewFileKey, "GameplayPreview.png");
             EditorApplication.isPlaying = false;
             Debug.Log("GAMEPLAY_PREVIEW_OK");
             EditorApplication.Exit(0);
@@ -586,6 +844,85 @@ namespace MiniHelldivers.Editor
             EditorApplication.Exit(0);
         }
 
+        public static void CaptureNaturalWaterPreview()
+        {
+            GameObject root = new GameObject("Natural Water Preview");
+            Terrain terrain = MissionBuilder.BuildTerrainPreview(root.transform, MissionFaction.Terminids);
+            string directory = Path.Combine(Application.dataPath, "..", "Logs", "Water");
+            Directory.CreateDirectory(directory);
+            Vector2[] targets =
+            {
+                new Vector2(-43f, 38f),
+                new Vector2(-44f, -9f),
+                new Vector2(44f, 43f),
+                new Vector2(MissionBuilder.GetPreviewRiverCenter(0f, MissionFaction.Terminids), 0f)
+            };
+            string[] names = { "Lake", "Pools", "ShallowPools", "River" };
+            GameObject cameraObject = new GameObject("Natural Water Preview Camera");
+            Camera camera = cameraObject.AddComponent<Camera>();
+            UniversalAdditionalCameraData cameraData = cameraObject.AddComponent<UniversalAdditionalCameraData>();
+            cameraData.requiresDepthTexture = true;
+            cameraData.requiresColorTexture = true;
+            cameraData.renderPostProcessing = true;
+            camera.depthTextureMode = DepthTextureMode.Depth;
+            camera.clearFlags = CameraClearFlags.Skybox;
+            camera.fieldOfView = 52f;
+            camera.nearClipPlane = 0.08f;
+            camera.farClipPlane = 260f;
+            const int width = 1440;
+            const int height = 900;
+            RenderTexture target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            RenderTexture previous = RenderTexture.active;
+            camera.targetTexture = target;
+            for (int viewIndex = 0; viewIndex < targets.Length; viewIndex++)
+            {
+                Vector2 point = targets[viewIndex];
+                float ground = MissionBuilder.GetSurfaceHeight(terrain, point.x, point.y);
+                float depth = MissionBuilder.GetWaterDepth(new Vector3(point.x, 0f, point.y));
+                Vector3 focus = new Vector3(point.x, ground + depth, point.y);
+                camera.transform.position = focus + (viewIndex == 0
+                    ? new Vector3(20f, 18f, -24f) : new Vector3(12f, 13f, -15f));
+                camera.transform.LookAt(focus);
+                camera.Render();
+                camera.Render();
+                RenderTexture.active = target;
+                Texture2D preview = new Texture2D(width, height, TextureFormat.RGB24, false);
+                preview.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
+                preview.Apply();
+                File.WriteAllBytes(Path.Combine(directory, names[viewIndex] + ".png"), preview.EncodeToPNG());
+                Object.DestroyImmediate(preview);
+            }
+            RenderTexture.active = previous;
+            camera.targetTexture = null;
+            Object.DestroyImmediate(target);
+            Object.DestroyImmediate(cameraObject);
+            Object.DestroyImmediate(root);
+            Debug.Log("NATURAL_WATER_PREVIEW_OK");
+            EditorApplication.Exit(0);
+        }
+
+        private static Vector2 FindDeepestPreviewWaterPoint(MissionFaction faction)
+        {
+            Vector2 best = new Vector2(
+                MissionBuilder.GetPreviewRiverCenter(0f, faction),
+                0f);
+            float deepest = MissionBuilder.GetPreviewWaterDepth(best, faction);
+            for (float z = -60f; z <= 60f; z += 2f)
+            {
+                for (float x = -60f; x <= 60f; x += 2f)
+                {
+                    Vector2 point = new Vector2(x, z);
+                    float depth = MissionBuilder.GetPreviewWaterDepth(point, faction);
+                    if (depth > deepest)
+                    {
+                        deepest = depth;
+                        best = point;
+                    }
+                }
+            }
+            return best;
+        }
+
         private static void SmokeTestUpdate()
         {
             if (!EditorApplication.isPlaying)
@@ -597,6 +934,12 @@ namespace MiniHelldivers.Editor
                 return;
             }
 
+            // Editor callbacks can repeat within one game frame, and asset loading
+            // can consume the entire dive ascent in a single variable-time frame.
+            // Exercise real player updates at a fixed simulation rate instead.
+            Time.captureDeltaTime = 1f / 60f;
+            if (Time.frameCount == smokeLastGameFrame) return;
+            smokeLastGameFrame = Time.frameCount;
             smokeFrames++;
             if (smokeFrames == 3)
             {
@@ -611,12 +954,35 @@ namespace MiniHelldivers.Editor
                     return;
                 }
 
+                smokeRequestedLanding = MissionBuilder.GetRandomValidLandingPoint(
+                    MissionFaction.Automatons,
+                    GameContent.GetDifficulty(5).ObjectiveCount,
+                    13579);
                 game.StartMission(
                     5,
                     WeaponType.PrimaryDiligence,
                     WeaponType.SecondarySenator,
                     WeaponType.TacticalLaserCannon,
-                    MissionFaction.Automatons);
+                    MissionFaction.Automatons,
+                    smokeRequestedLanding);
+            }
+
+            if (smokeFrames == 4)
+            {
+                GameManager game = Object.FindObjectOfType<GameManager>();
+                smokePlayerSpawnDry = game != null
+                    && game.Player != null
+                    && MissionBuilder.GetWaterDepth(
+                        game.Player.transform.position) < 0.2f;
+                if (game != null && game.Player != null)
+                {
+                    Vector2 playerPoint = new Vector2(
+                        game.Player.transform.position.x,
+                        game.Player.transform.position.z);
+                    smokeSelectedLandingApplied = Vector2.Distance(
+                        playerPoint,
+                        smokeRequestedLanding) < 0.5f;
+                }
             }
 
             if (smokeFrames == 6)
@@ -719,7 +1085,12 @@ namespace MiniHelldivers.Editor
                         BindingFlags.Instance | BindingFlags.NonPublic);
                     if (throwGrenade != null)
                     {
+                        // The dive was checked above. This synchronous smoke fixture
+                        // exercises release; CombatBalanceValidation measures real timing.
+                        typeof(PlayerController).GetProperty("IsDiving").SetValue(game.Player, false);
+                        typeof(PlayerController).GetProperty("IsDiveLanding").SetValue(game.Player, false);
                         throwGrenade.Invoke(game.Player.Weapon, null);
+                        CompleteSmokeHandThrow(game.Player);
                     }
                 }
             }
@@ -749,12 +1120,16 @@ namespace MiniHelldivers.Editor
                 GameManager game = Object.FindObjectOfType<GameManager>();
                 if (game != null && game.Player != null && game.Player.Stratagem != null)
                 {
+                    // Dive launch/invulnerability were already checked; call-ins require recovery.
+                    typeof(PlayerController).GetProperty("IsDiving").SetValue(game.Player, false);
+                    typeof(PlayerController).GetProperty("IsDiveLanding").SetValue(game.Player, false);
                     MethodInfo throwBeacon = typeof(StratagemSystem).GetMethod(
                         "ThrowBeacon",
                         BindingFlags.Instance | BindingFlags.NonPublic);
                     if (throwBeacon != null)
                     {
                         throwBeacon.Invoke(game.Player.Stratagem, null);
+                        CompleteSmokeHandThrow(game.Player);
                     }
                 }
             }
@@ -790,6 +1165,7 @@ namespace MiniHelldivers.Editor
                         if (throwBeacon != null)
                         {
                             throwBeacon.Invoke(stratagem, null);
+                            CompleteSmokeHandThrow(game.Player);
                         }
 
                         EagleAirstrikeBeacon[] beacons =
@@ -832,13 +1208,10 @@ namespace MiniHelldivers.Editor
 
             GameManager manager = Object.FindObjectOfType<GameManager>();
             Terrain terrain = Object.FindObjectOfType<Terrain>();
-            float maximumWaterDepth = 0f;
-            for (float x = -24f; x <= 24f; x += 2f)
-            {
-                maximumWaterDepth = Mathf.Max(
-                    maximumWaterDepth,
-                    MissionBuilder.GetWaterDepth(new Vector3(x, 0f, 0f)));
-            }
+            Vector2 deepestWaterPoint = FindDeepestPreviewWaterPoint(
+                manager != null ? manager.SelectedFaction : MissionFaction.Automatons);
+            float maximumWaterDepth = MissionBuilder.GetWaterDepth(
+                new Vector3(deepestWaterPoint.x, 0f, deepestWaterPoint.y));
             bool titanPresent = false;
             float lightAgainstHeavy = GameContent.GetArmorDamageMultiplier(
                 ArmorClass.Light,
@@ -907,73 +1280,61 @@ namespace MiniHelldivers.Editor
             }
 
             bool waterSurfaceValid = false;
+            Vector2 mapLandingPoint = MissionBuilder.GetRandomValidLandingPoint(
+                MissionFaction.Automatons,
+                5,
+                24681);
+            smokeMapLandingValid = MissionBuilder.IsValidLandingPoint(
+                mapLandingPoint,
+                MissionFaction.Automatons,
+                5);
+            float fordDepth = MissionBuilder.GetWaterDepth(
+                new Vector3(1.64f, 0f, -18f));
+            bool shallowFordValid = fordDepth < 0.65f;
             WaterInteraction waterInteraction =
                 Object.FindObjectOfType<WaterInteraction>();
             GameObject riverObject = GameObject.Find("Continuous River");
             GameObject lakeObject = GameObject.Find("Crater Lake");
-            GameObject riverEdgeObject = GameObject.Find("Continuous River Edge");
-            GameObject lakeEdgeObject = GameObject.Find("Crater Lake Edge");
-            GameObject riverBottomObject = GameObject.Find("Continuous River Bottom");
-            GameObject lakeBottomObject = GameObject.Find("Crater Lake Bottom");
-            if (riverObject != null
-                && lakeObject != null
-                && riverEdgeObject != null
-                && lakeEdgeObject != null
-                && riverBottomObject != null
-                && lakeBottomObject != null)
+            if (riverObject != null && lakeObject != null)
             {
-                MeshFilter riverMesh = riverObject.GetComponent<MeshFilter>();
-                MeshFilter lakeMesh = lakeObject.GetComponent<MeshFilter>();
-                MeshFilter riverEdgeMesh = riverEdgeObject.GetComponent<MeshFilter>();
-                MeshFilter lakeEdgeMesh = lakeEdgeObject.GetComponent<MeshFilter>();
-                MeshFilter riverBottomMesh = riverBottomObject.GetComponent<MeshFilter>();
-                MeshFilter lakeBottomMesh = lakeBottomObject.GetComponent<MeshFilter>();
-                MeshRenderer riverRenderer = riverObject.GetComponent<MeshRenderer>();
-                MeshRenderer lakeRenderer = lakeObject.GetComponent<MeshRenderer>();
-                MeshRenderer riverEdgeRenderer = riverEdgeObject.GetComponent<MeshRenderer>();
-                MeshRenderer lakeEdgeRenderer = lakeEdgeObject.GetComponent<MeshRenderer>();
-                MeshRenderer riverBottomRenderer = riverBottomObject.GetComponent<MeshRenderer>();
-                MeshRenderer lakeBottomRenderer = lakeBottomObject.GetComponent<MeshRenderer>();
-                waterSurfaceValid = riverMesh != null
-                    && lakeMesh != null
-                    && riverEdgeMesh != null
-                    && lakeEdgeMesh != null
-                    && riverBottomMesh != null
-                    && lakeBottomMesh != null
-                    && riverRenderer != null
-                    && lakeRenderer != null
-                    && riverEdgeRenderer != null
-                    && lakeEdgeRenderer != null
-                    && riverBottomRenderer != null
-                    && lakeBottomRenderer != null
-                    && riverMesh.sharedMesh.vertexCount >= 1500
-                    && lakeMesh.sharedMesh.vertexCount >= 800
-                    && riverEdgeMesh.sharedMesh.vertexCount >= 500
-                    && lakeEdgeMesh.sharedMesh.vertexCount >= 150
-                    && riverRenderer.sharedMaterial.shader.name
+                Mesh riverMesh = riverObject.GetComponent<MeshFilter>().sharedMesh;
+                Mesh lakeMesh = lakeObject.GetComponent<MeshFilter>().sharedMesh;
+                waterSurfaceValid = riverObject.GetComponent<MeshRenderer>().sharedMaterial.shader.name
                         == "MiniHelldivers/WaterSurface"
-                    && lakeRenderer.sharedMaterial.shader.name
+                    && lakeObject.GetComponent<MeshRenderer>().sharedMaterial.shader.name
                         == "MiniHelldivers/WaterSurface"
-                    && riverEdgeRenderer.sharedMaterial.shader.name
-                        == "MiniHelldivers/WaterEdge"
-                    && lakeEdgeRenderer.sharedMaterial.shader.name
-                        == "MiniHelldivers/WaterEdge"
-                    && riverBottomRenderer.sharedMaterial.shader.name
-                        == "MiniHelldivers/WaterEdge"
-                    && lakeBottomRenderer.sharedMaterial.shader.name
-                        == "MiniHelldivers/WaterEdge"
-                    && riverRenderer.sharedMaterial.GetFloat("_LakeClipEnabled") > 0.5f
-                    && lakeRenderer.sharedMaterial.GetFloat("_LakeClipEnabled") < 0.5f
-                    && riverMesh.sharedMesh.colors.Length
-                        == riverMesh.sharedMesh.vertexCount
-                    && lakeMesh.sharedMesh.colors.Length
-                        == lakeMesh.sharedMesh.vertexCount;
+                    && riverMesh.triangles.Length > 1500
+                    && lakeMesh.triangles.Length > 800
+                    && riverMesh.colors.Length == riverMesh.vertexCount
+                    && lakeMesh.colors.Length == lakeMesh.vertexCount
+                    && GameObject.Find("Continuous River Edge") == null
+                    && GameObject.Find("Crater Lake Bottom") == null;
+                for (int basinIndex = 0; basinIndex < 5; basinIndex++)
+                {
+                    GameObject pool = GameObject.Find("Natural Pool " + basinIndex);
+                    waterSurfaceValid &= pool != null
+                        && pool.GetComponent<MeshFilter>().sharedMesh.triangles.Length > 30;
+                }
+                float shallowest = float.MaxValue;
+                float deepest = 0f;
+                Color[] depths = riverMesh.colors;
+                foreach (int vertexIndex in riverMesh.triangles)
+                {
+                    shallowest = Mathf.Min(shallowest, depths[vertexIndex].r);
+                    deepest = Mathf.Max(deepest, depths[vertexIndex].r);
+                }
+                waterSurfaceValid &= shallowest < 0.08f && deepest > 1.5f;
+                Debug.Log("WATER_PROFILE riverDepth=" + shallowest.ToString("F3")
+                    + "/" + deepest.ToString("F3")
+                    + " pools=5 singleSurface=" + waterSurfaceValid);
             }
 
             if (waterInteraction != null)
             {
+                Vector2 ripplePoint = FindDeepestPreviewWaterPoint(
+                    manager.SelectedFaction);
                 WaterInteraction.EmitRipple(
-                    new Vector3(9.5f, 0f, 0f),
+                    new Vector3(ripplePoint.x, 0f, ripplePoint.y),
                     2f,
                     0.08f,
                     1.2f,
@@ -989,7 +1350,7 @@ namespace MiniHelldivers.Editor
                 && manager.Player != null
                 && manager.Player.Health > 0f
                 && manager.Mission != null
-                && Object.FindObjectsOfType<NestObjective>().Length == 5
+                && Object.FindObjectsOfType<NestObjective>().Length == manager.CurrentDifficulty.ObjectiveCount
                 && manager.Player.Weapon != null
                 && manager.SelectedFaction == MissionFaction.Automatons
                 && EnemyController.Active.Count >= 10
@@ -997,7 +1358,11 @@ namespace MiniHelldivers.Editor
                 && terrain != null
                 && terrainVaried
                 && waterSurfaceValid
+                && shallowFordValid
                 && smokeWaterInteractionValid
+                && smokePlayerSpawnDry
+                && smokeMapLandingValid
+                && smokeSelectedLandingApplied
                 && manager.Player.Camera != null
                 && (manager.Player.Camera.depthTextureMode & DepthTextureMode.Depth) != 0
                 && manager.Player.WeaponMount.parent != null
@@ -1062,7 +1427,12 @@ namespace MiniHelldivers.Editor
                     + " terrain=" + (terrain != null)
                     + " terrainVaried=" + terrainVaried
                     + " waterSurface=" + waterSurfaceValid
+                    + " shallowFord=" + shallowFordValid
                     + " waterInteraction=" + smokeWaterInteractionValid
+                    + " playerSpawnDry=" + smokePlayerSpawnDry
+                    + " mapLanding=" + smokeMapLandingValid
+                    + " selectedLandingApplied="
+                    + smokeSelectedLandingApplied
                     + " enemies=" + EnemyController.Active.Count
                     + " objectives=" + Object.FindObjectsOfType<NestObjective>().Length
                     + " projectiles=" + Object.FindObjectsOfType<GrenadeProjectile>().Length);
@@ -1070,6 +1440,16 @@ namespace MiniHelldivers.Editor
 
             EditorApplication.update -= SmokeTestUpdate;
             SessionState.SetBool(SmokeTestKey, false);
+            if (SessionState.GetBool(WorldPolishValidation.SessionKey, false))
+            {
+                SessionState.SetBool(WorldPolishValidation.SessionKey, false);
+                try { WorldPolishValidation.ValidateAndCapture(manager); }
+                catch (System.Exception exception)
+                {
+                    Debug.LogError("POLISH_TEST_FAIL: " + exception);
+                    passed = false;
+                }
+            }
             EditorApplication.isPlaying = false;
 
             if (passed)
@@ -1082,6 +1462,16 @@ namespace MiniHelldivers.Editor
                 Debug.LogError("SMOKE_TEST_FAIL: runtime objects were not initialized as expected.");
                 EditorApplication.Exit(1);
             }
+        }
+
+        private static void CompleteSmokeHandThrow(PlayerController player)
+        {
+            if (!player.IsHandThrowing) return;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            FieldInfo elapsed = typeof(PlayerController).GetField("handThrowElapsed", flags);
+            MethodInfo late = typeof(PlayerController).GetMethod("LateUpdate", flags);
+            elapsed.SetValue(player, .3f); late.Invoke(player, null);
+            elapsed.SetValue(player, .8f); late.Invoke(player, null);
         }
 
         private static void EnsureFolders()

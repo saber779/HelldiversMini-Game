@@ -1,0 +1,322 @@
+{
+  "Warrior": {
+    "bones": 31,
+    "blended_body_vertices": 325,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Warrior\\Warrior.blend",
+    "skeletal_source": "Art\\Enemies\\Warrior\\Warrior_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Scavenger": {
+    "bones": 28,
+    "blended_body_vertices": 0,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Scavenger\\Scavenger.blend",
+    "skeletal_source": "Art\\Scavenger\\Scavenger_Skeletal.blend",
+    "refinement": {
+      "added_parts": 0,
+      "surface": "original detailed chitin atlas"
+    }
+  },
+  "Charger": {
+    "bones": 21,
+    "blended_body_vertices": 650,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Charger\\Charger.blend",
+    "skeletal_source": "Art\\Enemies\\Charger\\Charger_Skeletal.blend",
+    "refinement": {
+      "added_parts": 10,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Hunter": {
+    "bones": 29,
+    "blended_body_vertices": 325,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Hunter\\Hunter.blend",
+    "skeletal_source": "Art\\Enemies\\Hunter\\Hunter_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "BileSpewer": {
+    "bones": 27,
+    "blended_body_vertices": 1276,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\BileSpewer\\BileSpewer.blend",
+    "skeletal_source": "Art\\Enemies\\BileSpewer\\BileSpewer_Skeletal.blend",
+    "refinement": {
+      "added_parts": 6,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Titan": {
+    "bones": 21,
+    "blended_body_vertices": 760,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Titan\\Titan.blend",
+    "skeletal_source": "Art\\Enemies\\Titan\\Titan_Skeletal.blend",
+    "refinement": {
+      "added_parts": 10,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "HiveGuard": {
+    "bones": 31,
+    "blended_body_vertices": 325,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\HiveGuard\\HiveGuard.blend",
+    "skeletal_source": "Art\\Enemies\\HiveGuard\\HiveGuard_Skeletal.blend",
+    "refinement": {
+      "added_parts": 14,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "BroodCommander": {
+    "bones": 31,
+    "blended_body_vertices": 556,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\BroodCommander\\BroodCommander.blend",
+    "skeletal_source": "Art\\Enemies\\BroodCommander\\BroodCommander_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Stalker": {
+    "bones": 29,
+    "blended_body_vertices": 325,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Stalker\\Stalker.blend",
+    "skeletal_source": "Art\\Enemies\\Stalker\\Stalker_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Shrieker": {
+    "bones": 29,
+    "blended_body_vertices": 325,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Shrieker\\Shrieker.blend",
+    "skeletal_source": "Art\\Enemies\\Shrieker\\Shrieker_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "PheromoneCaller": {
+    "bones": 27,
+    "blended_body_vertices": 2662,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\PheromoneCaller\\PheromoneCaller.blend",
+    "skeletal_source": "Art\\Enemies\\PheromoneCaller\\PheromoneCaller_Skeletal.blend",
+    "refinement": {
+      "added_parts": 6,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Trooper": {
+    "bones": 15,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Trooper\\Trooper.blend",
+    "skeletal_source": "Art\\Enemies\\Trooper\\Trooper_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Berserker": {
+    "bones": 15,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Berserker\\Berserker.blend",
+    "skeletal_source": "Art\\Enemies\\Berserker\\Berserker_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Devastator": {
+    "bones": 15,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Devastator\\Devastator.blend",
+    "skeletal_source": "Art\\Enemies\\Devastator\\Devastator_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "ScoutStrider": {
+    "bones": 11,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\ScoutStrider\\ScoutStrider.blend",
+    "skeletal_source": "Art\\Enemies\\ScoutStrider\\ScoutStrider_Skeletal.blend",
+    "refinement": {
+      "added_parts": 18,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Hulk": {
+    "bones": 15,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Hulk\\Hulk.blend",
+    "skeletal_source": "Art\\Enemies\\Hulk\\Hulk_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "RocketTrooper": {
+    "bones": 15,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\RocketTrooper\\RocketTrooper.blend",
+    "skeletal_source": "Art\\Enemies\\RocketTrooper\\RocketTrooper_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "RocketDevastator": {
+    "bones": 15,
+    "blended_body_vertices": 26,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\RocketDevastator\\RocketDevastator.blend",
+    "skeletal_source": "Art\\Enemies\\RocketDevastator\\RocketDevastator_Skeletal.blend",
+    "refinement": {
+      "added_parts": 12,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "AnnihilatorTank": {
+    "bones": 17,
+    "blended_body_vertices": 0,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\AnnihilatorTank\\AnnihilatorTank.blend",
+    "skeletal_source": "Art\\Enemies\\AnnihilatorTank\\AnnihilatorTank_Skeletal.blend",
+    "refinement": {
+      "added_parts": 18,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  },
+  "Gunship": {
+    "bones": 5,
+    "blended_body_vertices": 0,
+    "actions": {
+      "Idle": 2.0,
+      "Walk": 1.0,
+      "Attack": 0.8,
+      "Call": 2.3
+    },
+    "original_source": "Art\\Enemies\\Gunship\\Gunship.blend",
+    "skeletal_source": "Art\\Enemies\\Gunship\\Gunship_Skeletal.blend",
+    "refinement": {
+      "added_parts": 6,
+      "surface": "2048 baked chitin / metal wear / roughness / normals"
+    }
+  }
+}

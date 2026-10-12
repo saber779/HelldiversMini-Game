@@ -1,0 +1,23 @@
+{
+  "source": "User supplied Tokai Teio FBX",
+  "preserved_meshes": {
+    "mtl_chr1003_00_face": 44,
+    "mtl_bdy1003_00": 9689,
+    "mtl_chr1003_00_eye": 46,
+    "mtl_chr1003_00_mayu": 48,
+    "mtl_bdy1003_00.001": 9689,
+    "mtl_chr1003_00_face.001": 1268,
+    "mtl_chr1003_00_hair": 2442,
+    "mtl_tail0001_00": 277
+  },
+  "bones": 413,
+  "joint_vertices_refined": 496,
+  "pbr_maps": [
+    "body",
+    "eye",
+    "face",
+    "hair",
+    "tail"
+  ],
+  "height_metres": 1.78
+}

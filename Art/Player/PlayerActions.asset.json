@@ -1,0 +1,163 @@
+{
+  "IdleCarry": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "WalkCarry": {
+    "frames": 25,
+    "fps": 30,
+    "seconds": 0.8333333333333334,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "RunCarry": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "AimPose": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "Reload": {
+    "frames": 78,
+    "fps": 30,
+    "seconds": 2.6,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "ThrowableHold": {
+    "frames": 48,
+    "fps": 30,
+    "seconds": 1.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "ThrowReady": {
+    "frames": 36,
+    "fps": 30,
+    "seconds": 1.2,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "Throw": {
+    "frames": 23,
+    "fps": 30,
+    "seconds": 0.7666666666666667,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "WalkLeft": {
+    "frames": 25,
+    "fps": 30,
+    "seconds": 0.8333333333333334,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "WalkRight": {
+    "frames": 25,
+    "fps": 30,
+    "seconds": 0.8333333333333334,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "WalkBackward": {
+    "frames": 25,
+    "fps": 30,
+    "seconds": 0.8333333333333334,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "RunLeft": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "RunRight": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "RunBackward": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": true,
+    "animated_bones": 50
+  },
+  "MoveStart": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "MoveStop": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "TurnLeft": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "TurnRight": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "JumpRise": {
+    "frames": 18,
+    "fps": 30,
+    "seconds": 0.6,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "JumpFall": {
+    "frames": 20,
+    "fps": 30,
+    "seconds": 0.6666666666666666,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "JumpLand": {
+    "frames": 16,
+    "fps": 30,
+    "seconds": 0.5333333333333333,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "DiveFlight": {
+    "frames": 24,
+    "fps": 30,
+    "seconds": 0.8,
+    "loop": false,
+    "animated_bones": 50
+  },
+  "DiveRecover": {
+    "frames": 27,
+    "fps": 30,
+    "seconds": 0.9,
+    "loop": false,
+    "animated_bones": 50
+  }
+}

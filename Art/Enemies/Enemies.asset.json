@@ -1,0 +1,116 @@
+{
+  "Warrior": {
+    "parts": 75,
+    "bones": 28,
+    "triangles": 10360,
+    "far_triangles": 3108
+  },
+  "Charger": {
+    "parts": 47,
+    "bones": 18,
+    "triangles": 9112,
+    "far_triangles": 2732
+  },
+  "Hunter": {
+    "parts": 69,
+    "bones": 26,
+    "triangles": 10012,
+    "far_triangles": 3002
+  },
+  "BileSpewer": {
+    "parts": 63,
+    "bones": 24,
+    "triangles": 9012,
+    "far_triangles": 2702
+  },
+  "Titan": {
+    "parts": 53,
+    "bones": 18,
+    "triangles": 9196,
+    "far_triangles": 2757
+  },
+  "HiveGuard": {
+    "parts": 77,
+    "bones": 28,
+    "triangles": 11160,
+    "far_triangles": 3348
+  },
+  "BroodCommander": {
+    "parts": 81,
+    "bones": 28,
+    "triangles": 10980,
+    "far_triangles": 3293
+  },
+  "Stalker": {
+    "parts": 69,
+    "bones": 26,
+    "triangles": 10012,
+    "far_triangles": 3002
+  },
+  "Shrieker": {
+    "parts": 69,
+    "bones": 26,
+    "triangles": 10012,
+    "far_triangles": 3002
+  },
+  "Trooper": {
+    "parts": 53,
+    "bones": 12,
+    "triangles": 5804,
+    "far_triangles": 1741
+  },
+  "Berserker": {
+    "parts": 109,
+    "bones": 12,
+    "triangles": 11596,
+    "far_triangles": 3477
+  },
+  "Devastator": {
+    "parts": 56,
+    "bones": 12,
+    "triangles": 5776,
+    "far_triangles": 1732
+  },
+  "ScoutStrider": {
+    "parts": 43,
+    "bones": 8,
+    "triangles": 4284,
+    "far_triangles": 1284
+  },
+  "Hulk": {
+    "parts": 82,
+    "bones": 12,
+    "triangles": 8584,
+    "far_triangles": 2574
+  },
+  "RocketTrooper": {
+    "parts": 61,
+    "bones": 12,
+    "triangles": 6284,
+    "far_triangles": 1885
+  },
+  "RocketDevastator": {
+    "parts": 63,
+    "bones": 12,
+    "triangles": 6148,
+    "far_triangles": 1844
+  },
+  "AnnihilatorTank": {
+    "parts": 99,
+    "bones": 2,
+    "triangles": 10052,
+    "far_triangles": 3014
+  },
+  "Gunship": {
+    "parts": 16,
+    "bones": 4,
+    "triangles": 1472,
+    "far_triangles": 441
+  },
+  "PheromoneCaller": {
+    "parts": 81,
+    "bones": 24,
+    "triangles": 13428,
+    "far_triangles": 4028
+  }
+}

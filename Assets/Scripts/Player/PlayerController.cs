@@ -4,13 +4,37 @@ using UnityEngine.Rendering.Universal;
 namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-50)]
     public sealed class PlayerController : MonoBehaviour
     {
         public const float DiveLaunchAngleDegrees = 40f;
+        public const float SafeWadingDepth = 1.45f;
+        public const float SprintStaminaPerSecond = 19.2f;
+        public const float MeleeStaminaCost = 5f;
+        public const float MinDiveStaminaCost = 15f;
+        public const float MaxDiveStaminaCost = 20f;
+        public float LastDiveStaminaCost { get; private set; }
+        public float DrowningProgress { get { return drowningProgress; } }
+        public float WaterImmersionDepth { get; private set; }
+        public float MovementSpeed { get { return horizontalVelocity.magnitude; } }
+        public bool IsAirborne { get { return controller != null && !controller.isGrounded; } }
+        public float VerticalSpeed { get { return verticalVelocity; } }
+        internal Vector3 LocalDiveDirection { get { return transform.InverseTransformDirection(diveDirection); } }
+        internal float DiveLandingProgress { get { return IsDiveLanding ? 1f - Mathf.Clamp01(diveLandTimer / 0.62f) : 0f; } }
+        internal bool UseGroundFootIk { get { return controller != null && controller.enabled && missionTerrain != null; } }
+        public Vector3 LocalMovementVelocity
+        {
+            get
+            {
+                Vector3 velocity = controller != null && controller.enabled ? controller.velocity : horizontalVelocity;
+                velocity.y = 0f;
+                return transform.InverseTransformDirection(velocity);
+            }
+        }
 
         public float MaxHealth = 100f;
         public float MaxArmor = 100f;
-        public float MaxStamina = 100f;
+        public float MaxStamina = 200f;
 
         public float Health { get; private set; }
         public float Armor { get; private set; }
@@ -28,10 +52,22 @@ namespace MiniHelldivers
         public bool StratagemEquipped { get; private set; }
         public float LastDiveHorizontalSpeed { get; private set; }
         public float DiveVisualPitch { get; private set; }
+        public PlayerStance Stance { get; private set; }
+        public bool IsCrouching { get { return Stance == PlayerStance.Crouching; } }
+        public bool IsProne { get { return Stance == PlayerStance.Prone; } }
+        public Vector3 CombatTargetPosition { get { return transform.position + Vector3.up * (IsProne || IsDiveLanding ? .42f : IsCrouching ? .78f : 1.05f); } }
+        public const float StandingHeight = 1.82f;
+        public const float CrouchingHeight = 1.20f;
+        public const float ProneHeight = .76f;
+        private readonly Collider[] stanceObstacles = new Collider[32];
+        private bool crouchFromHold, proneFromHold;
+        private PlayerEnemyCollision enemyCollision;
+        private float cameraStanceHeight = 1.36f;
 
         private GameManager game;
         private CharacterController controller;
         private PlayerAvatar avatar;
+        internal PlayerAvatar Avatar { get { return avatar; } }
         private Transform cameraPivot;
         private Transform visualRoot;
         private Transform leftLeg;
@@ -48,7 +84,9 @@ namespace MiniHelldivers
         private float movementTime;
         private float visualBob;
         private float recoilPitch;
+        private float recoilYaw;
         private float recoilReturnSpeed;
+        private readonly RaycastHit[] aimHits = new RaycastHit[64];
         private Vector3 cameraPositionVelocity;
         private float diveTimer;
         private float diveLandTimer;
@@ -65,6 +103,10 @@ namespace MiniHelldivers
         private float nextWaterRippleTime;
         private Vector3 lastWaterRipplePosition;
         private int stimCharges = 3;
+        private bool sprintExhausted;
+        private float staminaRecoveryDelay;
+        private Terrain missionTerrain;
+        private float trappedPitTimer;
 
         public void Initialize(
             GameManager manager,
@@ -77,15 +119,22 @@ namespace MiniHelldivers
             controller = characterController;
             Weapon = weaponSystem;
             Loadout = loadout;
+            missionTerrain = GetComponentInParent<EnemySpawner>() != null
+                ? GetComponentInParent<EnemySpawner>().Terrain : GetComponentInParent<Terrain>();
+            if (missionTerrain == null) missionTerrain = transform.parent.GetComponentInChildren<Terrain>();
 
+            controller.enabled = false;
             controller.height = 1.82f;
             controller.radius = 0.37f;
             controller.center = new Vector3(0f, 0.91f, 0f);
             controller.skinWidth = 0.04f;
-            controller.stepOffset = 0.38f;
-            controller.slopeLimit = 48f;
+            controller.stepOffset = GroundTraversal.StepHeight;
+            controller.slopeLimit = GroundTraversal.SlopeLimit;
 
             transform.position = spawnPosition;
+            controller.enabled = true;
+            Stance = PlayerStance.Standing;
+            enemyCollision = new PlayerEnemyCollision(this, controller);
             Health = MaxHealth;
             Armor = MaxArmor;
             Stamina = MaxStamina;
@@ -106,36 +155,72 @@ namespace MiniHelldivers
                 return;
             }
 
-            IsAiming = Input.GetMouseButton(1) && !IsDiving && !StratagemEquipped;
+            IsAiming = Input.GetMouseButton(1) && !IsDiving;
             HandleLook();
             HandleMovement();
             HandleStim();
             HandleEnvironmentalHazards();
-            UpdateVisualAnimation();
+            if (Weapon != null) Weapon.UpdateAimSway(Time.deltaTime);
             UpdateCamera();
+        }
+
+        private void LateUpdate()
+        {
+            if (game == null || game.State != GameState.Playing || !IsAlive) return;
+            // Unity evaluates Animators between Update and LateUpdate. Sample the
+            // manual body/hand graph afterwards, using this frame's weapon actions,
+            // so the pose, ground IK and hand-mounted gun survive until rendering.
+            UpdateVisualAnimation();
+            if(IsHandThrowing)
+            {
+                handThrowElapsed+=Time.deltaTime;
+                if(handThrowRelease!=null && handThrowElapsed>=.27f)
+                {
+                    var release=handThrowRelease;handThrowRelease=null;
+                    release(handThrowItem!=null ? handThrowItem.position : ThrowTrajectory.GetOrigin(this));
+                }
+                if(handThrowElapsed>=.75f) {IsHandThrowing=false;handThrowItem=null;}
+            }
+        }
+
+        public bool IsHandThrowing { get; private set; }
+        private float handThrowElapsed;
+        private Transform handThrowItem;
+        private System.Action<Vector3> handThrowRelease;
+        internal bool BeginHandThrow(Transform item,System.Action<Vector3> release)
+        {
+            if(IsHandThrowing || !IsAlive || IsDiving) return false;
+            handThrowItem=item;handThrowRelease=release;handThrowElapsed=0f;IsHandThrowing=true;
+            PlayBeaconThrowGesture();return true;
         }
 
         public Ray GetAimRay()
         {
             if (Camera == null)
             {
-                return new Ray(transform.position + Vector3.up * 1.55f, transform.forward);
+                return new Ray(transform.position + Vector3.up * (IsProne ? .42f : IsCrouching ? .92f : 1.55f), transform.forward);
             }
 
-            return new Ray(Camera.transform.position, Camera.transform.forward);
+            // Center of a perspective camera is its forward axis. Building this directly
+            // avoids near-plane matrix precision loss as the world grows larger.
+            Vector3 forward = Camera.transform.forward;
+            return new Ray(Camera.transform.position + forward * Camera.nearClipPlane, forward);
         }
 
         public Vector3 GetAimTarget(float maxDistance)
         {
             Ray ray = GetAimRay();
-            RaycastHit hit;
-            if (Physics.Raycast(ray, out hit, maxDistance, ~0, QueryTriggerInteraction.Ignore)
-                && !hit.collider.transform.IsChildOf(transform))
+            int count = Physics.RaycastNonAlloc(ray, aimHits, maxDistance, ~0, QueryTriggerInteraction.Ignore);
+            float nearest = float.MaxValue;
+            Vector3 point = ray.origin + ray.direction * maxDistance;
+            for (int i = 0; i < count; i++)
             {
-                return hit.point;
+                RaycastHit hit = aimHits[i];
+                if (hit.collider.transform.IsChildOf(transform) || hit.distance >= nearest) continue;
+                nearest = hit.distance;
+                point = hit.point;
             }
-
-            return ray.origin + ray.direction * maxDistance;
+            return point;
         }
 
         public void TakeDamage(float amount)
@@ -148,6 +233,7 @@ namespace MiniHelldivers
             float armorAbsorbed = Mathf.Min(Armor, amount * 0.62f);
             Armor -= armorAbsorbed;
             Health -= Mathf.Max(1f, amount - armorAbsorbed);
+            if (avatar != null) avatar.PlayDamageGesture(amount);
 
             if (game != null && game.Hud != null)
             {
@@ -162,8 +248,11 @@ namespace MiniHelldivers
 
         public void AddRecoil(float amount)
         {
-            recoilPitch -= amount;
-            recoilReturnSpeed = amount > 0.05f ? 8f : 13f;
+            float kick = amount * (IsAiming ? 9f : 14f);
+            recoilPitch = Mathf.Max(-2.8f * WeaponSystem.RecoilScale, recoilPitch - kick);
+            recoilYaw = Mathf.Clamp(recoilYaw + Random.Range(-kick, kick) * 0.22f,
+                -0.65f * WeaponSystem.RecoilScale, 0.65f * WeaponSystem.RecoilScale);
+            recoilReturnSpeed = 3.8f;
         }
 
         public void AttachStratagem(StratagemSystem stratagem)
@@ -233,10 +322,13 @@ namespace MiniHelldivers
 
             transform.Rotate(0f, mouseX, 0f);
             recoilPitch = Mathf.MoveTowards(recoilPitch, 0f, recoilReturnSpeed * Time.deltaTime);
+            recoilYaw = Mathf.MoveTowards(recoilYaw, 0f, 2.8f * Time.deltaTime);
         }
 
         private void HandleMovement()
         {
+            UpdateStanceInput(Input.GetKeyDown(KeyCode.C), Input.GetKey(KeyCode.C),
+                Input.GetKeyDown(KeyCode.X), Input.GetKey(KeyCode.X), ShiftHeld(), Input.GetKey(KeyCode.W));
             diveCooldown = Mathf.Max(0f, diveCooldown - Time.deltaTime);
             groundedGraceTimer = controller.isGrounded
                 ? 0.18f
@@ -253,10 +345,11 @@ namespace MiniHelldivers
             if (Stratagem != null && Stratagem.IsEnteringSequence)
             {
                 IsRunning = false;
+                horizontalVelocity = Vector3.zero;
                 verticalVelocity = controller.isGrounded
                     ? -2f
                     : verticalVelocity + Physics.gravity.y * Time.deltaTime;
-                controller.Move(Vector3.up * verticalVelocity * Time.deltaTime);
+                MovePlayer(Vector3.up * verticalVelocity * Time.deltaTime);
                 return;
             }
 
@@ -283,11 +376,11 @@ namespace MiniHelldivers
             input = Vector3.ClampMagnitude(input, 1f);
             bool moving = input.sqrMagnitude > 0.01f;
             bool shiftHeld = ShiftHeld();
-            bool sprinting = shiftHeld && moving && Stamina > 0f;
-            bool diveFromRun = shiftHeld && moving;
+            bool sprinting = shiftHeld && moving && Stance == PlayerStance.Standing && !sprintExhausted && Stamina > 0f;
+            bool diveFromRun = shiftHeld && moving && Stance == PlayerStance.Standing;
             IsRunning = sprinting;
 
-            bool canDive = groundedGraceTimer > 0f || diveFromRun;
+            bool canDive = Stance != PlayerStance.Prone && (groundedGraceTimer > 0f || diveFromRun);
             if (diveInputBuffer > 0f
                 && canDive
                 && diveCooldown <= 0f)
@@ -296,25 +389,23 @@ namespace MiniHelldivers
                 BeginDive(
                     moving ? transform.TransformDirection(input.normalized) : transform.forward,
                     diveFromRun);
-                return;
+                if (IsDiving) return;
             }
 
-            if (sprinting)
-            {
-                Stamina = Mathf.Max(0f, Stamina - 24f * Time.deltaTime);
-            }
-            else
-            {
-                Stamina = Mathf.Min(MaxStamina, Stamina + 16f * Time.deltaTime);
-            }
-
+            sprinting = UpdateSprintStamina(shiftHeld && moving && Stance == PlayerStance.Standing, Time.deltaTime);
+            IsRunning = sprinting;
             float weaponMultiplier = 1f;
             if (Weapon != null && !string.IsNullOrEmpty(Weapon.CurrentSpec.Name))
             {
                 weaponMultiplier = Weapon.CurrentSpec.MoveSpeedMultiplier;
             }
 
-            float speed = (sprinting ? 7.2f : 4.35f) * weaponMultiplier;
+            float immersion = Mathf.Max(0f,
+                MissionBuilder.GetWaterSurfaceHeight(transform.position) - transform.position.y);
+            float postureSpeed = IsProne ? 1.25f : IsCrouching ? 2.3f : sprinting ? 7.2f : 4.35f;
+            float speed = postureSpeed * weaponMultiplier * WaterMovementMultiplier(immersion);
+            if (Weapon != null && Weapon.IsReloading) speed *= 0.82f;
+            if (IsAiming) speed *= 0.72f;
             Vector3 worldDirection = transform.TransformDirection(input.normalized);
             if (controller.isGrounded)
             {
@@ -345,9 +436,10 @@ namespace MiniHelldivers
             if (controller.isGrounded)
             {
                 verticalVelocity = -2f;
-                if (Input.GetKeyDown(KeyCode.Space))
+                if (Input.GetKeyDown(KeyCode.Space) && TrySetStance(PlayerStance.Standing))
                 {
                     verticalVelocity = 5.5f;
+                    if (avatar != null) avatar.PlayJumpGesture();
                 }
             }
             else
@@ -357,7 +449,7 @@ namespace MiniHelldivers
 
             Vector3 velocity = horizontalVelocity;
             velocity.y = verticalVelocity;
-            controller.Move(velocity * Time.deltaTime);
+            MovePlayer(velocity * Time.deltaTime);
 
             if (moving && controller.isGrounded)
             {
@@ -369,8 +461,136 @@ namespace MiniHelldivers
             }
         }
 
+        public bool TrySpendStamina(float amount)
+        {
+            if (amount <= 0f || Stamina + 0.0001f < amount) return false;
+            Stamina = Mathf.Max(0f, Stamina - amount);
+            staminaRecoveryDelay = 0.6f;
+            if (Stamina <= 0f) sprintExhausted = true;
+            return true;
+        }
+
+        public bool CanSetStance(PlayerStance desired)
+        {
+            if (controller == null || !controller.enabled) return false;
+            float height = StanceHeight(desired);
+            if (height <= controller.height + .001f) return true;
+            // Inset the volume slightly so the floor/contact skin is not mistaken
+            // for an overhead obstruction. Real ceilings and cover still block rise.
+            float radius = Mathf.Max(.1f, controller.radius - .035f);
+            Vector3 bottom = transform.position + Vector3.up * (radius + .045f);
+            Vector3 top = transform.position + Vector3.up * (height - radius - .025f);
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, stanceObstacles,
+                ~0, QueryTriggerInteraction.Ignore);
+            if (count == stanceObstacles.Length) return false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider obstacle = stanceObstacles[i];
+                if (obstacle == null || obstacle.transform.IsChildOf(transform)
+                    || obstacle.GetComponentInParent<EnemyController>() != null) continue;
+                return false;
+            }
+            return true;
+        }
+
+        public bool TrySetStance(PlayerStance desired)
+        {
+            if (IsDiving && desired != PlayerStance.Prone) return false;
+            if (!CanSetStance(desired)) return false;
+            Stance = desired;
+            SetCapsuleHeight(StanceHeight(desired));
+            if (desired != PlayerStance.Crouching) crouchFromHold = false;
+            if (desired != PlayerStance.Prone) proneFromHold = false;
+            if (desired != PlayerStance.Standing) IsRunning = false;
+            return true;
+        }
+
+        internal static float StanceHeight(PlayerStance stance)
+        { return stance == PlayerStance.Prone ? ProneHeight : stance == PlayerStance.Crouching ? CrouchingHeight : StandingHeight; }
+
+        private void SetCapsuleHeight(float height)
+        {
+            controller.height = height;
+            controller.center = Vector3.up * (height * .5f);
+            controller.stepOffset = Mathf.Min(GroundTraversal.StepHeight,
+                height <= ProneHeight + .001f ? .12f : height <= CrouchingHeight + .001f ? .24f : GroundTraversal.StepHeight);
+        }
+
+        // Input is sampled once by gameplay; validation drives the same routine to
+        // exercise both hold/toggle modes without manufacturing platform key events.
+        internal void UpdateStanceInput(bool crouchPressed, bool crouchHeld,
+            bool pronePressed, bool proneHeld, bool shiftHeld, bool forwardHeld)
+        {
+            if (IsDiving || Stratagem != null && Stratagem.IsEnteringSequence) return;
+            if (shiftHeld && forwardHeld && Stance != PlayerStance.Standing)
+            { TrySetStance(PlayerStance.Standing); return; }
+            if (pronePressed)
+            {
+                if (PlayerStanceSettings.ProneHold)
+                { if (TrySetStance(PlayerStance.Prone)) proneFromHold = true; }
+                else TrySetStance(IsProne ? PlayerStance.Standing : PlayerStance.Prone);
+                crouchFromHold = false;
+            }
+            else if (proneFromHold && !proneHeld)
+            {
+                // A blocked rise remains prone and retries while the hold key is
+                // released. A dive is not associated with a held X and stays prone.
+                if (TrySetStance(PlayerStance.Standing)) proneFromHold = false;
+            }
+            if (crouchPressed)
+            {
+                if (PlayerStanceSettings.CrouchHold)
+                { if (TrySetStance(PlayerStance.Crouching)) crouchFromHold = true; }
+                else TrySetStance(IsCrouching ? PlayerStance.Standing : PlayerStance.Crouching);
+                proneFromHold = false;
+            }
+            else if (crouchFromHold && !crouchHeld)
+            {
+                if (TrySetStance(PlayerStance.Standing)) crouchFromHold = false;
+            }
+        }
+
+        internal CollisionFlags MovePlayer(Vector3 movement)
+        { return enemyCollision != null ? enemyCollision.Move(movement) : controller.Move(movement); }
+
+        private void OnDestroy()
+        { if (enemyCollision != null) enemyCollision.Dispose(); }
+
+        internal static float WaterMovementMultiplier(float immersion)
+        {
+            // Ankle-deep water starts to resist movement; deeper wading gradually
+            // reduces speed without changing the existing drowning threshold.
+            return Mathf.Lerp(1f, .52f, Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(.12f, SafeWadingDepth, immersion)));
+        }
+
+        internal bool UpdateSprintStamina(bool wantsSprint, float deltaTime)
+        {
+            staminaRecoveryDelay = Mathf.Max(0f, staminaRecoveryDelay - deltaTime);
+            // A recovery threshold prevents run/walk flicker at zero stamina.
+            if (sprintExhausted && Stamina >= MaxStamina * 0.2f) sprintExhausted = false;
+            bool sprinting = wantsSprint && !sprintExhausted && Stamina > 0f;
+            if (sprinting)
+            {
+                Stamina = Mathf.Max(0f, Stamina - SprintStaminaPerSecond * deltaTime);
+                staminaRecoveryDelay = 0.6f;
+                if (Stamina <= 0f) sprintExhausted = true;
+            }
+            else if (staminaRecoveryDelay <= 0f)
+            {
+                Stamina = Mathf.Min(MaxStamina, Stamina + 16f * deltaTime);
+            }
+            return sprinting;
+        }
+
         private void BeginDive(Vector3 direction, bool sprinting)
         {
+            if (IsDiving) return;
+            if (Stance == PlayerStance.Prone || !TrySetStance(PlayerStance.Standing)) return;
+            if (Stamina < MinDiveStaminaCost) return;
+            float cost = Random.Range(MinDiveStaminaCost, Mathf.Min(MaxDiveStaminaCost, Stamina));
+            if (!TrySpendStamina(cost)) return;
+            LastDiveStaminaCost = cost;
             IsDiving = true;
             IsDiveLanding = false;
             IsRunning = false;
@@ -386,6 +606,9 @@ namespace MiniHelldivers
             diveGravityMultiplier = sprinting ? 2.8f : 2.2f;
             verticalVelocity = diveVerticalSpeed;
             DiveVisualPitch = -40f;
+            // A slim capsule follows the diving silhouette without turning enemy
+            // bodies into stepping stones. Root height remains the feet reference.
+            SetCapsuleHeight(ProneHeight);
             if (game != null && game.Hud != null)
             {
                 game.Hud.ShowBanner("战术飞扑", 0.8f);
@@ -396,21 +619,22 @@ namespace MiniHelldivers
         {
             if (IsDiveLanding)
             {
-                bool fastRecovery = ShiftHeld();
+                bool fastRecovery = ShiftHeld() && Input.GetKey(KeyCode.W);
                 float recoveryMultiplier = fastRecovery ? 2.4f : 1f;
                 DiveVisualPitch = Mathf.MoveTowards(
                     DiveVisualPitch,
-                    78f,
+                    82f,
                     Time.deltaTime * 360f * recoveryMultiplier);
                 diveLandTimer -= Time.deltaTime * recoveryMultiplier;
                 verticalVelocity = -2f;
                 Vector3 landingVelocity = diveDirection * Mathf.Max(0f, diveLandTimer * 2.9f);
                 landingVelocity.y = verticalVelocity;
-                controller.Move(landingVelocity * Time.deltaTime);
+                MovePlayer(landingVelocity * Time.deltaTime);
                 if (diveLandTimer <= 0f)
                 {
                     IsDiving = false;
                     IsDiveLanding = false;
+                    TrySetStance(PlayerStance.Prone);
                 }
                 return;
             }
@@ -419,7 +643,7 @@ namespace MiniHelldivers
             verticalVelocity += Physics.gravity.y * diveGravityMultiplier * Time.deltaTime;
             Vector3 velocity = diveDirection * diveHorizontalSpeed;
             velocity.y = verticalVelocity;
-            controller.Move(velocity * Time.deltaTime);
+            MovePlayer(velocity * Time.deltaTime);
 
             float verticalRatio = Mathf.InverseLerp(-diveVerticalSpeed, diveVerticalSpeed, verticalVelocity);
             DiveVisualPitch = Mathf.Lerp(76f, -40f, verticalRatio);
@@ -427,18 +651,21 @@ namespace MiniHelldivers
             if (diveTimer < 0.96f && controller.isGrounded && verticalVelocity <= 0f)
             {
                 IsDiveLanding = true;
+                Stance = PlayerStance.Prone;
+                crouchFromHold = proneFromHold = false;
                 diveLandTimer = 0.62f;
                 verticalVelocity = -2f;
                 DiveVisualPitch = 78f;
                 if (game != null && game.Hud != null)
                 {
-                    game.Hud.ShowBanner("快速起身", 0.6f);
+                    game.Hud.ShowBanner("保持匍匐  |  Shift + W 起身冲刺", 1.2f);
                 }
             }
             else if (diveTimer <= 0f && controller.isGrounded)
             {
                 IsDiving = false;
                 IsDiveLanding = false;
+                TrySetStance(PlayerStance.Prone);
             }
         }
 
@@ -460,20 +687,50 @@ namespace MiniHelldivers
 
         private void HandleEnvironmentalHazards()
         {
+            if (CheckFatalFall(Time.deltaTime)) return;
             float waterDepth = MissionBuilder.GetWaterDepth(transform.position);
             UpdateWaterInteraction(waterDepth);
-            if (IsDiving)
-            {
-                ApplyDrowningVisual();
-                return;
-            }
+            WaterImmersionDepth = waterDepth > 0.015f
+                ? Mathf.Max(0f, MissionBuilder.GetWaterSurfaceHeight(transform.position) - transform.position.y)
+                : 0f;
+            UpdateWaterExposure(WaterImmersionDepth, Time.deltaTime);
+        }
 
-            if (waterDepth < 0.65f)
+        internal bool CheckFatalFall(float deltaTime)
+        {
+            if (!IsAlive || missionTerrain == null) return !IsAlive;
+            Vector3 position = transform.position;
+            float ground = MissionBuilder.GetSurfaceHeight(missionTerrain, position.x, position.z);
+            bool fatal = position.y < ground - 0.8f || position.y < -14f;
+            // Catch dry depressions that hold the controller without letting it fall through.
+            // Use the lowest rim so a slope or an open valley never counts as a closed pit.
+            if (!fatal && controller.isGrounded && !IsDiving
+                && MissionBuilder.GetWaterDepth(position) < 0.05f)
             {
-                waterSubmergedTime = Mathf.Max(0f, waterSubmergedTime - Time.deltaTime);
-                drowningProgress = Mathf.Max(
-                    0f,
-                    drowningProgress - Time.deltaTime / 18f);
+                float lowestRim = float.MaxValue;
+                for (int side = 0; side < 8; side++)
+                {
+                    float angle = side * Mathf.PI * 0.25f;
+                    lowestRim = Mathf.Min(lowestRim, MissionBuilder.GetSurfaceHeight(missionTerrain,
+                        position.x + Mathf.Sin(angle) * 5f, position.z + Mathf.Cos(angle) * 5f));
+                }
+                trappedPitTimer = lowestRim - ground > 3.5f ? trappedPitTimer + deltaTime : 0f;
+                fatal = trappedPitTimer >= 0.1f;
+            }
+            else trappedPitTimer = 0f;
+            if (!fatal) return false;
+            IsDiving = false;
+            IsDiveLanding = false;
+            KillPlayer();
+            return true;
+        }
+
+        internal void UpdateWaterExposure(float immersion, float deltaTime)
+        {
+            if (immersion <= SafeWadingDepth)
+            {
+                waterSubmergedTime = 0f;
+                drowningProgress = Mathf.MoveTowards(drowningProgress, 0f, deltaTime * 0.5f);
                 if (game != null && game.Hud != null)
                 {
                     game.Hud.SetHazard(null);
@@ -483,11 +740,16 @@ namespace MiniHelldivers
                 return;
             }
 
-            waterSubmergedTime += Time.deltaTime;
+            waterSubmergedTime += deltaTime;
             float activeDrowningTime = Mathf.Max(
                 0f,
-                waterSubmergedTime - 2f);
-            drowningProgress = Mathf.Clamp01(activeDrowningTime / 4f);
+                waterSubmergedTime - 1.5f);
+            drowningProgress = Mathf.Clamp01(activeDrowningTime / 6f);
+            if (drowningProgress > 0.35f)
+            {
+                Health = Mathf.Max(0f, Health - MaxHealth * deltaTime
+                    * Mathf.Lerp(0.04f, 0.26f, drowningProgress));
+            }
             if (game != null && game.Hud != null)
             {
                 game.Hud.SetHazard("深水区：氧气正在耗尽，立即离开");
@@ -495,7 +757,7 @@ namespace MiniHelldivers
             }
 
             ApplyDrowningVisual();
-            if (drowningProgress >= 1f)
+            if (drowningProgress >= 1f || Health <= 0f)
             {
                 KillPlayer();
             }
@@ -537,6 +799,7 @@ namespace MiniHelldivers
 
         private void KillPlayer()
         {
+            handThrowRelease=null;handThrowItem=null;IsHandThrowing=false;
             Health = 0f;
             controller.enabled = false;
             if (game != null)
@@ -576,9 +839,14 @@ namespace MiniHelldivers
                 return;
             }
 
-            cameraPivot.localRotation = Quaternion.Euler(pitch + recoilPitch, 0f, 0f);
+            Vector2 sway = Weapon != null ? Weapon.AimCameraOffset : Vector2.zero;
+            float desiredHeight = IsDiving ? .82f : IsProne ? .44f : IsCrouching ? .90f : 1.36f;
+            cameraStanceHeight = Mathf.Lerp(cameraStanceHeight, desiredHeight, 1f - Mathf.Exp(-Time.deltaTime * 10f));
+            cameraPivot.localPosition = Vector3.up * cameraStanceHeight;
+            cameraPivot.localRotation = Quaternion.Euler(pitch + recoilPitch + sway.x, recoilYaw + sway.y, 0f);
             bool grenadeAim = Weapon != null && Weapon.GrenadeAimVisible;
-            Vector3 desiredLocal = IsAiming
+            bool aimCamera = IsAiming || grenadeAim;
+            Vector3 desiredLocal = aimCamera
                 ? grenadeAim
                     ? new Vector3(0.66f, 0.30f + visualBob, -2.25f)
                     : new Vector3(0.64f, 0.27f + visualBob, -2.38f)
@@ -605,7 +873,7 @@ namespace MiniHelldivers
                 }
             }
 
-            float positionSmoothTime = IsAiming ? 0.085f : 0.12f;
+            float positionSmoothTime = aimCamera ? 0.085f : 0.12f;
             Camera.transform.position = Vector3.SmoothDamp(
                 Camera.transform.position,
                 desiredWorld,
@@ -616,7 +884,7 @@ namespace MiniHelldivers
                 Camera.fieldOfView,
                 IsDiving
                     ? 74f
-                    : IsAiming
+                    : aimCamera
                         ? grenadeAim ? 51f : 47f
                         : 62f,
                 Time.deltaTime * 12f);
@@ -626,7 +894,8 @@ namespace MiniHelldivers
         {
             if (avatar != null)
             {
-                float speed = horizontalVelocity.magnitude / 7.2f;
+                Vector3 actualVelocity = controller != null && controller.enabled ? controller.velocity : horizontalVelocity;
+                float speed = new Vector2(actualVelocity.x, actualVelocity.z).magnitude / 7.2f;
                 bool twoHanded = Weapon != null
                     && !Weapon.GrenadeEquipped
                     && !StratagemEquipped;
@@ -676,7 +945,7 @@ namespace MiniHelldivers
             Camera = cameraObject.AddComponent<Camera>();
             Camera.fieldOfView = 62f;
             Camera.nearClipPlane = 0.035f;
-            Camera.farClipPlane = 230f;
+            Camera.farClipPlane = 800f;
             Camera.clearFlags = CameraClearFlags.Skybox;
             Camera.backgroundColor = new Color(0.12f, 0.16f, 0.18f);
             Camera.depthTextureMode = DepthTextureMode.Depth;

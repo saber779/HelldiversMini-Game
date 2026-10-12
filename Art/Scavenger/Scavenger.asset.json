@@ -1,0 +1,17 @@
+{
+  "name": "Scavenger / six-legged scavenging insect",
+  "units": "metres",
+  "bones": 28,
+  "lod0_vertices": 7342,
+  "lod0_triangles": 14340,
+  "lod1_vertices": 2179,
+  "lod1_triangles": 4014,
+  "editable_parts": 79,
+  "actions": {
+    "Idle": 2.0,
+    "Crawl": 0.8,
+    "Bite": 0.7
+  },
+  "textures": "1024 x 1024 base colour, tangent normal, metallic/smoothness atlas",
+  "game_animation": "Distance-driven six-legged IK, terrain contact and attack timing use the exported bones."
+}

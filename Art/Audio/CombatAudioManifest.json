@@ -1,0 +1,277 @@
+{
+  "weapon_PrimaryLiberator": {
+    "seconds": 0.518,
+    "rms": 0.0624,
+    "peak": 0.86
+  },
+  "weapon_PrimaryPunisher": {
+    "seconds": 0.602,
+    "rms": 0.0834,
+    "peak": 0.86
+  },
+  "weapon_PrimaryDiligence": {
+    "seconds": 0.557,
+    "rms": 0.0756,
+    "peak": 0.86
+  },
+  "weapon_PrimaryScorcher": {
+    "seconds": 0.524,
+    "rms": 0.1107,
+    "peak": 0.86
+  },
+  "weapon_SecondaryPeacemaker": {
+    "seconds": 0.479,
+    "rms": 0.0639,
+    "peak": 0.86
+  },
+  "weapon_SecondaryRedeemer": {
+    "seconds": 0.482,
+    "rms": 0.0571,
+    "peak": 0.86
+  },
+  "weapon_SecondarySenator": {
+    "seconds": 0.543,
+    "rms": 0.0664,
+    "peak": 0.86
+  },
+  "weapon_SecondaryVerdict": {
+    "seconds": 0.501,
+    "rms": 0.0647,
+    "peak": 0.86
+  },
+  "weapon_TacticalMachineGun": {
+    "seconds": 0.557,
+    "rms": 0.0637,
+    "peak": 0.86
+  },
+  "weapon_TacticalHeavyMachineGun": {
+    "seconds": 0.596,
+    "rms": 0.061,
+    "peak": 0.86
+  },
+  "weapon_TacticalLaserCannon": {
+    "seconds": 0.472,
+    "rms": 0.1166,
+    "peak": 0.86
+  },
+  "weapon_TacticalArcThrower": {
+    "seconds": 0.518,
+    "rms": 0.1021,
+    "peak": 0.86
+  },
+  "weapon_TacticalFlamethrower": {
+    "seconds": 0.465,
+    "rms": 0.1142,
+    "peak": 0.86
+  },
+  "weapon_TacticalRailgun": {
+    "seconds": 0.615,
+    "rms": 0.1147,
+    "peak": 0.86
+  },
+  "weapon_TacticalAutocannon": {
+    "seconds": 0.628,
+    "rms": 0.0947,
+    "peak": 0.86
+  },
+  "weapon_TacticalGrenadeLauncher": {
+    "seconds": 0.524,
+    "rms": 0.076,
+    "peak": 0.86
+  },
+  "weapon_TacticalAntiMaterielRifle": {
+    "seconds": 0.628,
+    "rms": 0.0763,
+    "peak": 0.86
+  },
+  "weapon_TacticalRecoillessRifle": {
+    "seconds": 0.654,
+    "rms": 0.0926,
+    "peak": 0.86
+  },
+  "weapon_TacticalCommando": {
+    "seconds": 0.596,
+    "rms": 0.0684,
+    "peak": 0.86
+  },
+  "reload_out": {
+    "seconds": 0.23,
+    "rms": 0.0823,
+    "peak": 0.66
+  },
+  "reload_in": {
+    "seconds": 0.23,
+    "rms": 0.0776,
+    "peak": 0.66
+  },
+  "reload_bolt": {
+    "seconds": 0.23,
+    "rms": 0.0705,
+    "peak": 0.66
+  },
+  "weapon_switch": {
+    "seconds": 0.23,
+    "rms": 0.063,
+    "peak": 0.66
+  },
+  "throw_release": {
+    "seconds": 0.23,
+    "rms": 0.0633,
+    "peak": 0.66
+  },
+  "step_dirt_0": {
+    "seconds": 0.28,
+    "rms": 0.0772,
+    "peak": 0.6
+  },
+  "step_dirt_1": {
+    "seconds": 0.28,
+    "rms": 0.0693,
+    "peak": 0.6
+  },
+  "step_rock_0": {
+    "seconds": 0.28,
+    "rms": 0.0784,
+    "peak": 0.6
+  },
+  "step_rock_1": {
+    "seconds": 0.28,
+    "rms": 0.0711,
+    "peak": 0.6
+  },
+  "step_metal_0": {
+    "seconds": 0.28,
+    "rms": 0.0791,
+    "peak": 0.6
+  },
+  "step_metal_1": {
+    "seconds": 0.28,
+    "rms": 0.0825,
+    "peak": 0.6
+  },
+  "step_water_0": {
+    "seconds": 0.28,
+    "rms": 0.0744,
+    "peak": 0.6
+  },
+  "step_water_1": {
+    "seconds": 0.28,
+    "rms": 0.0737,
+    "peak": 0.6
+  },
+  "impact_soil": {
+    "seconds": 0.32,
+    "rms": 0.0682,
+    "peak": 0.72
+  },
+  "impact_stone": {
+    "seconds": 0.32,
+    "rms": 0.068,
+    "peak": 0.72
+  },
+  "impact_wood": {
+    "seconds": 0.32,
+    "rms": 0.0824,
+    "peak": 0.72
+  },
+  "impact_metal": {
+    "seconds": 0.32,
+    "rms": 0.0537,
+    "peak": 0.72
+  },
+  "impact_chitin": {
+    "seconds": 0.32,
+    "rms": 0.0808,
+    "peak": 0.72
+  },
+  "enemy_metal_hit": {
+    "seconds": 0.32,
+    "rms": 0.0601,
+    "peak": 0.72
+  },
+  "enemy_chitin_hit": {
+    "seconds": 0.32,
+    "rms": 0.0814,
+    "peak": 0.72
+  },
+  "robot_shot": {
+    "seconds": 0.498,
+    "rms": 0.0938,
+    "peak": 0.86
+  },
+  "robot_heavy": {
+    "seconds": 0.582,
+    "rms": 0.0964,
+    "peak": 0.86
+  },
+  "robot_rocket": {
+    "seconds": 0.602,
+    "rms": 0.0755,
+    "peak": 0.86
+  },
+  "bug_spit": {
+    "seconds": 0.62,
+    "rms": 0.1458,
+    "peak": 0.86
+  },
+  "explosion": {
+    "seconds": 1.5,
+    "rms": 0.0987,
+    "peak": 0.86
+  },
+  "bug_call": {
+    "seconds": 0.85,
+    "rms": 0.2405,
+    "peak": 0.7
+  },
+  "enemy_death_bug": {
+    "seconds": 0.85,
+    "rms": 0.2418,
+    "peak": 0.7
+  },
+  "robot_call": {
+    "seconds": 0.65,
+    "rms": 0.1828,
+    "peak": 0.64
+  },
+  "enemy_death_metal": {
+    "seconds": 0.65,
+    "rms": 0.1851,
+    "peak": 0.64
+  },
+  "objective_complete": {
+    "seconds": 0.65,
+    "rms": 0.1782,
+    "peak": 0.64
+  },
+  "extraction_ready": {
+    "seconds": 0.65,
+    "rms": 0.1859,
+    "peak": 0.64
+  },
+  "player_hurt": {
+    "seconds": 0.28,
+    "rms": 0.0983,
+    "peak": 0.65
+  },
+  "melee": {
+    "seconds": 0.28,
+    "rms": 0.0936,
+    "peak": 0.65
+  },
+  "landing": {
+    "seconds": 0.28,
+    "rms": 0.0857,
+    "peak": 0.65
+  },
+  "ambience_bugs": {
+    "seconds": 8,
+    "rms": 0.1009,
+    "peak": 0.5
+  },
+  "ambience_robots": {
+    "seconds": 8,
+    "rms": 0.1154,
+    "peak": 0.5
+  }
+}

@@ -22,7 +22,15 @@
 *.VC.db
 sysinfo.txt
 Unity*.log
+Blender*.log
+Windows*.log
+/Releases/
+*.blend1
+*.blend2
+__pycache__/
+*.pyc
 AvatarPreview.png
 GameplayPreview.png
+AutomatonGameplayPreview.png
 TerrainPreview.png
 WaterPreview.png

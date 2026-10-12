@@ -6,7 +6,11 @@ namespace MiniHelldivers
     [DisallowMultipleComponent]
     public sealed class WeaponSystem : MonoBehaviour
     {
-        private const int WeaponCount = 12;
+        private static readonly int WeaponCount = System.Enum.GetValues(typeof(WeaponType)).Length;
+        public const float RecoilScale = 0.7f;
+        private float shotShakeStrength;
+        private float lastShotTime = -100f;
+        internal bool IsFiringRecently { get { return Time.time - lastShotTime < 0.28f; } }
 
         public WeaponSpec CurrentSpec
         {
@@ -24,6 +28,45 @@ namespace MiniHelldivers
         }
 
         public bool IsReloading { get; private set; }
+        public float ReloadProgress { get; private set; }
+        public float CurrentSpread
+        {
+            get
+            {
+                if (player == null) return CurrentSpec.Spread;
+                float accuracy = player.IsAiming ? 0.5f : 1f;
+                float movement = 1f + Mathf.Clamp01(player.MovementSpeed / 7.2f)
+                    * (player.IsRunning ? 1.5f : 0.65f);
+                if (player.IsAirborne) movement *= 1.65f;
+                if (player.IsDiveLanding) movement *= 0.65f;
+                return Mathf.Max(0.0018f, CurrentSpec.Spread * accuracy * movement + shotBloom);
+            }
+        }
+        public Vector3 LastShotDirection { get; private set; }
+        public Vector3 LastShotOrigin { get; private set; }
+        public Vector3 LastShotTarget { get; private set; }
+        public Vector2 AimViewportPosition
+        {
+            get { return new Vector2(0.5f, 0.5f); }
+        }
+        public Vector2 AimCameraOffset
+        {
+            get { return player == null || !player.IsAiming || GrenadeEquipped || StratagemMode ? Vector2.zero
+                : new Vector2(-Mathf.Atan(aimSway.y), Mathf.Atan(aimSway.x)) * Mathf.Rad2Deg; }
+        }
+        public float CurrentThrowSpeed
+        {
+            get { return StratagemMode ? 16f : SelectedThrowable == ThrowableType.HighExplosive
+                || SelectedThrowable == ThrowableType.Incendiary ? 19f : 16f; }
+        }
+        public Transform ReloadHandTarget
+        {
+            get { return ReloadProgress < 0.74f ? magazineParts[(int)currentType] : boltParts[(int)currentType]; }
+        }
+        public Transform SupportGrip { get { return supportGrips[(int)currentType]; } }
+        public Transform RearGrip { get { return rearGrips[(int)currentType]; } }
+        public Transform MagazineInteraction { get { return magazineParts[(int)currentType]; } }
+        public Transform BoltInteraction { get { return boltParts[(int)currentType]; } }
         public bool StratagemMode { get; private set; }
         public bool TacticalUnlocked { get; private set; }
         public bool GrenadeEquipped { get; private set; }
@@ -49,15 +92,20 @@ namespace MiniHelldivers
 
         private PlayerController player;
         private GameManager game;
+        private ShootingEffects shotEffects;
+        internal PlayerProjectile LastProjectile { get; private set; }
         private Transform weaponParent;
         private readonly GameObject[] weaponModels = new GameObject[WeaponCount];
         private readonly Transform[] muzzlePoints = new Transform[WeaponCount];
         private readonly Transform[] magazineParts = new Transform[WeaponCount];
         private readonly Transform[] boltParts = new Transform[WeaponCount];
+        private readonly Transform[] supportGrips = new Transform[WeaponCount];
+        private readonly Transform[] rearGrips = new Transform[WeaponCount];
         private readonly Vector3[] baseLocalPositions = new Vector3[WeaponCount];
         private readonly Vector3[] baseLocalRotations = new Vector3[WeaponCount];
         private readonly Vector3[] magazineBasePositions = new Vector3[WeaponCount];
         private readonly Vector3[] boltBasePositions = new Vector3[WeaponCount];
+        private GameObject reloadHandMagazine;
         private readonly int[] magazines = new int[WeaponCount];
         private readonly int[] reserves = new int[WeaponCount];
         private readonly int[] throwableCounts = new int[4];
@@ -72,6 +120,11 @@ namespace MiniHelldivers
         private float nextMeleeTime;
         private float switchReadyTime;
         private float recoilKick;
+        private float shotBloom;
+        private Vector2 aimSway;
+        private Vector2 aimKick;
+        private float aimSwayTime;
+        private readonly RaycastHit[] bulletHits = new RaycastHit[64];
         private float weaponBobTime;
         private Coroutine reloadRoutine;
         private WeaponType lastWeaponBeforeGrenade;
@@ -82,6 +135,7 @@ namespace MiniHelldivers
         {
             player = owner;
             game = GameManager.Instance;
+            shotEffects = ShootingEffects.Get(player.transform.parent);
 
             equippedTypes[0] = owner.Loadout.Primary;
             equippedTypes[1] = owner.Loadout.Secondary;
@@ -129,10 +183,13 @@ namespace MiniHelldivers
 
             if (StratagemMode)
             {
+                SetGrenadeAim(Input.GetMouseButton(1) && !player.IsDiving && player.StratagemEquipped);
                 weaponBobTime += Time.deltaTime * 4f;
                 return;
             }
 
+            if(player.IsHandThrowing) {UpdateWeaponAnimation();return;}
+            if(grenadeModel!=null && GrenadeEquipped) grenadeModel.SetActive(true);
             if (Input.GetKeyDown(KeyCode.Alpha1))
             {
                 SetWeapon(equippedTypes[0], false);
@@ -185,6 +242,7 @@ namespace MiniHelldivers
                 if (Input.GetMouseButtonDown(0)
                     && !player.IsDiving
                     && !player.StratagemEquipped
+                    && Time.time >= nextFireTime
                     && Time.time >= switchReadyTime)
                 {
                     ThrowGrenade();
@@ -198,7 +256,6 @@ namespace MiniHelldivers
                 : Input.GetMouseButtonDown(0);
 
             if (wantsFire
-                && !player.IsDiving
                 && Time.time >= nextFireTime
                 && Time.time >= switchReadyTime)
             {
@@ -206,6 +263,7 @@ namespace MiniHelldivers
             }
 
             recoilKick = Mathf.MoveTowards(recoilKick, 0f, Time.deltaTime * 4.8f);
+            shotBloom = Mathf.MoveTowards(shotBloom, 0f, Time.deltaTime * 0.036f);
             weaponBobTime += Time.deltaTime * (Input.GetKey(KeyCode.LeftShift) ? 11f : 7f);
             UpdateWeaponAnimation();
         }
@@ -217,12 +275,45 @@ namespace MiniHelldivers
                 return;
             }
 
+            if (player.Avatar != null)
+            {
+                // The avatar owns the carry/aim constraint. Rotating this independently
+                // would undo the chest carry pose and separate the supporting hand.
+                weaponParent.localRotation = Quaternion.identity;
+                return;
+            }
             Vector3 target = player.GetAimTarget(CurrentSpec.Range + 30f);
             Vector3 direction = target - weaponParent.position;
             if (direction.sqrMagnitude > 0.05f)
             {
                 weaponParent.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
             }
+        }
+
+        internal void UpdateAimSway(float deltaTime)
+        {
+            // Camera rotation carries the sway; the reticle and firing ray stay at screen center.
+            if (player == null || !player.IsAiming || GrenadeEquipped || StratagemMode)
+            {
+                aimSway = Vector2.zero;
+                aimKick = Vector2.zero;
+                shotShakeStrength = 0f;
+                return;
+            }
+            // No breathing/random motion before a real shot, including while aiming.
+            shotShakeStrength = Mathf.MoveTowards(shotShakeStrength, 0f, deltaTime * 8f);
+            aimKick = Vector2.MoveTowards(aimKick, Vector2.zero, deltaTime * 0.09f);
+            if (shotShakeStrength <= 0f && aimKick == Vector2.zero)
+            {
+                aimSway = Vector2.MoveTowards(aimSway, Vector2.zero, deltaTime * 0.18f);
+                return;
+            }
+            aimSwayTime += deltaTime * (player.IsRunning ? 2.8f : 1.8f);
+            Vector2 noise = new Vector2(Mathf.PerlinNoise(aimSwayTime, 17.7f) * 2f - 1f,
+                Mathf.PerlinNoise(61.3f, aimSwayTime) * 2f - 1f);
+            float amount = Mathf.Min(CurrentSpec.Recoil * RecoilScale * 0.23f, 0.014f);
+            Vector2 desired = Vector2.ClampMagnitude(noise * amount * 2.1f * shotShakeStrength + aimKick, 0.045f);
+            aimSway = Vector2.Lerp(aimSway, desired, 1f - Mathf.Exp(-deltaTime * 15f));
         }
 
         public void SetWeapon(WeaponType type, bool immediate)
@@ -268,6 +359,7 @@ namespace MiniHelldivers
 
         public void SetStratagemMode(bool active)
         {
+            SetGrenadeAim(false);
             StratagemMode = active;
             if (active)
             {
@@ -333,76 +425,97 @@ namespace MiniHelldivers
             }
 
             magazines[(int)currentType]--;
+            CombatAudio.Play(player.transform.parent,"weapon_"+currentType,muzzlePoints[(int)currentType].position,
+                currentType==WeaponType.TacticalHeavyMachineGun || currentType==WeaponType.TacticalAntiMaterielRifle ? .8f : .66f,3,Random.Range(.97f,1.03f));
+            LastProjectile = null;
+            shotShakeStrength = 1f;
+            lastShotTime = Time.time;
+            EnemySpawner director = player.GetComponentInParent<EnemySpawner>();
+            if (director != null) director.ReportGunfire(player.transform.position, CurrentSpec.Damage);
             nextFireTime = Time.time + CurrentSpec.FireInterval;
-            recoilKick = Mathf.Min(0.16f, recoilKick + CurrentSpec.Recoil * 1.6f);
+            float shotRecoil = CurrentSpec.Recoil * RecoilScale;
+            recoilKick = Mathf.Min(0.065f * RecoilScale, recoilKick + shotRecoil * 0.65f);
+            shotBloom = Mathf.Min(0.016f * RecoilScale, shotBloom + shotRecoil * 0.08f);
+            aimKick = Vector2.ClampMagnitude(aimKick + new Vector2(
+                Random.Range(-0.12f, 0.12f), 0.38f) * shotRecoil, 0.024f * RecoilScale);
 
             Ray aimRay = player.GetAimRay();
             Transform muzzle = muzzlePoints[(int)currentType];
-            RuntimeEffects.Muzzle(muzzle.position, CurrentSpec.Accent);
+            shotEffects.Muzzle(muzzle, aimRay.direction, currentType, boltParts[(int)currentType]);
+
+            if (currentType == WeaponType.TacticalGrenadeLauncher)
+            {
+                RaycastHit grenadeHit;
+                Vector3 grenadeTarget = FindBulletHit(aimRay.origin, aimRay.direction, CurrentSpec.Range, out grenadeHit)
+                    ? grenadeHit.point : aimRay.origin + aimRay.direction * CurrentSpec.Range;
+                Vector3 grenadeDirection = (grenadeTarget - muzzle.position).normalized;
+                LastShotDirection = grenadeDirection;
+                LastShotOrigin = muzzle.position;
+                LastShotTarget = grenadeTarget;
+                GrenadeProjectile.LaunchRound(player.transform.parent, player, muzzle.position,
+                    grenadeDirection * 34f, CurrentSpec.Damage);
+                player.AddRecoil(shotRecoil);
+                return;
+            }
 
             for (int i = 0; i < CurrentSpec.PelletCount; i++)
             {
-                float aimMultiplier = Input.GetMouseButton(1) ? 0.42f : 1f;
-                Vector3 direction = GetSpreadDirection(
-                    aimRay.direction,
-                    CurrentSpec.Spread * aimMultiplier);
+                Vector3 direction = GetPelletDirection(aimRay.direction, i, CurrentSpec.PelletCount,
+                    CurrentSpec.Spread);
                 RaycastHit hit;
-                if (!Physics.Raycast(
-                    aimRay.origin,
-                    direction,
-                    out hit,
-                    CurrentSpec.Range,
-                    ~0,
-                    QueryTriggerInteraction.Collide))
+                bool cameraHit = FindBulletHit(aimRay.origin, direction, CurrentSpec.Range, out hit);
+                Vector3 target = cameraHit ? hit.point : aimRay.origin + direction * CurrentSpec.Range;
+                direction = (target - muzzle.position).normalized;
+                if (i == 0)
                 {
+                    LastShotDirection = direction;
+                    LastShotOrigin = muzzle.position;
+                    LastShotTarget = target;
+                }
+                if (currentType == WeaponType.TacticalLaserCannon || currentType == WeaponType.TacticalArcThrower
+                    || currentType == WeaponType.TacticalFlamethrower)
+                {
+                    bool hitSomething = FindBulletHit(muzzle.position, direction,
+                        Mathf.Min(CurrentSpec.Range, Vector3.Distance(muzzle.position, target) + .04f), out hit);
+                    shotEffects.BeamShot(muzzle.position, hitSomething ? hit.point : target, currentType);
+                    if (hitSomething) PlayerProjectile.ResolveHit(player.transform.parent, player, CurrentSpec, currentType, direction, hit);
                     continue;
                 }
-
-                if (hit.collider.transform.IsChildOf(player.transform))
-                {
-                    continue;
-                }
-
-                EnemyController enemy = hit.collider.GetComponentInParent<EnemyController>();
-                if (enemy != null)
-                {
-                    bool wasAlive = !enemy.IsDead;
-                    enemy.TakeDamage(
-                        CurrentSpec.Damage,
-                        hit.point,
-                        direction,
-                        CurrentSpec.Penetration);
-                    RuntimeEffects.Impact(hit.point, hit.normal, new Color(0.72f, 0.9f, 0.18f));
-                    if (wasAlive && game.Hud != null)
-                    {
-                        game.Hud.ShowHitMarker();
-                    }
-                    continue;
-                }
-
-                NestObjective objective = hit.collider.GetComponentInParent<NestObjective>();
-                if (objective != null)
-                {
-                    RuntimeEffects.Impact(hit.point, hit.normal, objective.AccentColor);
-                    continue;
-                }
-
-                RuntimeEffects.Impact(hit.point, hit.normal, new Color(0.92f, 0.82f, 0.55f));
+                PlayerProjectile projectile = shotEffects.Fire(player,CurrentSpec,currentType,muzzle.position,direction,CurrentSpec.Range);
+                if (i == 0) LastProjectile = projectile;
             }
 
-            player.AddRecoil(CurrentSpec.Recoil);
+            player.AddRecoil(shotRecoil);
+        }
+
+        private bool FindBulletHit(Vector3 origin, Vector3 direction, float range, out RaycastHit nearest)
+        {
+            int count = Physics.RaycastNonAlloc(origin, direction, bulletHits, range, ~0,
+                QueryTriggerInteraction.Collide);
+            nearest = default(RaycastHit);
+            float distance = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                if (bulletHits[i].collider.transform.IsChildOf(player.transform)
+                    || bulletHits[i].collider.isTrigger && bulletHits[i].collider.GetComponentInParent<EnemyController>() == null
+                    || bulletHits[i].distance >= distance) continue;
+                nearest = bulletHits[i];
+                distance = nearest.distance;
+            }
+            return distance < float.MaxValue;
         }
 
         private void MeleeAttack()
         {
-            if (Time.time < nextMeleeTime || player.IsDiving || StratagemMode)
+            if (Time.time < nextMeleeTime || player.IsDiving || StratagemMode
+                || !player.TrySpendStamina(PlayerController.MeleeStaminaCost))
             {
                 return;
             }
 
             nextMeleeTime = Time.time + 0.72f;
             player.PlayMeleeGesture();
-            Vector3 origin = player.transform.position + Vector3.up * 1.05f;
+            Vector3 origin = player.CombatTargetPosition;
             Vector3 forward = player.transform.forward;
             RuntimeEffects.AttackSlash(
                 origin + forward * 0.75f,
@@ -455,6 +568,7 @@ namespace MiniHelldivers
         private IEnumerator ReloadRoutine()
         {
             IsReloading = true;
+            ReloadProgress = 0f;
             int index = (int)currentType;
             GameObject model = weaponModels[index];
             Vector3 modelPosition = baseLocalPositions[index];
@@ -465,12 +579,14 @@ namespace MiniHelldivers
             Vector3 boltBase = boltBasePositions[index];
             float duration = CurrentSpec.ReloadTime;
             float elapsed = 0f;
+            CreateReloadHandMagazine(magazine);
 
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
-                float dip = Mathf.Sin(Mathf.PI * t);
+                ReloadProgress = t;
+                float dip = PoseMath.Envelope(t, 0.16f, 0.82f);
                 model.transform.localPosition = modelPosition
                     + Vector3.down * dip * 0.16f
                     + Vector3.back * dip * 0.08f;
@@ -479,15 +595,16 @@ namespace MiniHelldivers
 
                 if (magazine != null)
                 {
-                    float drop = t < 0.42f
-                        ? Mathf.SmoothStep(0f, 1f, t / 0.42f)
-                        : 1f - Mathf.SmoothStep(0f, 1f, (t - 0.42f) / 0.46f);
-                    magazine.localPosition = magazineBase + Vector3.down * drop * 0.31f;
+                    float drop = t < 0.28f ? Mathf.SmoothStep(0f, 1f, (t - 0.1f) / 0.18f)
+                        : t < 0.48f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (t - 0.48f) / 0.2f);
+                    magazine.localPosition = magazineBase + Vector3.down * drop * 0.25f;
+                    magazine.gameObject.SetActive(t < 0.28f || t > 0.62f);
                 }
+                if (reloadHandMagazine != null) reloadHandMagazine.SetActive(t >= 0.28f && t <= 0.62f);
                 if (bolt != null)
                 {
-                    float boltCycle = t > 0.55f && t < 0.78f
-                        ? Mathf.Sin((t - 0.55f) / 0.23f * Mathf.PI)
+                    float boltCycle = t > 0.76f && t < 0.9f
+                        ? Mathf.Sin((t - 0.76f) / 0.14f * Mathf.PI)
                         : 0f;
                     bolt.localPosition = boltBase + Vector3.back * boltCycle * 0.12f;
                 }
@@ -495,10 +612,12 @@ namespace MiniHelldivers
             }
 
             model.transform.localPosition = modelPosition;
+            ClearReloadHandMagazine();
             model.transform.localRotation = modelRotation;
             if (magazine != null)
             {
                 magazine.localPosition = magazineBase;
+                magazine.gameObject.SetActive(true);
             }
             if (bolt != null)
             {
@@ -510,18 +629,49 @@ namespace MiniHelldivers
             magazines[index] += moved;
             reserves[index] -= moved;
             IsReloading = false;
+            ReloadProgress = 0f;
             reloadRoutine = null;
         }
 
         private void StopReload()
         {
+            ClearReloadHandMagazine();
             if (reloadRoutine != null)
             {
                 StopCoroutine(reloadRoutine);
             }
             reloadRoutine = null;
             IsReloading = false;
+            ReloadProgress = 0f;
             RestoreCurrentWeaponPose();
+        }
+
+        private void CreateReloadHandMagazine(Transform source)
+        {
+            ClearReloadHandMagazine();
+            PlayerAvatar avatar = player != null ? player.GetComponentInChildren<PlayerAvatar>() : null;
+            if (source == null || avatar == null || avatar.LeftHandAnchor == null) return;
+            reloadHandMagazine = Instantiate(source.gameObject);
+            reloadHandMagazine.name = "Reload Magazine In Left Hand";
+            Vector3 scale = source.lossyScale;
+            Transform hand = avatar.LeftHandAnchor;
+            reloadHandMagazine.transform.SetParent(hand, false);
+            reloadHandMagazine.transform.localPosition = Vector3.zero;
+            Vector3 handScale = hand.lossyScale;
+            reloadHandMagazine.transform.localScale = new Vector3(scale.x / Mathf.Max(0.001f, handScale.x),
+                scale.y / Mathf.Max(0.001f, handScale.y), scale.z / Mathf.Max(0.001f, handScale.z));
+            reloadHandMagazine.transform.rotation = source.rotation;
+            foreach (Collider collider in reloadHandMagazine.GetComponentsInChildren<Collider>())
+            { collider.enabled = false; Destroy(collider); }
+            reloadHandMagazine.SetActive(false);
+        }
+
+        private void ClearReloadHandMagazine()
+        {
+            if (reloadHandMagazine == null) return;
+            reloadHandMagazine.SetActive(false);
+            Destroy(reloadHandMagazine);
+            reloadHandMagazine = null;
         }
 
         private void RestoreCurrentWeaponPose()
@@ -536,6 +686,7 @@ namespace MiniHelldivers
             if (magazineParts[index] != null)
             {
                 magazineParts[index].localPosition = magazineBasePositions[index];
+                magazineParts[index].gameObject.SetActive(true);
             }
             if (boltParts[index] != null)
             {
@@ -646,26 +797,25 @@ namespace MiniHelldivers
                 return;
             }
 
-            int index = (int)SelectedThrowable;
+            ThrowableType payload=SelectedThrowable;
+            if(player.IsHandThrowing) return;
+            grenadeModel.SetActive(true);
+            if(!player.BeginHandThrow(grenadeModel.transform,origin=>ReleaseGrenade(origin,payload))) return;
+            nextFireTime=Time.time+.8f;
+        }
+
+        private void ReleaseGrenade(Vector3 origin,ThrowableType payload)
+        {
+            int index = (int)payload;
             throwableCounts[index]--;
-            Vector3 origin = player.transform.position
-                + Vector3.up * 1.35f
-                + player.transform.forward * 0.55f;
-            Ray aimRay = player.GetAimRay();
-            float throwSpeed = SelectedThrowable == ThrowableType.HighExplosive
-                || SelectedThrowable == ThrowableType.Incendiary
-                ? 19f
-                : 16f;
-            Vector3 launchVelocity = ThrowTrajectory.CalculateVelocityFromAim(
-                aimRay.direction,
-                throwSpeed);
+            Vector3 launchVelocity = GetThrowLaunchVelocity();
             GrenadeProjectile.Throw(
                 player.transform.parent,
                 player,
                 origin,
                 launchVelocity,
-                SelectedThrowable);
-            player.PlayBeaconThrowGesture();
+                payload);
+            grenadeModel.SetActive(false);
             nextFireTime = Time.time + 0.65f;
 
             if (GrenadeCount <= 0)
@@ -712,6 +862,11 @@ namespace MiniHelldivers
             }
         }
 
+        public Vector3 GetThrowLaunchVelocity()
+        {
+            return ThrowTrajectory.CalculateVelocityFromAim(player.GetAimRay().direction, CurrentThrowSpeed);
+        }
+
         private void UpdateThrowArc()
         {
             if (throwArcObject == null)
@@ -720,17 +875,8 @@ namespace MiniHelldivers
             }
             throwArcObject.SetActive(true);
 
-            Vector3 origin = player.transform.position
-                + Vector3.up * 1.35f
-                + player.transform.forward * 0.55f;
-            Ray aimRay = player.GetAimRay();
-            float throwSpeed = SelectedThrowable == ThrowableType.HighExplosive
-                || SelectedThrowable == ThrowableType.Incendiary
-                ? 19f
-                : 16f;
-            Vector3 velocity = ThrowTrajectory.CalculateVelocityFromAim(
-                aimRay.direction,
-                throwSpeed);
+            Vector3 origin = ThrowTrajectory.GetOrigin(player);
+            Vector3 velocity = GetThrowLaunchVelocity();
             const int maxPoints = 48;
             const float step = 0.045f;
             throwArc.positionCount = maxPoints;
@@ -748,14 +894,7 @@ namespace MiniHelldivers
                 if (distance > 0.001f)
                 {
                     RaycastHit hit;
-                    if (Physics.Raycast(
-                        point,
-                        segment / distance,
-                        out hit,
-                        distance,
-                        ~0,
-                        QueryTriggerInteraction.Collide)
-                        && !hit.collider.transform.IsChildOf(player.transform))
+                    if (FindBulletHit(point, segment / distance, distance, out hit))
                     {
                         throwArc.SetPosition(i, hit.point);
                         usedPoints = i + 1;
@@ -814,6 +953,7 @@ namespace MiniHelldivers
 
         private void OnDestroy()
         {
+            ClearReloadHandMagazine();
             if (throwArcMaterial != null)
             {
                 Destroy(throwArcMaterial);
@@ -821,7 +961,7 @@ namespace MiniHelldivers
             }
         }
 
-        private static Color GetThrowableColor(ThrowableType type)
+        public static Color GetThrowableColor(ThrowableType type)
         {
             switch (type)
             {
@@ -836,7 +976,7 @@ namespace MiniHelldivers
             }
         }
 
-        private static string GetThrowableDisplayName(ThrowableType type)
+        public static string GetThrowableDisplayName(ThrowableType type)
         {
             switch (type)
             {
@@ -908,16 +1048,31 @@ namespace MiniHelldivers
             heldGrenadeBandRenderer.sharedMaterial = band;
         }
 
-        private static Vector3 GetSpreadDirection(Vector3 forward, float spread)
+        private static Vector3 GetPelletDirection(Vector3 forward, int pellet, int count, float spread)
         {
-            Vector3 right = Vector3.Cross(forward, Vector3.up).normalized;
+            if (pellet == 0 || count <= 1) return forward;
+            Vector3 right = Vector3.Cross(forward, Mathf.Abs(forward.y) > 0.98f ? Vector3.forward : Vector3.up).normalized;
             Vector3 up = Vector3.Cross(right, forward).normalized;
-            Vector2 random = Random.insideUnitCircle * spread;
-            return (forward + right * random.x + up * random.y).normalized;
+            float angle = (pellet - 1f) * Mathf.PI * 2f / (count - 1f);
+            return (forward + (right * Mathf.Cos(angle) + up * Mathf.Sin(angle)) * spread).normalized;
         }
 
         private GameObject BuildWeaponModel(WeaponType type, WeaponSpec spec)
         {
+            if (WeaponModelAsset.TryBuild(weaponParent, type, out GameObject imported,
+                out Transform importedMagazine, out Transform importedBolt, out Transform importedMuzzle))
+            {
+                int index = (int)type;
+                magazineParts[index] = importedMagazine;
+                boltParts[index] = importedBolt;
+                muzzlePoints[index] = importedMuzzle;
+                foreach (Transform part in imported.GetComponentsInChildren<Transform>())
+                {
+                    if (part.name == "SupportGrip") supportGrips[index] = part;
+                    if (part.name == "RearGrip") rearGrips[index] = part;
+                }
+                return imported;
+            }
             WeaponSlot slot = GameContent.GetWeaponSlot(type);
             bool secondary = slot == WeaponSlot.Secondary;
             bool tactical = slot == WeaponSlot.Tactical;
@@ -1035,6 +1190,34 @@ namespace MiniHelldivers
                     new Vector3(0.09f, 0.2f, 0.09f),
                     accent);
             }
+
+            foreach (MeshFilter part in root.GetComponentsInChildren<MeshFilter>())
+            {
+                if (part.name == "Receiver" || part.name == "Stock" || part.name == "Magazine" || part.name == "Optic")
+                    part.sharedMesh = EnemyModelBuilder.ArmorPlate;
+            }
+            Material steel = RuntimeAssets.GetMaterial("weapon_machined_steel", new Color(0.33f, 0.35f, 0.35f), 0.78f, 0.38f);
+            if (!secondary)
+            {
+                for (int vent = 0; vent < 5; vent++)
+                    RuntimeAssets.Primitive("Cooling Vent", PrimitiveType.Cube, root.transform,
+                        new Vector3(receiverScale.x * 0.52f, 0.025f, 0.09f + vent * 0.085f),
+                        new Vector3(0.014f, 0.07f, 0.04f), steel);
+                RuntimeAssets.Primitive("Top Rail", PrimitiveType.Cube, root.transform,
+                    new Vector3(0f, receiverScale.y * 0.57f, 0.16f), new Vector3(0.075f, 0.025f, 0.35f), steel);
+            }
+            if (type == WeaponType.TacticalAntiMaterielRifle)
+                RuntimeAssets.Primitive("Long Range Scope", PrimitiveType.Cylinder, root.transform,
+                    new Vector3(0f, 0.23f, 0.06f), new Vector3(0.1f, 0.24f, 0.1f), body)
+                    .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            if (type == WeaponType.TacticalAutocannon || type == WeaponType.TacticalGrenadeLauncher)
+                RuntimeAssets.Primitive("Drum Magazine", PrimitiveType.Cylinder, magazine.transform,
+                    Vector3.zero, new Vector3(2.2f, 0.9f, 2.2f), body)
+                    .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            if (type == WeaponType.TacticalRailgun || type == WeaponType.TacticalLaserCannon)
+                for (int rail = -1; rail <= 1; rail += 2)
+                    RuntimeAssets.Primitive("Accelerator Rail", PrimitiveType.Cube, root.transform,
+                        new Vector3(rail * 0.1f, 0.03f, 0.78f), new Vector3(0.045f, 0.075f, 0.6f), steel);
 
             FinishWeapon(
                 root,

@@ -1,0 +1,524 @@
+{
+  "Overlapping dorsal plate 0": {
+    "low": [
+      -0.8925,
+      1.2108,
+      0.1445
+    ],
+    "high": [
+      0.8925,
+      1.8092,
+      0.9275
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Overlapping dorsal plate 1": {
+    "low": [
+      -0.88382,
+      1.2108,
+      -0.1795
+    ],
+    "high": [
+      0.88382,
+      1.8092,
+      0.6035
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Overlapping dorsal plate 2": {
+    "low": [
+      -0.85779,
+      1.2108,
+      -0.5035
+    ],
+    "high": [
+      0.85779,
+      1.8092,
+      0.2795
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Overlapping dorsal plate 3": {
+    "low": [
+      -0.81441,
+      1.2108,
+      -0.8275
+    ],
+    "high": [
+      0.81441,
+      1.8092,
+      -0.0445
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Overlapping dorsal plate 4": {
+    "low": [
+      -0.75367,
+      1.2108,
+      -1.1515
+    ],
+    "high": [
+      0.75367,
+      1.8092,
+      -0.3685
+    ],
+    "bones": [
+      "Abdomen.02"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Overlapping dorsal plate 5": {
+    "low": [
+      -0.67557,
+      1.2108,
+      -1.4755
+    ],
+    "high": [
+      0.67557,
+      1.8092,
+      -0.6925
+    ],
+    "bones": [
+      "Abdomen.02"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Cranial brow ridge": {
+    "low": [
+      -0.396,
+      1.27338,
+      0.894
+    ],
+    "high": [
+      0.396,
+      1.41102,
+      1.686
+    ],
+    "bones": [
+      "Head Joint"
+    ],
+    "uv_y_low": 0.04,
+    "uv_y_high": 0.3,
+    "uv_y_mean": 0.17
+  },
+  "Refined chitin growth rim": {
+    "low": [
+      -0.80316,
+      1.29329,
+      0.3694
+    ],
+    "high": [
+      0.80316,
+      1.82286,
+      0.45209
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined chitin growth rim.001": {
+    "low": [
+      -0.79544,
+      1.29331,
+      0.0454
+    ],
+    "high": [
+      0.79544,
+      1.82286,
+      0.12808
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined chitin growth rim.002": {
+    "low": [
+      -0.7723,
+      1.29336,
+      -0.2786
+    ],
+    "high": [
+      0.7723,
+      1.82286,
+      -0.19592
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined chitin growth rim.003": {
+    "low": [
+      -0.73372,
+      1.29344,
+      -0.6026
+    ],
+    "high": [
+      0.73372,
+      1.82286,
+      -0.51992
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined chitin growth rim.004": {
+    "low": [
+      -0.67971,
+      1.29355,
+      -0.9266
+    ],
+    "high": [
+      0.67971,
+      1.82286,
+      -0.84393
+    ],
+    "bones": [
+      "Abdomen.02"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined chitin growth rim.005": {
+    "low": [
+      -0.61028,
+      1.2937,
+      -1.2506
+    ],
+    "high": [
+      0.61028,
+      1.82286,
+      -1.16794
+    ],
+    "bones": [
+      "Abdomen.02"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined tibial ridge": {
+    "low": [
+      -1.42017,
+      0.07399,
+      0.44191
+    ],
+    "high": [
+      -1.21397,
+      0.56809,
+      0.73683
+    ],
+    "bones": [
+      "Leg.L.0.Lower"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined tibial ridge.001": {
+    "low": [
+      -1.34322,
+      0.07752,
+      -1.47072
+    ],
+    "high": [
+      -1.06464,
+      0.5588,
+      -1.06327
+    ],
+    "bones": [
+      "Leg.L.1.Lower"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined tibial ridge.002": {
+    "low": [
+      1.06691,
+      0.07399,
+      0.58609
+    ],
+    "high": [
+      1.3578,
+      0.56809,
+      0.79796
+    ],
+    "bones": [
+      "Leg.R.0.Lower"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Refined tibial ridge.003": {
+    "low": [
+      1.24742,
+      0.07752,
+      -1.43054
+    ],
+    "high": [
+      1.42177,
+      0.5588,
+      -0.96955
+    ],
+    "bones": [
+      "Leg.R.1.Lower"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip": {
+    "low": [
+      -0.91922,
+      1.26622,
+      0.36526
+    ],
+    "high": [
+      -0.57405,
+      1.31386,
+      0.54441
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.001": {
+    "low": [
+      0.57478,
+      1.26622,
+      0.36526
+    ],
+    "high": [
+      0.91995,
+      1.31386,
+      0.54441
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.002": {
+    "low": [
+      -0.91922,
+      1.26622,
+      0.02526
+    ],
+    "high": [
+      -0.57405,
+      1.31386,
+      0.20441
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.003": {
+    "low": [
+      0.57478,
+      1.26622,
+      0.02526
+    ],
+    "high": [
+      0.91995,
+      1.31386,
+      0.20441
+    ],
+    "bones": [
+      "Thorax"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.004": {
+    "low": [
+      -0.91922,
+      1.26622,
+      -0.31474
+    ],
+    "high": [
+      -0.57405,
+      1.31386,
+      -0.13559
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.005": {
+    "low": [
+      0.57478,
+      1.26622,
+      -0.31474
+    ],
+    "high": [
+      0.91995,
+      1.31386,
+      -0.13559
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.006": {
+    "low": [
+      -0.91922,
+      1.26622,
+      -0.65474
+    ],
+    "high": [
+      -0.57405,
+      1.31386,
+      -0.47559
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.007": {
+    "low": [
+      0.57478,
+      1.26622,
+      -0.65474
+    ],
+    "high": [
+      0.91995,
+      1.31386,
+      -0.47559
+    ],
+    "bones": [
+      "Abdomen.01"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.008": {
+    "low": [
+      -0.91922,
+      1.26622,
+      -0.99474
+    ],
+    "high": [
+      -0.57405,
+      1.31386,
+      -0.81559
+    ],
+    "bones": [
+      "Abdomen.02"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Flank shell lip.009": {
+    "low": [
+      0.57478,
+      1.26622,
+      -0.99474
+    ],
+    "high": [
+      0.91995,
+      1.31386,
+      -0.81559
+    ],
+    "bones": [
+      "Abdomen.02"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Frontal ram ridge": {
+    "low": [
+      -0.40421,
+      1.2765,
+      0.90517
+    ],
+    "high": [
+      -0.13556,
+      1.67735,
+      1.49968
+    ],
+    "bones": [
+      "Head Joint"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  },
+  "Frontal ram ridge.001": {
+    "low": [
+      0.13556,
+      1.2765,
+      0.90517
+    ],
+    "high": [
+      0.40421,
+      1.67735,
+      1.49968
+    ],
+    "bones": [
+      "Head Joint"
+    ],
+    "uv_y_low": 0.59,
+    "uv_y_high": 0.7,
+    "uv_y_mean": 0.645
+  }
+}

@@ -1,0 +1,857 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: UpperBody
+  m_Mask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: Armature
+    m_Weight: 0
+  - m_Path: Armature/Position
+    m_Weight: 0
+  - m_Path: Armature/Position/Chara_1003_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Hip_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Hip_IK_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Hip_IK_Handle/Hip_IK_Handle_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_B_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_B_00/Sp_Hi_MSkirt0_B_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_B_00/Sp_Hi_MSkirt0_B_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_B_00/Sp_Hi_MSkirt0_B_01/Sp_Hi_MSkirt0_B_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BL_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BL_00/Sp_Hi_MSkirt0_BL_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BL_00/Sp_Hi_MSkirt0_BL_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BL_00/Sp_Hi_MSkirt0_BL_01/Sp_Hi_MSkirt0_BL_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BR_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BR_00/Sp_Hi_MSkirt0_BR_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BR_00/Sp_Hi_MSkirt0_BR_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_BR_00/Sp_Hi_MSkirt0_BR_01/Sp_Hi_MSkirt0_BR_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_F_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_F_00/Sp_Hi_MSkirt0_F_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_F_00/Sp_Hi_MSkirt0_F_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_F_00/Sp_Hi_MSkirt0_F_01/Sp_Hi_MSkirt0_F_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FL_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FL_00/Sp_Hi_MSkirt0_FL_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FL_00/Sp_Hi_MSkirt0_FL_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FL_00/Sp_Hi_MSkirt0_FL_01/Sp_Hi_MSkirt0_FL_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FLL_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FLL_00/Sp_Hi_MSkirt0_FLL_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FLL_00/Sp_Hi_MSkirt0_FLL_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FLL_00/Sp_Hi_MSkirt0_FLL_01/Sp_Hi_MSkirt0_FLL_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FR_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FR_00/Sp_Hi_MSkirt0_FR_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FR_00/Sp_Hi_MSkirt0_FR_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FR_00/Sp_Hi_MSkirt0_FR_01/Sp_Hi_MSkirt0_FR_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FRR_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FRR_00/Sp_Hi_MSkirt0_FRR_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FRR_00/Sp_Hi_MSkirt0_FRR_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_FRR_00/Sp_Hi_MSkirt0_FRR_01/Sp_Hi_MSkirt0_FRR_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_L_00/Sp_Hi_MSkirt0_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_L_00/Sp_Hi_MSkirt0_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_L_00/Sp_Hi_MSkirt0_L_01/Sp_Hi_MSkirt0_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_R_00/Sp_Hi_MSkirt0_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_R_00/Sp_Hi_MSkirt0_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Sp_Hi_MSkirt0_R_00/Sp_Hi_MSkirt0_R_01/Sp_Hi_MSkirt0_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_02/Sp_Hi_Tail0_B_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_02/Sp_Hi_Tail0_B_03
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_02/Sp_Hi_Tail0_B_03/Sp_Hi_Tail0_B_03_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_02/Sp_Hi_Tail0_B_03/Sp_Hi_Tail0_B_04
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Tail_Ctrl/Sp_Hi_Tail0_B_00/Sp_Hi_Tail0_B_01/Sp_Hi_Tail0_B_02/Sp_Hi_Tail0_B_03/Sp_Hi_Tail0_B_04/Sp_Hi_Tail0_B_04_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_L_IK_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_L_IK_Handle/Ankle_L_IK_Handle_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_offset_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_offset_L/Toe_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_offset_L/Toe_L/Toe_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_offset_L/Toe_L/Toe_offset_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Knee_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Sp_Kn_Ribbon0_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Sp_Kn_Ribbon0_L_00/Sp_Kn_Ribbon0_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Sp_Kn_Ribbon0_L_00/Sp_Kn_Ribbon0_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Knee_L/Sp_Kn_Ribbon0_L_00/Sp_Kn_Ribbon0_L_01/Sp_Kn_Ribbon0_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_L/Thigh_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_offset_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_offset_R/Toe_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_offset_R/Toe_R/Toe_offset_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_offset_R/Toe_R/Toe_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_R_IK_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Ankle_R/Ankle_R_IK_Handle/Ankle_R_IK_Handle_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Knee_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Sp_Kn_Ribbon0_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Sp_Kn_Ribbon0_R_00/Sp_Kn_Ribbon0_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Sp_Kn_Ribbon0_R_00/Sp_Kn_Ribbon0_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Knee_R/Sp_Kn_Ribbon0_R_00/Sp_Kn_Ribbon0_R_01/Sp_Kn_Ribbon0_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/Thigh_R/Thigh_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Chest_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Cheek_offset_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Cheek_offset_L/Cheek_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Cheek_offset_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Cheek_offset_R/Cheek_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Chin
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_04_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_bottom_04_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_double_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_double_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_double_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_double_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_locator_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_locator_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_middle_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_middle_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_04_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_sub_04_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_target_locator_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_target_locator_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_tear_attach_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_tear_attach_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_tear_attach_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_tear_attach_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_tear_attach_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_tear_attach_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_04_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_04_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_05_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_05_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_11_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_11_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_12_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_12_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_13_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_13_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_14_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_14_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_15_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eye_up_15_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_L/Eyebrow_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_L/Eyebrow_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_L/Eyebrow_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_L/Eyebrow_04_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_L/Eyebrow_sub_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_R/Eyebrow_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_R/Eyebrow_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_R/Eyebrow_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_R/Eyebrow_04_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyebrow_offset_R/Eyebrow_sub_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyelashes_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Eyelashes_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Head_attach
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Head_attach_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Head_attach_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Head_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Head_height
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Head_shade_start
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/M_Line00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_bottom_01_C
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_bottom_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_bottom_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_In
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L/Mouth_bottom_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L/Mouth_bottom_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L/Mouth_middle_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L/Mouth_sub_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L/Mouth_up_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_L/Mouth_up_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R/Mouth_bottom_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R/Mouth_bottom_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R/Mouth_middle_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R/Mouth_sub_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R/Mouth_up_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_R/Mouth_up_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_up_01_C
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_up_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Mouth_up_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tongue
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tongue_Out_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tongue_Out_01/Tongue_Out_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tooth_bottom
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tooth_bottom/Tooth_bottom_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tooth_bottom/Tooth_bottom_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tooth_up
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tooth_up/Tooth_up_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Mouth_Root/Tooth_up/Tooth_up_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Nose
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Acc0_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Acc0_R_00/Sp_He_Acc0_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Acc0_R_00/Sp_He_Acc0_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Acc0_R_00/Sp_He_Acc0_R_01/Sp_He_Acc0_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Ear_01_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Ear_01_L/Ear_01_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Ear_01_L/Ear_02_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Ear_01_L/Ear_02_L/Ear_02_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Ear_01_L/Ear_02_L/Ear_03_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Ear_01_L/Ear_02_L/Ear_03_L/Ear_03_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Sp_He_Ear0_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Sp_He_Ear0_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Sp_He_Ear0_L_01/Sp_He_Ear0_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Sp_He_Ear0_L_01/Sp_He_Ear0_L_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_L_00/Sp_He_Ear0_L_01/Sp_He_Ear0_L_02/Sp_He_Ear0_L_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Ear_01_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Ear_01_R/Ear_01_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Ear_01_R/Ear_02_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Ear_01_R/Ear_02_R/Ear_02_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Ear_01_R/Ear_02_R/Ear_03_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Ear_01_R/Ear_02_R/Ear_03_R/Ear_03_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Sp_He_Ear0_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Sp_He_Ear0_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Sp_He_Ear0_R_01/Sp_He_Ear0_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Sp_He_Ear0_R_01/Sp_He_Ear0_R_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Ear0_R_00/Sp_He_Ear0_R_01/Sp_He_Ear0_R_02/Sp_He_Ear0_R_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_C_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_C_00/Sp_He_Hair0_C_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_C_00/Sp_He_Hair0_C_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_C_00/Sp_He_Hair0_C_01/Sp_He_Hair0_C_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_L_00/Sp_He_Hair0_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_L_00/Sp_He_Hair0_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_L_00/Sp_He_Hair0_L_01/Sp_He_Hair0_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_L_00/Sp_He_Hair2_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_L_00/Sp_He_Hair2_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_L_00/Sp_He_Hair2_L_01/Sp_He_Hair2_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_L_00/Sp_He_Hair2_L_01/Sp_He_Hair2_L_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_L_00/Sp_He_Hair2_L_01/Sp_He_Hair2_L_02/Sp_He_Hair2_L_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_R_00/Sp_He_Hair2_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_R_00/Sp_He_Hair2_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_R_00/Sp_He_Hair2_R_01/Sp_He_Hair2_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_R_00/Sp_He_Hair2_R_01/Sp_He_Hair2_R_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair2_R_00/Sp_He_Hair2_R_01/Sp_He_Hair2_R_02/Sp_He_Hair2_R_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_03
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_03/Sp_He_Hair4_C_03_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_03/Sp_He_Hair4_C_04
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_03/Sp_He_Hair4_C_04/Sp_He_Hair4_C_04_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_03/Sp_He_Hair4_C_04/Sp_He_Hair4_C_05
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_C_00/Sp_He_Hair4_C_01/Sp_He_Hair4_C_02/Sp_He_Hair4_C_03/Sp_He_Hair4_C_04/Sp_He_Hair4_C_05/Sp_He_Hair4_C_05_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_L_00/Sp_He_Hair4_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_L_00/Sp_He_Hair4_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_L_00/Sp_He_Hair4_L_01/Sp_He_Hair4_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_L_00/Sp_He_Hair4_L_01/Sp_He_Hair4_L_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_L_00/Sp_He_Hair4_L_01/Sp_He_Hair4_L_02/Sp_He_Hair4_L_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_R_00/Sp_He_Hair4_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_R_00/Sp_He_Hair4_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_R_00/Sp_He_Hair4_R_01/Sp_He_Hair4_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_R_00/Sp_He_Hair4_R_01/Sp_He_Hair4_R_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair4_R_00/Sp_He_Hair4_R_01/Sp_He_Hair4_R_02/Sp_He_Hair4_R_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Neck_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Arm_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/ArmRoll_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Elbow_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Hand_Attach_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Index_01_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Index_01_L/Index_01_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Index_01_L/Index_02_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Index_01_L/Index_02_L/Index_02_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Index_01_L/Index_02_L/Index_03_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Index_01_L/Index_02_L/Index_03_L/Index_03_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Middle_01_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Middle_01_L/Middle_01_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Middle_01_L/Middle_02_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Middle_01_L/Middle_02_L/Middle_02_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Middle_01_L/Middle_02_L/Middle_03_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Middle_01_L/Middle_02_L/Middle_03_L/Middle_03_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Pinky_01_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Pinky_01_L/Pinky_01_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Pinky_01_L/Pinky_02_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Pinky_01_L/Pinky_02_L/Pinky_02_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Pinky_01_L/Pinky_02_L/Pinky_03_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Pinky_01_L/Pinky_02_L/Pinky_03_L/Pinky_03_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Ring_01_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Ring_01_L/Ring_01_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Ring_01_L/Ring_02_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Ring_01_L/Ring_02_L/Ring_02_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Ring_01_L/Ring_02_L/Ring_03_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Ring_01_L/Ring_02_L/Ring_03_L/Ring_03_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Thumb_01_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Thumb_01_L/Thumb_01_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Thumb_01_L/Thumb_02_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Thumb_01_L/Thumb_02_L/Thumb_02_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Thumb_01_L/Thumb_02_L/Thumb_03_L
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Thumb_01_L/Thumb_02_L/Thumb_03_L/Thumb_03_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Wrist_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Wrist_L_IK_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/Elbow_L/Wrist_L/Wrist_L_IK_Handle/Wrist_L_IK_Handle_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Arm_L/ShoulderRoll_L
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_L/Shoulder_L_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Arm_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/ArmRoll_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Elbow_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Hand_Attach_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Index_01_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Index_01_R/Index_01_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Index_01_R/Index_02_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Index_01_R/Index_02_R/Index_02_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Index_01_R/Index_02_R/Index_03_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Index_01_R/Index_02_R/Index_03_R/Index_03_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Middle_01_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Middle_01_R/Middle_01_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Middle_01_R/Middle_02_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Middle_01_R/Middle_02_R/Middle_02_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Middle_01_R/Middle_02_R/Middle_03_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Middle_01_R/Middle_02_R/Middle_03_R/Middle_03_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Pinky_01_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Pinky_01_R/Pinky_01_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Pinky_01_R/Pinky_02_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Pinky_01_R/Pinky_02_R/Pinky_02_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Pinky_01_R/Pinky_02_R/Pinky_03_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Pinky_01_R/Pinky_02_R/Pinky_03_R/Pinky_03_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Ring_01_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Ring_01_R/Ring_01_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Ring_01_R/Ring_02_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Ring_01_R/Ring_02_R/Ring_02_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Ring_01_R/Ring_02_R/Ring_03_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Ring_01_R/Ring_02_R/Ring_03_R/Ring_03_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Thumb_01_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Thumb_01_R/Thumb_01_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Thumb_01_R/Thumb_02_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Thumb_01_R/Thumb_02_R/Thumb_02_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Thumb_01_R/Thumb_02_R/Thumb_03_R
+    m_Weight: 1
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Thumb_01_R/Thumb_02_R/Thumb_03_R/Thumb_03_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Wrist_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Wrist_R_IK_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/Elbow_R/Wrist_R/Wrist_R_IK_Handle/Wrist_R_IK_Handle_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_FR_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_FR_00/Sp_So_Mantle0_FR_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_FR_00/Sp_So_Mantle0_FR_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_FR_00/Sp_So_Mantle0_FR_01/Sp_So_Mantle0_FR_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_R_00/Sp_So_Mantle0_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_R_00/Sp_So_Mantle0_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Arm_R/ShoulderRoll_R/Sp_So_Mantle0_R_00/Sp_So_Mantle0_R_01/Sp_So_Mantle0_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Shoulder_R/Shoulder_R_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_L_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_L_00/Sp_Ch_Bust0_L_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_L_00/Sp_Ch_Bust0_L_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_L_00/Sp_Ch_Bust0_L_01/Sp_Ch_Bust0_L_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_R_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_R_00/Sp_Ch_Bust0_R_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_R_00/Sp_Ch_Bust0_R_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Bust0_R_00/Sp_Ch_Bust0_R_01/Sp_Ch_Bust0_R_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_B_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_B_00/Sp_Ch_Mantle1_B_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_B_00/Sp_Ch_Mantle1_B_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_B_00/Sp_Ch_Mantle1_B_01/Sp_Ch_Mantle1_B_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_B_00/Sp_Ch_Mantle1_B_01/Sp_Ch_Mantle1_B_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_B_00/Sp_Ch_Mantle1_B_01/Sp_Ch_Mantle1_B_02/Sp_Ch_Mantle1_B_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BL_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BL_00/Sp_Ch_Mantle1_BL_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BL_00/Sp_Ch_Mantle1_BL_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BL_00/Sp_Ch_Mantle1_BL_01/Sp_Ch_Mantle1_BL_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BL_00/Sp_Ch_Mantle1_BL_01/Sp_Ch_Mantle1_BL_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BL_00/Sp_Ch_Mantle1_BL_01/Sp_Ch_Mantle1_BL_02/Sp_Ch_Mantle1_BL_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BR_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BR_00/Sp_Ch_Mantle1_BR_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BR_00/Sp_Ch_Mantle1_BR_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BR_00/Sp_Ch_Mantle1_BR_01/Sp_Ch_Mantle1_BR_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BR_00/Sp_Ch_Mantle1_BR_01/Sp_Ch_Mantle1_BR_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Mantle1_BR_00/Sp_Ch_Mantle1_BR_01/Sp_Ch_Mantle1_BR_02/Sp_Ch_Mantle1_BR_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Ribbon0_F_00
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Ribbon0_F_00/Sp_Ch_Ribbon0_F_00_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Ribbon0_F_00/Sp_Ch_Ribbon0_F_01
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Ribbon0_F_00/Sp_Ch_Ribbon0_F_01/Sp_Ch_Ribbon0_F_01_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Ribbon0_F_00/Sp_Ch_Ribbon0_F_01/Sp_Ch_Ribbon0_F_02
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Sp_Ch_Ribbon0_F_00/Sp_Ch_Ribbon0_F_01/Sp_Ch_Ribbon0_F_02/Sp_Ch_Ribbon0_F_02_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Spine/Spine_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Hip/UpBody_Ctrl/Waist/Waist_Handle
+    m_Weight: 0
+  - m_Path: Armature/Position/Wrist_L_Pole
+    m_Weight: 0
+  - m_Path: Armature/Position/Wrist_L_Target
+    m_Weight: 0
+  - m_Path: Armature/Position/Wrist_R_Pole
+    m_Weight: 0
+  - m_Path: Armature/Position/Wrist_R_Target
+    m_Weight: 0
+  - m_Path: mtl_bdy1003_00
+    m_Weight: 0
+  - m_Path: mtl_bdy1003_00.001
+    m_Weight: 0
+  - m_Path: mtl_chr1003_00_eye
+    m_Weight: 0
+  - m_Path: mtl_chr1003_00_face
+    m_Weight: 0
+  - m_Path: mtl_chr1003_00_face.001
+    m_Weight: 0
+  - m_Path: mtl_chr1003_00_hair
+    m_Weight: 0
+  - m_Path: mtl_chr1003_00_mayu
+    m_Weight: 0
+  - m_Path: mtl_tail0001_00
+    m_Weight: 0

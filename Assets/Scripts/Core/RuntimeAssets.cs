@@ -79,6 +79,7 @@ namespace MiniHelldivers
             Collider collider = instance.GetComponent<Collider>();
             if (!keepCollider && collider != null)
             {
+                collider.enabled = false;
                 Object.Destroy(collider);
             }
 

@@ -1,0 +1,178 @@
+{
+  "ChitinSpire": {
+    "lodTriangles": [
+      1852,
+      776,
+      259
+    ],
+    "editableParts": 26
+  },
+  "EggClutch": {
+    "lodTriangles": [
+      4288,
+      1800,
+      599
+    ],
+    "editableParts": 29
+  },
+  "BileVent": {
+    "lodTriangles": [
+      2156,
+      904,
+      300
+    ],
+    "editableParts": 12
+  },
+  "RibFossil": {
+    "lodTriangles": [
+      1332,
+      558,
+      183
+    ],
+    "editableParts": 17
+  },
+  "RockArch": {
+    "lodTriangles": [
+      802,
+      335,
+      111
+    ],
+    "editableParts": 9
+  },
+  "BasaltColumn": {
+    "lodTriangles": [
+      4508,
+      1892,
+      631
+    ],
+    "editableParts": 28
+  },
+  "BurrowRim": {
+    "lodTriangles": [
+      2196,
+      921,
+      307
+    ],
+    "editableParts": 21
+  },
+  "ColonialRuin": {
+    "lodTriangles": [
+      1936,
+      812,
+      270
+    ],
+    "editableParts": 22
+  },
+  "BrokenAntenna": {
+    "lodTriangles": [
+      388,
+      162,
+      53
+    ],
+    "editableParts": 7
+  },
+  "SupplyCrate": {
+    "lodTriangles": [
+      868,
+      364,
+      121
+    ],
+    "editableParts": 11
+  },
+  "FuelBarrels": {
+    "lodTriangles": [
+      4164,
+      1747,
+      582
+    ],
+    "editableParts": 15
+  },
+  "SandbagWall": {
+    "lodTriangles": [
+      3600,
+      1511,
+      503
+    ],
+    "editableParts": 36
+  },
+  "ConcreteBarrier": {
+    "lodTriangles": [
+      824,
+      346,
+      114
+    ],
+    "editableParts": 10
+  },
+  "TankWreck": {
+    "lodTriangles": [
+      4100,
+      1722,
+      573
+    ],
+    "editableParts": 49
+  },
+  "DropshipWreck": {
+    "lodTriangles": [
+      2432,
+      1020,
+      337
+    ],
+    "editableParts": 24
+  },
+  "RadarMast": {
+    "lodTriangles": [
+      1404,
+      586,
+      196
+    ],
+    "editableParts": 35
+  },
+  "PipeManifold": {
+    "lodTriangles": [
+      2232,
+      936,
+      306
+    ],
+    "editableParts": 48
+  },
+  "Generator": {
+    "lodTriangles": [
+      2080,
+      872,
+      290
+    ],
+    "editableParts": 20
+  },
+  "TrenchWall": {
+    "lodTriangles": [
+      4232,
+      1776,
+      587
+    ],
+    "editableParts": 44
+  },
+  "SteelHedgehog": {
+    "lodTriangles": [
+      116,
+      48,
+      16
+    ],
+    "editableParts": 5
+  },
+  "RuinedTower": {
+    "lodTriangles": [
+      1308,
+      548,
+      182
+    ],
+    "editableParts": 17
+  },
+  "CargoContainer": {
+    "lodTriangles": [
+      4644,
+      1950,
+      650
+    ],
+    "editableParts": 43
+  }
+}

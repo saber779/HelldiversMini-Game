@@ -1,35 +1,69 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Object = UnityEngine.Object;
+using Random = UnityEngine.Random;
 
 namespace MiniHelldivers
 {
     public static class MissionBuilder
     {
-        private const int TerrainResolution = 257;
-        private const float TerrainSize = 140f;
-        private const float TerrainHeight = 30f;
+        private const int TerrainResolution = 513;
+        public const float TerrainSize = 780f;
+        private const float TerrainHeight = 40f;
         private const float TerrainBottom = -10f;
+        public const float MapHalfExtent = TerrainSize * 0.5f - 2f;
+
+        private static readonly Vector2[] ObjectiveCoordinates =
+        {
+            new Vector2(184.8f, 159.6f),
+            new Vector2(-207.2f, 145.6f),
+            new Vector2(176.4f, -187.6f),
+            new Vector2(-201.6f, -179.2f),
+            new Vector2(72.8f, 254.8f),
+            new Vector2(-98.0f, -274.4f),
+            new Vector2(288.4f, 81.2f)
+        };
+
+        private static readonly Vector4[] LandscapeLakes =
+        {
+            new Vector4(-300f, 225f, 36f, 27f), new Vector4(290f, 255f, 42f, 31f),
+            new Vector4(-275f, -260f, 45f, 32f), new Vector4(280f, -265f, 38f, 28f),
+            new Vector4(185f, 35f, 30f, 22f), new Vector4(-195f, -25f, 31f, 24f)
+        };
+        private static readonly Vector4[] LandscapeHills =
+        {
+            new Vector4(-240f, 110f, 55f, 9f), new Vector4(270f, 95f, 65f, 12f),
+            new Vector4(-200f, -145f, 48f, 10f), new Vector4(245f, -170f, 53f, 11f),
+            new Vector4(80f, 285f, 58f, 9f), new Vector4(-80f, -300f, 68f, 12f),
+            new Vector4(325f, -50f, 49f, 10f), new Vector4(-335f, 5f, 54f, 11f)
+        };
 
         private static readonly Color TerminidGround = new Color(0.2f, 0.205f, 0.15f);
         private static readonly Color AutomatonGround = new Color(0.18f, 0.2f, 0.21f);
         private static readonly Color RockColor = new Color(0.185f, 0.18f, 0.145f);
         private static Material cachedWaterMaterial;
         private static Material cachedRiverWaterMaterial;
-        private static Material cachedWaterEdgeMaterial;
-        private static Material cachedRiverWaterEdgeMaterial;
-        private static Material cachedWaterBottomMaterial;
-        private static Material cachedRiverWaterBottomMaterial;
         private static Texture2D cachedWaterNormalA;
         private static Texture2D cachedWaterNormalB;
-        private static Texture2D cachedWaterFoamTexture;
+        private static readonly Vector4[] PoolBasins =
+        {
+            new Vector4(-44f, -9f, 6.5f, 1.1f),
+            new Vector4(44f, 43f, 7f, 1.6f),
+            new Vector4(40f, -50f, 6f, 0.85f),
+            new Vector4(-49f, -47f, 7.5f, 1.35f),
+            new Vector4(-18f, 54f, 5.5f, 0.65f)
+        };
         private static readonly Dictionary<int, Mesh> RockMeshes =
             new Dictionary<int, Mesh>();
         private static Material cachedRockMaterial;
         private static Material cachedTerminidSky;
         private static Material cachedAutomatonSky;
+        private static readonly Dictionary<string, Material> GroundMaterials = new Dictionary<string, Material>();
         private static MissionFaction activeTerrainFaction;
+        internal static Vector2[] GetObjectiveCoordinates() { return ObjectiveCoordinates; }
 
         public static void BuildMenuScene(Transform root)
         {
@@ -76,69 +110,656 @@ namespace MiniHelldivers
             DifficultySpec difficulty,
             WeaponLoadout loadout,
             MissionFaction faction,
-            GameManager game)
+            GameManager game,
+            Vector2? landingPoint = null)
         {
+            MissionContext context = new MissionContext();
+            foreach (object step in BuildMissionSteps(root, difficulty, loadout, faction, game, landingPoint, context)) { }
+            return context;
+        }
+
+        internal static IEnumerable<object> BuildMissionSteps(
+            Transform root, DifficultySpec difficulty, WeaponLoadout loadout, MissionFaction faction,
+            GameManager game, Vector2? landingPoint, MissionContext context, Action<float, string> progress = null)
+        {
+            context.Root = root; context.Game = game; context.Faction = faction;context.Type=game.SelectedMissionType;
             ConfigureEnvironment(faction);
-            Terrain terrain = BuildTerrain(root, faction);
-            MissionContext context = new MissionContext
-            {
-                Root = root,
-                Game = game,
-                Faction = faction,
-                Terrain = terrain,
-                ExtractionPoint = GetSurfacePoint(terrain, 14f, -5f, 0.08f)
-            };
+            yield return null;
+            foreach (object step in BuildTerrainSteps(root, faction, context, progress)) yield return step;
+            Terrain terrain = context.Terrain;
+            context.ExtractionPoint = GetSurfacePoint(terrain, 14f, -5f, 0.08f);
+            progress?.Invoke(.86f, "设置任务目标");
 
             BuildDropPod(root, context.ExtractionPoint, false);
-
-            Vector2[] objectiveCoordinates =
-            {
-                new Vector2(31f, 25f),
-                new Vector2(-34f, 23f),
-                new Vector2(29f, -29f),
-                new Vector2(-31f, -27f),
-                new Vector2(2f, 40f)
-            };
 
             for (int i = 0; i < difficulty.ObjectiveCount; i++)
             {
                 Vector3 position = GetSurfacePoint(
                     terrain,
-                    objectiveCoordinates[i].x,
-                    objectiveCoordinates[i].y,
+                    ObjectiveCoordinates[i].x,
+                    ObjectiveCoordinates[i].y,
                     0.05f);
                 NestObjective objective = NestObjective.Create(root, position, i, faction);
                 context.Nests.Add(objective);
+                yield return null;
             }
 
             context.ExtractionMarker = BuildExtractionMarker(root, context.ExtractionPoint);
+            MissionOperation.Build(context,difficulty);
 
-            GameObject playerObject = new GameObject("Helldiver");
-            playerObject.transform.SetParent(root, false);
-            CharacterController controller = playerObject.AddComponent<CharacterController>();
-            PlayerController player = playerObject.AddComponent<PlayerController>();
-            WeaponSystem weapon = playerObject.AddComponent<WeaponSystem>();
-            Vector3 playerSpawn = GetSurfacePoint(terrain, 12f, -12f, 0.28f);
-            player.Initialize(game, controller, weapon, playerSpawn, loadout);
-            weapon.Initialize(player);
-            StratagemSystem stratagem = playerObject.AddComponent<StratagemSystem>();
-            player.AttachStratagem(stratagem);
-            stratagem.Initialize(player, root, terrain);
-            context.Player = player;
+            progress?.Invoke(.865f, "布置战场遗迹与阵营生态");
+            foreach (object step in BattlefieldArt.BuildSteps(context, landingPoint)) yield return step;
+
+            Physics.SyncTransforms();
+            Vector3 playerSpawn = landingPoint.HasValue
+                ? FindSelectedLandingSpawn(
+                    terrain,
+                    context,
+                    difficulty.Level,
+                    landingPoint.Value)
+                : FindValidPlayerSpawn(
+                    terrain,
+                    context,
+                    difficulty.Level);
+            playerSpawn = ResolveSpawnWithTerrain(
+                terrain,
+                context,
+                difficulty.Level,
+                playerSpawn);
+            Debug.Log(
+                "DEPLOY_SPAWN"
+                + " selected=" + landingPoint.HasValue
+                + " requestedX="
+                + (landingPoint.HasValue
+                    ? landingPoint.Value.x.ToString("F2")
+                    : "none")
+                + " requestedZ="
+                + (landingPoint.HasValue
+                    ? landingPoint.Value.y.ToString("F2")
+                    : "none")
+                + " x=" + playerSpawn.x.ToString("F2")
+                + " z=" + playerSpawn.z.ToString("F2")
+                + " waterDepth="
+                + GetWaterDepthAtGround(
+                    playerSpawn - Vector3.up * 0.35f).ToString("F2"));
+            progress?.Invoke(.9f, "部署潜兵");
+            yield return null;
+            CreatePlayer(context, loadout, playerSpawn);
+            if (game.State == GameState.Deploying)
+            {
+                context.Player.Camera.cullingMask = 0;
+                Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            }
+            yield return null;
 
             EnemySpawner spawner = root.gameObject.AddComponent<EnemySpawner>();
             MissionManager mission = root.gameObject.AddComponent<MissionManager>();
             context.Spawner = spawner;
             context.Mission = mission;
             mission.Initialize(context, difficulty);
-            spawner.Initialize(context, difficulty);
+            spawner.Initialize(context, difficulty, true);
+            progress?.Invoke(.94f, "准备巡逻与敌方据点");
+            foreach (object step in spawner.PreparePatrols()) yield return step;
 
             for (int i = 0; i < context.Nests.Count; i++)
             {
                 context.Nests[i].Initialize(context);
             }
 
-            return context;
+            // InitialSpawn waits until gameplay begins so loading time cannot
+            // advance reinforcements or expose a half-built mission to AI.
+            spawner.BeginPopulation();
+            progress?.Invoke(.99f, "部署就绪");
+            yield return null;
+        }
+
+        public static Vector3 FindRedeploymentSpawn(MissionContext context, int difficultyLevel, Vector2 landing)
+        {
+            return FindSelectedLandingSpawn(context.Terrain, context, difficultyLevel, landing);
+        }
+
+        public static PlayerController CreatePlayer(MissionContext context, WeaponLoadout loadout, Vector3 spawn)
+        {
+            GameObject playerObject = new GameObject("Helldiver");
+            playerObject.transform.SetParent(context.Root, false);
+            CharacterController controller = playerObject.AddComponent<CharacterController>();
+            PlayerController player = playerObject.AddComponent<PlayerController>();
+            WeaponSystem weapon = playerObject.AddComponent<WeaponSystem>();
+            player.Initialize(context.Game, controller, weapon, spawn, loadout);
+            weapon.Initialize(player);
+            StratagemSystem stratagem = playerObject.AddComponent<StratagemSystem>();
+            player.AttachStratagem(stratagem);
+            stratagem.Initialize(player, context.Root, context.Terrain);
+            context.Player = player;
+            return player;
+        }
+
+        private static Vector3 FindValidPlayerSpawn(
+            Terrain terrain,
+            MissionContext context,
+            int difficultyLevel)
+        {
+            System.Random random = new System.Random(
+                System.Environment.TickCount
+                + difficultyLevel * 311
+                + (int)context.Faction * 977);
+            for (int attempt = 0; attempt < 140; attempt++)
+            {
+                float angle = (float)random.NextDouble()
+                    * Mathf.PI * 2f;
+                float radius = Mathf.Lerp(
+                    12f,
+                    47f,
+                    (float)random.NextDouble());
+                float x = Mathf.Sin(angle) * radius;
+                float z = Mathf.Cos(angle) * radius;
+                Vector3 candidate = GetSurfacePoint(terrain, x, z, 0.45f);
+                if (!IsDrySpawnArea(x, z, 1.4f))
+                {
+                    continue;
+                }
+
+                float centerHeight = GetSurfaceHeight(terrain, x, z);
+                float maximumSlope = 0f;
+                for (int side = 0; side < 4; side++)
+                {
+                    float sampleAngle = side * Mathf.PI * 0.5f;
+                    float sampleX = x + Mathf.Sin(sampleAngle) * 2.3f;
+                    float sampleZ = z + Mathf.Cos(sampleAngle) * 2.3f;
+                    maximumSlope = Mathf.Max(
+                        maximumSlope,
+                        Mathf.Abs(
+                            GetSurfaceHeight(
+                                terrain,
+                                sampleX,
+                                sampleZ)
+                            - centerHeight));
+                }
+                if (maximumSlope > 1.25f)
+                {
+                    continue;
+                }
+
+                bool tooCloseToObjective = false;
+                for (int i = 0; i < context.Nests.Count; i++)
+                {
+                    Vector3 offset = context.Nests[i].Position - candidate;
+                    offset.y = 0f;
+                    if (offset.sqrMagnitude < 144f)
+                    {
+                        tooCloseToObjective = true;
+                        break;
+                    }
+                }
+                if (tooCloseToObjective)
+                {
+                    continue;
+                }
+
+                return candidate;
+            }
+
+            for (int attempt = 0; attempt < 80; attempt++)
+            {
+                float angle = (float)random.NextDouble()
+                    * Mathf.PI * 2f;
+                float radius = (float)random.NextDouble() * 12f;
+                float x = context.ExtractionPoint.x
+                    + Mathf.Sin(angle) * radius;
+                float z = context.ExtractionPoint.z
+                    + Mathf.Cos(angle) * radius;
+                if (IsDrySpawnArea(x, z, 1.4f))
+                {
+                    return GetSurfacePoint(terrain, x, z, 0.45f);
+                }
+            }
+
+            Vector3 highestDryPoint = context.ExtractionPoint;
+            float highestGround = float.MinValue;
+            for (float x = -54f; x <= 54f; x += 4f)
+            {
+                for (float z = -54f; z <= 54f; z += 4f)
+                {
+                    if (!IsDrySpawnArea(x, z, 1.2f))
+                    {
+                        continue;
+                    }
+
+                    float groundHeight = GetSurfaceHeight(terrain, x, z);
+                    if (groundHeight > highestGround)
+                    {
+                        highestGround = groundHeight;
+                        highestDryPoint = new Vector3(
+                            x,
+                            groundHeight + 0.45f,
+                            z);
+                    }
+                }
+            }
+            return highestDryPoint;
+        }
+
+        private static Vector3 FindSelectedLandingSpawn(
+            Terrain terrain,
+            MissionContext context,
+            int difficultyLevel,
+            Vector2 requestedPoint)
+        {
+            int objectiveCount = GameContent.GetDifficulty(
+                difficultyLevel).ObjectiveCount;
+            if (IsValidLandingPoint(
+                requestedPoint,
+                context.Faction,
+                objectiveCount))
+            {
+                return GetSurfacePoint(
+                    terrain,
+                    requestedPoint.x,
+                    requestedPoint.y,
+                    0.45f);
+            }
+
+            System.Random random = new System.Random(
+                48151
+                + difficultyLevel * 193
+                + (int)context.Faction * 733);
+            for (int attempt = 0; attempt < 100; attempt++)
+            {
+                float angle = (float)random.NextDouble()
+                    * Mathf.PI * 2f;
+                float radius = Mathf.Lerp(
+                    1.5f,
+                    12f,
+                    (float)random.NextDouble());
+                Vector2 candidate = requestedPoint
+                    + new Vector2(
+                        Mathf.Sin(angle),
+                        Mathf.Cos(angle)) * radius;
+                if (!IsValidLandingPoint(
+                    candidate,
+                    context.Faction,
+                    objectiveCount))
+                {
+                    continue;
+                }
+
+                return GetSurfacePoint(
+                    terrain,
+                    candidate.x,
+                    candidate.y,
+                    0.45f);
+            }
+
+            return FindValidPlayerSpawn(
+                terrain,
+                context,
+                difficultyLevel);
+        }
+
+        private static Vector3 ResolveSpawnWithTerrain(
+            Terrain terrain,
+            MissionContext context,
+            int difficultyLevel,
+            Vector3 preferredSpawn)
+        {
+            int objectiveCount = GameContent.GetDifficulty(
+                difficultyLevel).ObjectiveCount;
+            Vector3 resolved;
+            if (TryBuildSafeTerrainSpawn(
+                terrain,
+                new Vector2(preferredSpawn.x, preferredSpawn.z),
+                context.Faction,
+                objectiveCount,
+                true,
+                out resolved))
+            {
+                return resolved;
+            }
+
+            System.Random random = new System.Random(
+                System.Environment.TickCount
+                + difficultyLevel * 251
+                + (int)context.Faction * 487);
+            for (int attempt = 0; attempt < 160; attempt++)
+            {
+                float angle = (float)random.NextDouble()
+                    * Mathf.PI * 2f;
+                float radius = Mathf.Lerp(
+                    1.5f,
+                    attempt < 80 ? 14f : 58f,
+                    (float)random.NextDouble());
+                Vector2 candidate = new Vector2(
+                    preferredSpawn.x,
+                    preferredSpawn.z)
+                    + new Vector2(
+                        Mathf.Sin(angle),
+                        Mathf.Cos(angle)) * radius;
+                candidate.x = Mathf.Clamp(
+                    candidate.x,
+                    -MapHalfExtent + 5f,
+                    MapHalfExtent - 5f);
+                candidate.y = Mathf.Clamp(
+                    candidate.y,
+                    -MapHalfExtent + 5f,
+                    MapHalfExtent - 5f);
+                if (TryBuildSafeTerrainSpawn(
+                    terrain,
+                    candidate,
+                    context.Faction,
+                    objectiveCount,
+                    true,
+                    out resolved))
+                {
+                    return resolved;
+                }
+            }
+
+            for (float x = -54f; x <= 54f; x += 4f)
+            {
+                for (float z = -54f; z <= 54f; z += 4f)
+                {
+                    if (TryBuildSafeTerrainSpawn(
+                        terrain,
+                        new Vector2(x, z),
+                        context.Faction,
+                        objectiveCount,
+                        true,
+                        out resolved))
+                    {
+                        return resolved;
+                    }
+                }
+            }
+
+            throw new System.InvalidOperationException(
+                "No safe player spawn exists on the generated terrain.");
+        }
+
+        private static bool TryBuildSafeTerrainSpawn(
+            Terrain terrain,
+            Vector2 worldPoint,
+            MissionFaction faction,
+            int objectiveCount,
+            bool requireClearNeighborhood,
+            out Vector3 spawnPoint)
+        {
+            spawnPoint = Vector3.zero;
+            if (Mathf.Abs(worldPoint.x) > MapHalfExtent - 5f
+                || Mathf.Abs(worldPoint.y) > MapHalfExtent - 5f)
+            {
+                return false;
+            }
+            Vector3 groundPoint;
+            if (!TryGetTerrainPoint(
+                terrain,
+                worldPoint.x,
+                worldPoint.y,
+                out groundPoint))
+            {
+                return false;
+            }
+
+            MissionFaction previousFaction = activeTerrainFaction;
+            activeTerrainFaction = faction;
+            bool valid = GetWaterDepthAtGround(groundPoint) <= 0.05f;
+            float maximumDifference = 0f;
+            for (int side = 0;
+                side < 8 && valid && requireClearNeighborhood;
+                side++)
+            {
+                float angle = side * Mathf.PI * 0.25f;
+                Vector3 sampleGround;
+                if (!TryGetTerrainPoint(
+                    terrain,
+                    worldPoint.x + Mathf.Sin(angle) * 1.5f,
+                    worldPoint.y + Mathf.Cos(angle) * 1.5f,
+                    out sampleGround)
+                    || GetWaterDepthAtGround(sampleGround) > 0.08f)
+                {
+                    valid = false;
+                    break;
+                }
+                maximumDifference = Mathf.Max(
+                    maximumDifference,
+                    Mathf.Abs(sampleGround.y - groundPoint.y));
+            }
+
+            if (valid && maximumDifference > 1.2f)
+            {
+                valid = false;
+            }
+
+            if (valid)
+            {
+                int count = Mathf.Clamp(
+                    objectiveCount,
+                    0,
+                    ObjectiveCoordinates.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (Vector2.Distance(
+                        worldPoint,
+                        ObjectiveCoordinates[i]) < 10f)
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+
+            activeTerrainFaction = previousFaction;
+            if (!valid)
+            {
+                return false;
+            }
+
+            spawnPoint = groundPoint + Vector3.up * 0.35f;
+            Collider[] obstacles = Physics.OverlapCapsule(
+                spawnPoint + Vector3.up * 0.41f,
+                spawnPoint + Vector3.up * 1.41f,
+                0.41f,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+            foreach (Collider obstacle in obstacles)
+            {
+                if (obstacle != terrain.GetComponent<TerrainCollider>())
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool TryGetTerrainPoint(
+            Terrain terrain,
+            float x,
+            float z,
+            out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (terrain == null)
+            {
+                return false;
+            }
+
+            TerrainCollider collider = terrain.GetComponent<TerrainCollider>();
+            if (collider == null)
+            {
+                return false;
+            }
+
+            Ray ray = new Ray(
+                new Vector3(x, TerrainHeight + 20f, z),
+                Vector3.down);
+            RaycastHit hit;
+            if (!collider.Raycast(ray, out hit, TerrainHeight + 60f))
+            {
+                return false;
+            }
+
+            point = hit.point;
+            return true;
+        }
+
+        public static bool IsValidLandingPoint(
+            Vector2 worldPoint,
+            MissionFaction faction,
+            int objectiveCount)
+        {
+            if (Mathf.Abs(worldPoint.x) > MapHalfExtent - 5f
+                || Mathf.Abs(worldPoint.y) > MapHalfExtent - 5f)
+            {
+                return false;
+            }
+
+            MissionFaction previousFaction = activeTerrainFaction;
+            activeTerrainFaction = faction;
+            bool valid = IsDrySpawnArea(
+                worldPoint.x,
+                worldPoint.y,
+                1.6f);
+            if (valid)
+            {
+                float centerHeight = SampleDesignedHeight(
+                    worldPoint.x,
+                    worldPoint.y);
+                float maximumSlope = 0f;
+                for (int side = 0; side < 8; side++)
+                {
+                    float angle = side * Mathf.PI * 0.25f;
+                    float sampleX = worldPoint.x
+                        + Mathf.Sin(angle) * 2.2f;
+                    float sampleZ = worldPoint.y
+                        + Mathf.Cos(angle) * 2.2f;
+                    maximumSlope = Mathf.Max(
+                        maximumSlope,
+                        Mathf.Abs(
+                            SampleDesignedHeight(sampleX, sampleZ)
+                            - centerHeight));
+                }
+                valid = maximumSlope <= 1.35f;
+            }
+
+            if (valid)
+            {
+                int count = Mathf.Clamp(
+                    objectiveCount,
+                    0,
+                    ObjectiveCoordinates.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (Vector2.Distance(
+                        worldPoint,
+                        ObjectiveCoordinates[i]) < 10f)
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+
+            activeTerrainFaction = previousFaction;
+            return valid;
+        }
+
+        public static Vector2 GetObjectiveCoordinate(int index)
+        {
+            return ObjectiveCoordinates[
+                Mathf.Clamp(index, 0, ObjectiveCoordinates.Length - 1)];
+        }
+
+        public static int ObjectiveCoordinateCount
+        {
+            get { return ObjectiveCoordinates.Length; }
+        }
+
+        public static float GetPreviewRiverCenter(
+            float z,
+            MissionFaction faction)
+        {
+            MissionFaction previousFaction = activeTerrainFaction;
+            activeTerrainFaction = faction;
+            float result = RiverCenter(z);
+            activeTerrainFaction = previousFaction;
+            return result;
+        }
+
+        public static Vector2 GetRandomValidLandingPoint(
+            MissionFaction faction,
+            int objectiveCount,
+            int seed)
+        {
+            System.Random random = new System.Random(seed);
+            for (int attempt = 0; attempt < 180; attempt++)
+            {
+                float angle = (float)random.NextDouble()
+                    * Mathf.PI * 2f;
+                float radius = Mathf.Lerp(
+                    12f,
+                    MapHalfExtent - 10f,
+                    (float)random.NextDouble());
+                Vector2 point = new Vector2(
+                    Mathf.Sin(angle) * radius,
+                    Mathf.Cos(angle) * radius);
+                if (IsValidLandingPoint(
+                    point,
+                    faction,
+                    objectiveCount))
+                {
+                    return point;
+                }
+            }
+            for (float worldX = -54f; worldX <= 54f; worldX += 4f)
+            {
+                for (float worldZ = -54f; worldZ <= 54f; worldZ += 4f)
+                {
+                    Vector2 point = new Vector2(worldX, worldZ);
+                    if (IsValidLandingPoint(point, faction, objectiveCount))
+                    {
+                        return point;
+                    }
+                }
+            }
+            throw new System.InvalidOperationException(
+                "No valid landing point exists on the deployment map.");
+        }
+
+        public static float GetPreviewWaterDepth(Vector2 worldPoint, MissionFaction faction)
+        {
+            MissionFaction previousFaction = activeTerrainFaction;
+            activeTerrainFaction = faction;
+            float depth = GetWaterDepth(new Vector3(worldPoint.x, 0f, worldPoint.y));
+            activeTerrainFaction = previousFaction;
+            return depth;
+        }
+
+        public static float GetPreviewSurfaceHeight(Vector2 worldPoint, MissionFaction faction)
+        {
+            MissionFaction previousFaction = activeTerrainFaction;
+            activeTerrainFaction = faction;
+            float height = SampleDesignedHeight(worldPoint.x, worldPoint.y);
+            activeTerrainFaction = previousFaction;
+            return height;
+        }
+
+        private static bool IsDrySpawnArea(float x, float z, float radius)
+        {
+            if (GetWaterDepth(new Vector3(x, 0f, z)) > 0.05f)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI * 2f / 8f;
+                float sampleX = x + Mathf.Sin(angle) * radius;
+                float sampleZ = z + Mathf.Cos(angle) * radius;
+                if (GetWaterDepth(new Vector3(sampleX, 0f, sampleZ)) > 0.08f)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         public static float GetSurfaceHeight(Terrain terrain, float worldX, float worldZ)
@@ -166,28 +787,90 @@ namespace MiniHelldivers
 
         public static float GetWaterDepth(Vector3 worldPosition)
         {
-            float x = worldPosition.x;
-            float z = worldPosition.z;
-            float ground = SampleDesignedHeight(x, z);
+            return CalculateWaterDepth(
+                worldPosition.x,
+                worldPosition.z,
+                SampleDesignedHeight(worldPosition.x, worldPosition.z));
+        }
+
+        public static float GetWaterSurfaceHeight(Vector3 worldPosition)
+        {
+            float bed = SampleDesignedHeight(worldPosition.x, worldPosition.z);
+            return bed + CalculateWaterDepth(worldPosition.x, worldPosition.z, bed);
+        }
+
+        public static float GetWaterDepthAtGround(Vector3 worldPosition)
+        {
+            return CalculateWaterDepth(
+                worldPosition.x,
+                worldPosition.z,
+                worldPosition.y);
+        }
+
+        private static float CalculateWaterDepth(
+            float x,
+            float z,
+            float ground)
+        {
             float depth = 0f;
 
             float riverX = RiverCenter(z);
             float riverDistance = Mathf.Abs(x - riverX);
-            if (riverDistance <= 7.2f)
+            float riverSurface = GetRiverWaterLevel(z);
+            float riverDepth = riverSurface - ground;
+            if (riverDepth > 0f && riverDistance <= GetRiverHalfWidth(z))
             {
-                float riverSurface = SampleDesignedHeight(riverX, z) + 1.15f;
-                depth = Mathf.Max(depth, riverSurface - ground);
+                depth = Mathf.Max(depth, riverDepth);
             }
 
-            float dx = (x + 43f) / 17f;
-            float dz = (z - 38f) / 12.5f;
+            float dx = (x + 43f) / 19.1f;
+            float dz = (z - 38f) / 14f;
             if (dx * dx + dz * dz <= 1f)
             {
-                float lakeSurface = SampleDesignedHeight(-43f, 38f) + 1.15f;
-                depth = Mathf.Max(depth, lakeSurface - ground);
+                float lakeSurface = GetLakeWaterLevel();
+                float lakeDepth = lakeSurface - ground;
+                if (lakeDepth > 0f)
+                {
+                    depth = Mathf.Max(depth, lakeDepth);
+                }
+            }
+
+            foreach (Vector4 lake in LandscapeLakes)
+            {
+                float radius = LakeRadius(x, z, lake);
+                if (radius < 1f) depth = Mathf.Max(depth, LandscapeLakeLevel(lake) - ground);
+            }
+            foreach (Vector4 basin in PoolBasins)
+            {
+                if (GetPoolShape(x, z, basin) > 0.24f)
+                {
+                    depth = Mathf.Max(depth, GetPoolWaterLevel(basin) - ground);
+                }
             }
 
             return Mathf.Max(0f, depth);
+        }
+
+        private static float GetRiverWaterLevel(float z)
+        {
+            // A continuous longitudinal profile; banks and bed are shaped around it.
+            // Sampling each row's minimum bank produced terraces and dry gaps.
+            float level = -3.8f + z * 0.008f + Mathf.Sin(z * 0.018f) * 0.12f;
+            float lakeRadius = Mathf.Sqrt(Mathf.Pow((RiverCenter(z) + 43f) / 19.1f, 2f)
+                + Mathf.Pow((z - 38f) / 14f, 2f));
+            float join = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 1.55f, lakeRadius));
+            return Mathf.Lerp(level, GetLakeWaterLevel(), join);
+        }
+
+        private static float GetRiverHalfWidth(float z)
+        {
+            return 6.2f + Mathf.Sin(z * 0.042f) * 0.9f
+                + Mathf.Sin(z * 0.095f + 1.2f) * 0.35f;
+        }
+
+        private static float GetLakeWaterLevel()
+        {
+            return -3.8f + 38f * 0.008f + Mathf.Sin(38f * 0.018f) * 0.12f;
         }
 
         public static Terrain BuildTerrainPreview(Transform root, MissionFaction faction)
@@ -202,9 +885,9 @@ namespace MiniHelldivers
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = robots
-                ? new Color(0.085f, 0.105f, 0.12f)
-                : new Color(0.085f, 0.09f, 0.068f);
-            RenderSettings.fogDensity = robots ? 0.0065f : 0.0055f;
+                ? new Color(0.22f, 0.25f, 0.29f)
+                : new Color(0.34f, 0.35f, 0.24f);
+            RenderSettings.fogDensity = robots ? 0.0045f : 0.0038f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = robots
                 ? new Color(0.4f, 0.47f, 0.55f)
@@ -221,6 +904,7 @@ namespace MiniHelldivers
             {
                 if (oldLights[i].gameObject.name == "Mission Sun")
                 {
+                    oldLights[i].gameObject.SetActive(false);
                     Object.Destroy(oldLights[i].gameObject);
                 }
             }
@@ -238,6 +922,8 @@ namespace MiniHelldivers
                 : Quaternion.Euler(48f, -34f, 0f);
             RenderSettings.sun = sun;
             RenderSettings.skybox = GetProceduralSky(robots);
+            if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_SunDirection"))
+                RenderSettings.skybox.SetVector("_SunDirection", -sun.transform.forward);
             BuildPostProcessingVolume(sunObject.transform);
         }
 
@@ -278,7 +964,7 @@ namespace MiniHelldivers
                 return cached;
             }
 
-            Shader shader = Shader.Find("Skybox/Procedural");
+            Shader shader = Shader.Find("MiniHelldivers/BattlefieldSky");
             if (shader == null)
             {
                 return null;
@@ -286,34 +972,15 @@ namespace MiniHelldivers
 
             Material sky = new Material(shader);
             sky.name = robots ? "Automaton Sky" : "Terminid Sky";
-            if (sky.HasProperty("_SkyTint"))
-            {
-                sky.SetColor(
-                    "_SkyTint",
-                    robots
-                        ? new Color(0.34f, 0.43f, 0.54f)
-                        : new Color(0.42f, 0.48f, 0.38f));
-            }
-            if (sky.HasProperty("_GroundColor"))
-            {
-                sky.SetColor(
-                    "_GroundColor",
-                    robots
-                        ? new Color(0.11f, 0.13f, 0.15f)
-                        : new Color(0.16f, 0.15f, 0.1f));
-            }
-            if (sky.HasProperty("_AtmosphereThickness"))
-            {
-                sky.SetFloat("_AtmosphereThickness", robots ? 1.18f : 1.05f);
-            }
-            if (sky.HasProperty("_Exposure"))
-            {
-                sky.SetFloat("_Exposure", robots ? 0.88f : 1.02f);
-            }
-            if (sky.HasProperty("_SunSize"))
-            {
-                sky.SetFloat("_SunSize", 0.035f);
-            }
+            sky.SetColor("_Zenith", robots ? new Color(.16f,.23f,.31f) : new Color(.26f,.34f,.29f));
+            sky.SetColor("_Horizon", robots ? new Color(.34f,.29f,.29f) : new Color(.52f,.49f,.31f));
+            sky.SetColor("_Ground", RenderSettings.fogColor);
+            sky.SetColor("_CloudLight", robots ? new Color(.43f,.46f,.5f) : new Color(.67f,.64f,.43f));
+            sky.SetColor("_CloudShadow", robots ? new Color(.13f,.17f,.23f) : new Color(.24f,.29f,.24f));
+            sky.SetColor("_SunColor", robots ? new Color(.95f,.45f,.29f) : new Color(1f,.88f,.59f));
+            sky.SetFloat("_Coverage", robots ? .84f : .67f);
+            sky.SetVector("_Wind", robots ? new Vector4(.005f,-.002f,0,0) : new Vector4(.003f,.0013f,0,0));
+            sky.SetFloat("_Exposure", robots ? .93f : 1.05f);
 
             if (robots)
             {
@@ -328,7 +995,17 @@ namespace MiniHelldivers
 
         private static Terrain BuildTerrain(Transform root, MissionFaction faction)
         {
+            var context = new MissionContext();
+            foreach (object step in BuildTerrainSteps(root, faction, context)) { }
+            return context.Terrain;
+        }
+
+        private static IEnumerable<object> BuildTerrainSteps(Transform root, MissionFaction faction,
+            MissionContext context, Action<float, string> progress = null)
+        {
             activeTerrainFaction = faction;
+            foreach (object step in BattlefieldRegions.PrepareSteps(faction)) yield return step;
+            progress?.Invoke(.16f, "生成地形");
             bool robots = faction == MissionFaction.Automatons;
             Color groundColor = robots ? AutomatonGround : TerminidGround;
             Material groundMaterial = CreateGroundMaterial(
@@ -338,12 +1015,20 @@ namespace MiniHelldivers
                 robots ? 0.2f : 0.12f);
 
             TerrainData terrainData = new TerrainData();
+            EnvironmentMeshOwner owner = root.gameObject.GetComponent<EnvironmentMeshOwner>()
+                ?? root.gameObject.AddComponent<EnvironmentMeshOwner>();
+            owner.Own(terrainData);
             terrainData.heightmapResolution = TerrainResolution;
             terrainData.size = new Vector3(TerrainSize, TerrainHeight, TerrainSize);
             float[,] heights = new float[TerrainResolution, TerrainResolution];
 
             for (int z = 0; z < TerrainResolution; z++)
             {
+                if (z % 8 == 0)
+                {
+                    progress?.Invoke(.16f + .16f * z / TerrainResolution, "生成地形");
+                    yield return null;
+                }
                 float worldZ = Mathf.Lerp(-TerrainSize * 0.5f, TerrainSize * 0.5f, z / (TerrainResolution - 1f));
                 for (int x = 0; x < TerrainResolution; x++)
                 {
@@ -353,7 +1038,9 @@ namespace MiniHelldivers
                 }
             }
 
+            yield return null;
             terrainData.SetHeights(0, 0, heights);
+            yield return null;
 
             GameObject terrainObject = Terrain.CreateTerrainGameObject(terrainData);
             terrainObject.name = robots ? "Automaton Highlands" : "Terminid Basin";
@@ -368,12 +1055,10 @@ namespace MiniHelldivers
             terrain.basemapDistance = 95f;
             terrain.drawHeightmap = false;
             terrain.drawTreesAndFoliage = false;
-            TerrainCollider terrainCollider = terrainObject.GetComponent<TerrainCollider>();
-            if (terrainCollider != null)
-            {
-                Object.Destroy(terrainCollider);
-            }
-            BuildVisibleTerrainMesh(root, groundMaterial, robots);
+            context.Terrain = terrain;
+            progress?.Invoke(.33f, "构建地表");
+            foreach (object step in BuildVisibleTerrainMeshSteps(root, groundMaterial, robots, heights, owner)) yield return step;
+            yield return null;
 
             Material barrierMaterial = RuntimeAssets.GetMaterial(
                 robots ? "automaton_barrier" : "organic_barrier",
@@ -381,34 +1066,41 @@ namespace MiniHelldivers
                 robots ? 0.55f : 0.05f,
                 robots ? 0.36f : 0.2f);
             AddBoundaryWalls(root, terrain, barrierMaterial);
+            EnvironmentArt.BuildBoundaryCliffs(root, terrain);
             BuildOuterGround(root, groundMaterial);
             BuildDistantBackdrop(root, barrierMaterial);
-            BuildWaterBodies(root, terrain);
+            progress?.Invoke(.43f, "生成河流与湖泊");
+            foreach (object step in BuildWaterBodiesSteps(root, terrain)) yield return step;
+            yield return null;
+            progress?.Invoke(.67f, "布置地形与障碍物");
 
             if (robots)
             {
-                BuildAutomatonTerrain(root, terrain);
+                foreach (object step in BuildAutomatonTerrainSteps(root, terrain)) yield return step;
             }
             else
             {
-                BuildTerminidTerrain(root, terrain);
+                foreach (object step in BuildTerminidTerrainSteps(root, terrain)) yield return step;
             }
 
-            return terrain;
+            progress?.Invoke(.76f, "种植树林");
+            foreach (object step in EnvironmentArt.BuildWoodlandsSteps(root, terrain, robots)) yield return step;
+            yield return null;
         }
 
-        private static void BuildVisibleTerrainMesh(
+        private static IEnumerable<object> BuildVisibleTerrainMeshSteps(
             Transform root,
             Material material,
-            bool robots)
+            bool robots, float[,] heights, EnvironmentMeshOwner owner)
         {
-            const int resolution = 181;
+            const int resolution = TerrainResolution;
             Vector3[] vertices = new Vector3[resolution * resolution];
             Vector2[] uv = new Vector2[vertices.Length];
             int[] triangles = new int[(resolution - 1) * (resolution - 1) * 6];
 
             for (int z = 0; z < resolution; z++)
             {
+                if (z % 16 == 0) yield return null;
                 float v = z / (resolution - 1f);
                 float worldZ = Mathf.Lerp(-TerrainSize * 0.5f, TerrainSize * 0.5f, v);
                 for (int x = 0; x < resolution; x++)
@@ -418,7 +1110,7 @@ namespace MiniHelldivers
                     int index = z * resolution + x;
                     vertices[index] = new Vector3(
                         worldX,
-                        SampleDesignedHeight(worldX, worldZ),
+                        heights[z, x] * TerrainHeight + TerrainBottom,
                         worldZ);
                     uv[index] = new Vector2(worldX / 7.5f, worldZ / 7.5f);
                 }
@@ -439,7 +1131,10 @@ namespace MiniHelldivers
                 }
             }
 
+            yield return null;
+#if UNITY_EDITOR
             Mesh mesh = new Mesh();
+            owner.Own(mesh);
             mesh.name = robots ? "Automaton Terrain Mesh" : "Terminid Terrain Mesh";
             mesh.indexFormat = vertices.Length > 65000
                 ? UnityEngine.Rendering.IndexFormat.UInt32
@@ -447,20 +1142,68 @@ namespace MiniHelldivers
             mesh.vertices = vertices;
             mesh.uv = uv;
             mesh.triangles = triangles;
-            mesh.RecalculateNormals();
-            mesh.RecalculateTangents();
-            mesh.RecalculateBounds();
+#endif
+            yield return null;
+            // The shared heightfield has planar X/Z UVs. Accumulate its triangle
+            // normals in small batches instead of a long native tangent rebuild.
+            Vector3[] normals = new Vector3[vertices.Length];
+            Vector4[] tangents = new Vector4[vertices.Length];
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                if (i % 12288 == 0) yield return null;
+                int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+                Vector3 normal = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+                normals[a] += normal; normals[b] += normal; normals[c] += normal;
+            }
+            for (int i = 0; i < normals.Length; i++)
+            {
+                if (i % 4096 == 0) yield return null;
+                normals[i].Normalize();
+                Vector3 tangent = new Vector3(normals[i].y, -normals[i].x, 0f).normalized;
+                tangents[i] = new Vector4(tangent.x, tangent.y, tangent.z, -1f);
+            }
+#if UNITY_EDITOR
+            mesh.normals = normals; mesh.tangents = tangents;
+#endif
+
+            Color[] groundColors = new Color[vertices.Length];
+            var regionalSurface = new List<Vector4>(vertices.Length);
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (i % 4096 == 0) yield return null;
+                Vector3 point = vertices[i];
+                float distanceToBank = Mathf.Abs(point.x - RiverCenter(point.z)) - GetRiverHalfWidth(point.z);
+                float wet = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, 2.2f, distanceToBank));
+                float lakeRadius = Mathf.Sqrt(Mathf.Pow((point.x + 43f) / 19.1f, 2f)
+                    + Mathf.Pow((point.z - 38f) / 14f, 2f));
+                wet = Mathf.Max(wet, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.98f, 1.12f, lakeRadius)));
+                if (CalculateWaterDepth(point.x, point.z, point.y) > 0f) wet = 1f;
+                BattlefieldRegions.SurfaceSample region = BattlefieldRegions.Sample(
+                    robots ? MissionFaction.Automatons : MissionFaction.Terminids, point.x, point.z);
+                groundColors[i] = new Color(Mathf.Max(EnvironmentArt.WoodlandCover(point.x, point.z), region.Woodland), wet,
+                    Mathf.PerlinNoise(point.x * 0.19f + 57f, point.z * 0.19f + 13f), 1f);
+                regionalSurface.Add(new Vector4(region.Tint.r, region.Tint.g, region.Tint.b, region.Rock));
+            }
+#if UNITY_EDITOR
+            mesh.colors = groundColors;
+            mesh.SetUVs(1, regionalSurface);
+#endif
 
             GameObject surface = new GameObject(
                 robots ? "Automaton Ground Surface" : "Terminid Ground Surface");
             surface.transform.SetParent(root, false);
+#if UNITY_EDITOR
             MeshFilter filter = surface.AddComponent<MeshFilter>();
             filter.sharedMesh = mesh;
             MeshRenderer renderer = surface.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            MeshCollider collider = surface.AddComponent<MeshCollider>();
-            collider.sharedMesh = mesh;
+            // Keep the readable source mesh for terrain-ground alignment and
+            // existing validators. Only small independent bounds now render.
+            renderer.enabled = false;
+#endif
             surface.isStatic = true;
+            foreach (object step in GroundSurfacePartition.BuildSteps(surface.transform, material, owner,
+                resolution, vertices, normals, tangents, uv, groundColors, regionalSurface)) yield return step;
         }
 
         private static Material CreateGroundMaterial(
@@ -469,6 +1212,10 @@ namespace MiniHelldivers
             float metallic,
             float smoothness)
         {
+            Material authored = name.Contains("ground_surface") ? EnvironmentArt.Surface(name.StartsWith("automaton") ? "TerrainAutomaton" : "TerrainTerminid")
+                : name.Contains("rock_surface") ? EnvironmentArt.Surface("Rock") : null;
+            if (authored != null) return authored;
+            if (GroundMaterials.TryGetValue(name, out Material cached) && cached != null) return cached;
             const int size = 128;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGB24, false);
             texture.name = name + " Texture";
@@ -476,6 +1223,7 @@ namespace MiniHelldivers
             texture.filterMode = FilterMode.Bilinear;
             texture.anisoLevel = 4;
             int textureSeed = name.GetHashCode();
+            Color[] pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -510,15 +1258,17 @@ namespace MiniHelldivers
                         baseColor.g * variation,
                         baseColor.b * (variation - warmShift * 0.5f),
                         1f);
-                    texture.SetPixel(x, y, pixel);
+                    pixels[y * size + x] = pixel;
                 }
             }
+            texture.SetPixels(pixels);
             texture.Apply(true, false);
             Texture2D normalTexture = CreateGroundNormalTexture(
                 name + " Normal",
                 textureSeed + 419);
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = Shader.Find(name.Contains("ground_surface")
+                ? "MiniHelldivers/NaturalGround" : "Universal Render Pipeline/Lit");
             if (shader == null)
             {
                 shader = Shader.Find("Universal Render Pipeline/Simple Lit");
@@ -534,7 +1284,12 @@ namespace MiniHelldivers
             material.color = Color.white;
             if (material.HasProperty("_BaseColor"))
             {
-                material.SetColor("_BaseColor", Color.white);
+                material.SetColor("_BaseColor", new Color(1.02f, 1.02f, 0.98f));
+            }
+            if (material.HasProperty("_RockColor"))
+            {
+                material.SetColor("_RockColor", new Color(0.86f, 0.88f, 0.87f));
+                material.SetColor("_WetColor", new Color(0.55f, 0.65f, 0.57f));
             }
             if (material.HasProperty("_BaseMap"))
             {
@@ -558,6 +1313,7 @@ namespace MiniHelldivers
             {
                 material.SetFloat("_Glossiness", smoothness);
             }
+            GroundMaterials[name] = material;
             return material;
         }
 
@@ -570,12 +1326,14 @@ namespace MiniHelldivers
                 size,
                 size,
                 TextureFormat.RGBA32,
+                true,
                 true);
             texture.name = textureName;
             texture.wrapMode = TextureWrapMode.Repeat;
             texture.filterMode = FilterMode.Bilinear;
             texture.anisoLevel = 4;
             texture.mipMapBias = 0.12f;
+            Color[] pixels = new Color[size * size];
 
             for (int y = 0; y < size; y++)
             {
@@ -596,17 +1354,15 @@ namespace MiniHelldivers
                         -(heightX - height) * 10f,
                         -(heightY - height) * 10f,
                         1f).normalized;
-                    texture.SetPixel(
-                        x,
-                        y,
-                        new Color(
+                    pixels[y * size + x] = new Color(
                             normal.x * 0.5f + 0.5f,
                             normal.y * 0.5f + 0.5f,
                             normal.z * 0.5f + 0.5f,
-                            1f));
+                            1f);
                 }
             }
 
+            texture.SetPixels(pixels);
             texture.Apply(true, false);
             return texture;
         }
@@ -636,18 +1392,161 @@ namespace MiniHelldivers
 
         private static float SampleDesignedHeight(float x, float z)
         {
+            float height = SampleBaseHeight(x, z) + LandscapeHillRise(x, z);
+            float riverDistance = Mathf.Abs(x - RiverCenter(z));
+            float width = GetRiverHalfWidth(z);
+            float radius = riverDistance / width;
+            float ford = GetFordRise(RiverCenter(z), z);
+            float centerDepth = Mathf.Lerp(2.45f, 0.48f, Mathf.Clamp01(ford / 1.02f));
+            centerDepth += (Mathf.PerlinNoise(z * 0.055f + 71f, 29f) - 0.5f) * 0.22f
+                * (1f - Mathf.Clamp01(ford));
+            float bed = GetRiverWaterLevel(z)
+                - centerDepth * (1f - Mathf.Min(radius * radius, 1f))
+                + Mathf.Max(0f, riverDistance - width) * 0.24f;
+            float riverBlend = 1f - Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(width + 3f, width + 11f, riverDistance));
+            height = Mathf.Lerp(height, bed, riverBlend);
+
+            float lakeX = (x + 43f) / 19.1f;
+            float lakeZ = (z - 38f) / 14f;
+            float lakeRadius = Mathf.Sqrt(lakeX * lakeX + lakeZ * lakeZ);
+            float lakeBlend = 1f - Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(1.04f, 1.38f, lakeRadius));
+            float lakeBed = GetLakeWaterLevel() - 2.7f * Mathf.Max(0f, 1f - lakeRadius * lakeRadius)
+                + Mathf.Max(0f, lakeRadius - 1f) * 4f;
+            float lakeHeight = Mathf.Lerp(height, lakeBed, lakeBlend);
+            height = riverDistance <= width + 1f ? Mathf.Min(height, lakeHeight) : lakeHeight;
+
+            foreach (Vector4 lake in LandscapeLakes)
+            {
+                float lakeNormalizedRadius = LakeRadius(x, z, lake);
+                if (lakeNormalizedRadius > 1.4f) continue;
+                float blend = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.02f, 1.4f, lakeNormalizedRadius));
+                float lakeBottom = LandscapeLakeLevel(lake) - 3.4f * Mathf.Max(0f, 1f - lakeNormalizedRadius * lakeNormalizedRadius)
+                    + Mathf.Max(0f, lakeNormalizedRadius - 1f) * 4f;
+                height = Mathf.Lerp(height, lakeBottom, blend);
+            }
+            foreach (Vector4 basin in PoolBasins)
+            {
+                float shape = GetPoolShape(x, z, basin);
+                if (shape <= 0.08f)
+                {
+                    continue;
+                }
+                float depth = basin.w * Mathf.SmoothStep(
+                    0f, 1f, Mathf.InverseLerp(0.32f, 1.15f, shape));
+                float rim = 0.1f * (1f - Mathf.SmoothStep(
+                    0f, 1f, Mathf.InverseLerp(0.25f, 0.4f, shape)));
+                float poolBed = GetPoolWaterLevel(basin) + rim - depth;
+                float blend = Mathf.SmoothStep(
+                    0f, 1f, Mathf.InverseLerp(0.08f, 0.2f, shape));
+                height = Mathf.Lerp(height, poolBed, blend);
+            }
+            return Mathf.Clamp(height, TerrainBottom + 0.25f, 25f);
+        }
+
+        private static float LakeRadius(float x, float z, Vector4 lake)
+        {
+            return Mathf.Sqrt(Mathf.Pow((x - lake.x) / lake.z, 2f) + Mathf.Pow((z - lake.y) / lake.w, 2f));
+        }
+
+        private static float LandscapeLakeLevel(Vector4 lake)
+        {
+            return SampleBaseHeight(lake.x, lake.y) - 0.35f;
+        }
+
+        internal static float LandscapeHillRise(float x, float z)
+        {
+            float height = 0f;
+            for (int i = 0; i < LandscapeHills.Length; i++)
+            {
+                Vector4 hill = LandscapeHills[i];
+                float dx = x - hill.x, dz = z - hill.y;
+                if (dx*dx + dz*dz > hill.z*hill.z*9f) continue;
+                // Warped, elongated ridges and a shoulder break up the round dome.
+                // The broad envelope keeps traversable slopes smooth and continuous.
+                float angle = i * 1.37f;
+                float u = (dx*Mathf.Cos(angle) + dz*Mathf.Sin(angle))/hill.z;
+                float v = (-dx*Mathf.Sin(angle) + dz*Mathf.Cos(angle))/hill.z;
+                u += Mathf.Sin(v*2.1f + i)*.12f;
+                float main = Mathf.Exp(-(u*u*.72f + v*v*1.65f)/.55f);
+                float shoulder = Mathf.Exp(-((u-.53f)*(u-.53f)*1.8f + (v+.18f)*(v+.18f)*2.4f)/.55f)*.24f;
+                float erosion = Mathf.PerlinNoise(x*.033f + i*17f + 90f,z*.033f + i*11f + 47f);
+                height += hill.w*(main + shoulder)*(.89f + erosion*.22f);
+            }
+            float protection = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(25f, 55f, Mathf.Abs(x - RiverCenter(z))));
+            foreach (Vector2 site in ObjectiveCoordinates)
+                protection *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(16f, 32f, Vector2.Distance(site, new Vector2(x, z))));
+            return height * protection;
+        }
+
+        private static float GetPoolShape(float x, float z, Vector4 basin)
+        {
+            float localX = (x - basin.x) / basin.z;
+            float localZ = (z - basin.y) / basin.z;
+            if (Mathf.Abs(localX) > 1.9f || Mathf.Abs(localZ) > 1.4f)
+            {
+                return 0f;
+            }
+            float main = Mathf.Exp(-(localX * localX
+                + localZ * localZ * 1.7f) * 2.3f);
+            float lobe = 0.85f * Mathf.Exp(-(
+                Mathf.Pow(localX - 0.62f, 2f) * 4.5f
+                + Mathf.Pow(localZ - 0.3f, 2f) * 6f));
+            float satellite = 0.64f * Mathf.Exp(-(
+                Mathf.Pow(localX + 1.05f, 2f) * 22f
+                + Mathf.Pow(localZ + 0.42f, 2f) * 28f));
+            float noise = (Mathf.PerlinNoise(x * 0.42f + 13f,
+                z * 0.42f + 37f) - 0.5f) * 0.13f;
+            return main + lobe + satellite + noise * Mathf.Clamp01(main + lobe + satellite);
+        }
+
+        private static float GetPoolWaterLevel(Vector4 basin)
+        {
+            return SampleBaseHeight(basin.x, basin.y) - 0.18f;
+        }
+
+        private static float SampleBaseHeight(float x, float z)
+        {
             return activeTerrainFaction == MissionFaction.Automatons
                 ? SampleAutomatonHeight(x, z)
                 : SampleTerminidHeight(x, z);
         }
 
+        private static float GetFordRise(float x, float z)
+        {
+            float riverDistance = Mathf.Abs(x - RiverCenter(z));
+            if (activeTerrainFaction == MissionFaction.Automatons)
+            {
+                float fordA = Mathf.Exp(
+                    -Mathf.Pow(z + 18f, 2f) / 10f);
+                float fordB = Mathf.Exp(
+                    -Mathf.Pow(z - 28f, 2f) / 12f);
+                float width = Mathf.Exp(
+                    -(riverDistance * riverDistance) / 34f);
+                return (fordA + fordB) * width * 1.02f;
+            }
+
+            float ford1 = Mathf.Exp(
+                -Mathf.Pow(z + 34f, 2f) / 9f);
+            float ford2 = Mathf.Exp(
+                -Mathf.Pow(z - 8f, 2f) / 11f);
+            float ford3 = Mathf.Exp(
+                -Mathf.Pow(z - 47f, 2f) / 12f);
+            float fordWidth = Mathf.Exp(
+                -(riverDistance * riverDistance) / 30f);
+            return (ford1 + ford2 + ford3) * fordWidth * 1.05f;
+        }
+
         private static float SampleTerminidHeight(float x, float z)
         {
-            float broad = Mathf.PerlinNoise((x + 170f) * 0.015f, (z + 220f) * 0.013f) * 10f - 4f;
+            float broad = Mathf.PerlinNoise((x + 170f) * 0.015f, (z + 220f) * 0.013f) * 8.2f - 3.6f;
             float ridgeNoise = Mathf.Abs(Mathf.PerlinNoise(
                 (x - 310f) * 0.024f,
                 (z + 260f) * 0.024f) - 0.5f) * 2f;
-            float ridges = Mathf.Pow(1f - ridgeNoise, 2.1f) * 15f;
+            // Unity PerlinNoise can slightly exceed [0,1]. A fractional power
+            // of a negative ridge factor made some arbitrary ground samples NaN.
+            float ridges = Mathf.Pow(Mathf.Clamp01(1f - ridgeNoise), 2.35f) * 11.5f;
             float cliffMask = Mathf.Clamp01(
                 Mathf.PerlinNoise((x + 430f) * 0.009f, (z - 520f) * 0.009f) * 1.55f - 0.45f);
             float cliffs = ridges * cliffMask;
@@ -684,7 +1583,8 @@ namespace MiniHelldivers
                 + gullyA
                 + gullyB
                 + basin
-                + saddle;
+                + saddle
+                + GetFordRise(x, z);
             float distanceFromLanding = Mathf.Sqrt(x * x + (z + 5f) * (z + 5f));
             float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(11f, 28f, distanceFromLanding));
             height = Mathf.Lerp(0f, height, blend);
@@ -697,28 +1597,28 @@ namespace MiniHelldivers
             float broadNoise = Mathf.PerlinNoise(
                 (x - 710f) * 0.018f,
                 (z + 560f) * 0.016f);
-            float broad = broadNoise * 9f - 4.1f;
+            float broad = broadNoise * 7.6f - 3.7f;
 
             float ridgeNoise = Mathf.Abs(Mathf.PerlinNoise(
                 (x + 390f) * 0.027f,
                 (z - 680f) * 0.023f) - 0.5f) * 2f;
-            float ridges = Mathf.Pow(1f - ridgeNoise, 2.7f) * 12f;
+            float ridges = Mathf.Pow(Mathf.Clamp01(1f - ridgeNoise), 2.85f) * 9.2f;
             float rockMask = Mathf.Clamp01(
                 Mathf.PerlinNoise(
                     (x - 830f) * 0.011f,
                     (z + 740f) * 0.012f) * 1.45f - 0.3f);
             float rockPlateaus = ridges * rockMask;
 
-            float terrace = Mathf.Round(
-                Mathf.PerlinNoise(
-                    (x + 940f) * 0.014f,
-                    (z - 810f) * 0.014f) * 4f) / 4f;
-            float industrialShelf = (terrace - 0.48f) * 6.2f;
-            float fault = -4.8f * Mathf.Exp(
+            float rawTerrace = Mathf.PerlinNoise(
+                (x + 940f) * 0.014f,
+                (z - 810f) * 0.014f);
+            float terrace = rawTerrace;
+            float industrialShelf = (terrace - 0.48f) * 4.7f;
+            float fault = -3.9f * Mathf.Exp(
                 -Mathf.Pow(
                     x + 18f - Mathf.Sin(z * 0.065f) * 7f,
                     2f) / 115f);
-            float basin = -3.8f * Mathf.Exp(
+            float basin = -3.1f * Mathf.Exp(
                 -((x - 24f) * (x - 24f)
                     + (z + 17f) * (z + 17f)) / 470f);
 
@@ -744,7 +1644,8 @@ namespace MiniHelldivers
                 + river
                 + riverValley
                 + riverBank
-                + lake;
+                + lake
+                + GetFordRise(x, z);
             float distanceFromLanding = Mathf.Sqrt(
                 x * x + (z + 5f) * (z + 5f));
             float blend = Mathf.SmoothStep(
@@ -799,7 +1700,7 @@ namespace MiniHelldivers
                 PrimitiveType.Plane,
                 root,
                 new Vector3(0f, TerrainBottom + 0.35f, 0f),
-                new Vector3(24f, 1f, 24f),
+                new Vector3((TerrainSize + 160f) / 10f, 1f, (TerrainSize + 160f) / 10f),
                 material);
             Collider collider = outerGround.GetComponent<Collider>();
             if (collider != null)
@@ -815,16 +1716,16 @@ namespace MiniHelldivers
             BuildBackdropRing(
                 root,
                 material,
-                76f,
-                34,
+                TerrainSize * 0.5f + 12f,
+                68,
                 18f,
                 13f,
                 4101);
             BuildBackdropRing(
                 root,
                 material,
-                91f,
-                42,
+                TerrainSize * 0.5f + 30f,
+                84,
                 28f,
                 17f,
                 7307);
@@ -839,52 +1740,32 @@ namespace MiniHelldivers
             float maximumWidth,
             int seed)
         {
-            System.Random random = new System.Random(seed);
-            for (int i = 0; i < count; i++)
-            {
-                float angle = i * Mathf.PI * 2f / count;
-                float radialOffset = (float)random.NextDouble() * 7f - 3.5f;
-                float currentRadius = radius + radialOffset;
-                float height = maximumHeight
-                    * (0.62f + (float)random.NextDouble() * 0.55f);
-                float width = maximumWidth
-                    * (0.7f + (float)random.NextDouble() * 0.65f);
-                Vector3 position = new Vector3(
-                    Mathf.Sin(angle) * currentRadius,
-                    TerrainBottom + height * 0.72f,
-                    Mathf.Cos(angle) * currentRadius);
-                GameObject mountain = BuildRockObject(
-                    root,
-                    "Distant Mountain",
-                    position,
-                    new Vector3(width, height * 0.52f, width * 0.82f),
-                    material,
-                    seed + i * 23,
-                    false);
-                mountain.transform.rotation = Quaternion.Euler(
-                    (float)random.NextDouble() * 8f - 4f,
-                    angle * Mathf.Rad2Deg
-                        + (float)random.NextDouble() * 24f - 12f,
-                    (float)random.NextDouble() * 8f - 4f);
-            }
+            EnvironmentArt.BuildMountainRing(root, radius, count, maximumHeight, maximumWidth, seed);
         }
 
-        private static void BuildWaterBodies(Transform root, Terrain terrain)
+        private static IEnumerable<object> BuildWaterBodiesSteps(Transform root, Terrain terrain)
         {
             Material lakeWater = CreateWaterMaterial(false);
             Material riverWater = CreateWaterMaterial(true);
-            Material lakeEdge = CreateWaterEdgeMaterial(false);
-            Material riverEdge = CreateWaterEdgeMaterial(true);
-            Material lakeBottom = CreateWaterBottomMaterial(false);
-            Material riverBottom = CreateWaterBottomMaterial(true);
-            BuildRiverBanks(root);
-            BuildRiverSurface(root, riverWater, riverEdge, riverBottom);
-            BuildLakeSurface(
-                root,
-                terrain,
-                lakeWater,
-                lakeEdge,
-                lakeBottom);
+            foreach (object step in BuildWetSurfaceSteps("Continuous River", root, riverWater,
+                new Rect(-40f, -MapHalfExtent, 76f, MapHalfExtent * 2f), 0.4f, -1)) yield return step;
+            foreach (object step in BuildWetSurfaceSteps("Crater Lake", root, lakeWater,
+                new Rect(-62.1f, 24f, 38.2f, 28f), 0.4f, -2)) yield return step;
+            for (int basinIndex = 0; basinIndex < PoolBasins.Length; basinIndex++)
+            {
+                Vector4 basin = PoolBasins[basinIndex];
+                foreach (object step in BuildWetSurfaceSteps("Natural Pool " + basinIndex, root, lakeWater,
+                    new Rect(basin.x - basin.z * 1.9f,
+                        basin.y - basin.z * 1.4f,
+                        basin.z * 3.8f, basin.z * 2.8f),
+                    0.4f, basinIndex)) yield return step;
+            }
+            for (int lakeIndex = 0; lakeIndex < LandscapeLakes.Length; lakeIndex++)
+            {
+                Vector4 lake = LandscapeLakes[lakeIndex];
+                foreach (object step in BuildWetSurfaceSteps("Landscape Lake " + lakeIndex, root, lakeWater,
+                    new Rect(lake.x - lake.z, lake.y - lake.w, lake.z * 2f, lake.w * 2f), 0.6f, -3 - lakeIndex)) yield return step;
+            }
             BuildWaterReflectionProbe(root);
             WaterInteraction interaction = root.GetComponent<WaterInteraction>();
             if (interaction == null)
@@ -894,492 +1775,154 @@ namespace MiniHelldivers
             interaction.Initialize(root);
         }
 
-        private static void BuildRiverBanks(Transform root)
-        {
-            Material bankMaterial = CreateGroundMaterial(
-                "river_bank_surface",
-                new Color(0.34f, 0.29f, 0.2f),
-                0f,
-                0.16f);
-            BuildRiverBankStrip(root, -1f, bankMaterial);
-            BuildRiverBankStrip(root, 1f, bankMaterial);
-        }
-
-        private static void BuildRiverBankStrip(
+        private static IEnumerable<object> BuildWetSurfaceSteps(
+            string name,
             Transform root,
-            float side,
-            Material material)
+            Material material,
+            Rect area,
+            float spacing,
+            int basinIndex)
         {
-            const int segments = 72;
-            const float innerWidth = 6.6f;
-            const float outerWidth = 14f;
-            Vector3[] vertices = new Vector3[(segments + 1) * 2];
-            Vector2[] uv = new Vector2[vertices.Length];
-            int[] triangles = new int[segments * 6];
+            int columns = Mathf.CeilToInt(area.width / spacing);
+            int rows = Mathf.CeilToInt(area.height / spacing);
+            int stride = columns + 1;
+            int sampleCount = stride * (rows + 1);
+            List<Vector3> vertices = new List<Vector3>(sampleCount);
+            List<Vector2> uv = new List<Vector2>(sampleCount);
+            List<Color> colors = new List<Color>(sampleCount);
+            List<int> triangles = new List<int>();
+            int[] polygon = new int[4];
+            Vector4 extraLake = basinIndex <= -3 ? LandscapeLakes[-basinIndex - 3] : Vector4.zero;
+            float lakeLevel = basinIndex <= -3 ? LandscapeLakeLevel(extraLake) : GetLakeWaterLevel();
+            float poolLevel = basinIndex >= 0
+                ? GetPoolWaterLevel(PoolBasins[basinIndex]) : 0f;
 
-            for (int i = 0; i <= segments; i++)
+            for (int row = 0; row <= rows; row++)
             {
-                float t = i / (float)segments;
-                float z = Mathf.Lerp(-67f, 67f, t);
-                float centerX = RiverCenter(z);
-                float innerX = centerX + side * innerWidth;
-                float outerX = centerX + side * outerWidth;
-                float leftX = Mathf.Min(innerX, outerX);
-                float rightX = Mathf.Max(innerX, outerX);
-                int index = i * 2;
-                vertices[index] = new Vector3(
-                    leftX,
-                    SampleDesignedHeight(leftX, z) + 0.035f,
-                    z);
-                vertices[index + 1] = new Vector3(
-                    rightX,
-                    SampleDesignedHeight(rightX, z) + 0.035f,
-                    z);
-                uv[index] = new Vector2(0f, t * 16f);
-                uv[index + 1] = new Vector2(1f, t * 16f);
-            }
-
-            int triangleIndex = 0;
-            for (int i = 0; i < segments; i++)
-            {
-                int index = i * 2;
-                triangles[triangleIndex++] = index;
-                triangles[triangleIndex++] = index + 2;
-                triangles[triangleIndex++] = index + 1;
-                triangles[triangleIndex++] = index + 1;
-                triangles[triangleIndex++] = index + 2;
-                triangles[triangleIndex++] = index + 3;
-            }
-
-            CreateWaterMeshObject(
-                side < 0f ? "River Bank West" : "River Bank East",
-                root,
-                vertices,
-                uv,
-                triangles,
-                material);
-        }
-
-        private static void BuildRiverSurface(
-            Transform root,
-            Material waterMaterial,
-            Material edgeMaterial,
-            Material bottomMaterial)
-        {
-            const int lengthSegments = 144;
-            const int widthSegments = 10;
-            const float edgeDepth = 0.58f;
-            int stride = widthSegments + 1;
-            Vector3[] vertices = new Vector3[(lengthSegments + 1) * stride];
-            Vector2[] uv = new Vector2[vertices.Length];
-            Color[] colors = new Color[vertices.Length];
-            int[] triangles = new int[lengthSegments * widthSegments * 6];
-            Vector3[] edgeVertices = new Vector3[(lengthSegments + 1) * 4];
-            Vector2[] edgeUv = new Vector2[edgeVertices.Length];
-            int[] edgeTriangles = new int[lengthSegments * 12];
-            Vector3[] bottomVertices = new Vector3[vertices.Length];
-            Vector2[] bottomUv = new Vector2[vertices.Length];
-            int[] bottomTriangles = new int[triangles.Length];
-
-            for (int i = 0; i <= lengthSegments; i++)
-            {
-                float t = i / (float)lengthSegments;
-                float z = Mathf.Lerp(-67f, 67f, t);
-                float centerX = RiverCenter(z);
-                float centerY = SampleDesignedHeight(centerX, z) + 1.15f;
-                float leftX = FindRiverShoreX(centerX, z, centerY, -1f);
-                float rightX = FindRiverShoreX(centerX, z, centerY, 1f);
-                float leftBottomY = Mathf.Min(
-                    centerY - edgeDepth,
-                    SampleDesignedHeight(leftX, z) - 0.08f);
-                float rightBottomY = Mathf.Min(
-                    centerY - edgeDepth,
-                    SampleDesignedHeight(rightX, z) - 0.08f);
-                int edgeIndex = i * 4;
-                edgeVertices[edgeIndex] = new Vector3(
-                    leftX,
-                    centerY + 0.01f,
-                    z);
-                edgeVertices[edgeIndex + 1] = new Vector3(
-                    leftX,
-                    leftBottomY,
-                    z);
-                edgeVertices[edgeIndex + 2] = new Vector3(
-                    rightX,
-                    centerY + 0.01f,
-                    z);
-                edgeVertices[edgeIndex + 3] = new Vector3(
-                    rightX,
-                    rightBottomY,
-                    z);
-                edgeUv[edgeIndex] = new Vector2(t * 24f, 0f);
-                edgeUv[edgeIndex + 1] = new Vector2(t * 24f, 1f);
-                edgeUv[edgeIndex + 2] = new Vector2(t * 24f, 0f);
-                edgeUv[edgeIndex + 3] = new Vector2(t * 24f, 1f);
-                for (int j = 0; j <= widthSegments; j++)
+                if (row % 8 == 0) yield return null;
+                float worldZ = Mathf.Lerp(area.yMin, area.yMax, row / (float)rows);
+                float riverLevel = basinIndex == -1 ? GetRiverWaterLevel(worldZ) : 0f;
+                for (int column = 0; column <= columns; column++)
                 {
-                    float widthT = j / (float)widthSegments;
-                    int index = i * stride + j;
-                    float x = Mathf.Lerp(leftX, rightX, widthT);
-                    float groundHeight = SampleDesignedHeight(x, z);
-                    float depth = Mathf.Max(0f, centerY - groundHeight);
-                    float depthFactor = Mathf.SmoothStep(
-                        0f,
-                        1f,
-                        Mathf.InverseLerp(0.18f, 1.18f, depth));
-                    float edgeMask = Mathf.SmoothStep(
-                        0f,
-                        1f,
-                        Mathf.InverseLerp(
-                            0.68f,
-                            1f,
-                            Mathf.Abs(widthT - 0.5f) * 2f));
-                    vertices[index] = new Vector3(
-                        x,
-                        centerY,
-                        z);
-                    uv[index] = new Vector2(widthT, t * 24f);
-                    colors[index] = new Color(
-                        depthFactor,
-                        edgeMask,
-                        Mathf.PerlinNoise(t * 5f, widthT * 3f),
-                        1f);
-                    bottomVertices[index] = new Vector3(
-                        x,
-                        Mathf.Min(
-                            centerY - edgeDepth,
-                            groundHeight - 0.08f),
-                        z);
-                    bottomUv[index] = new Vector2(widthT, 0f);
-                }
-            }
-
-            int triangleIndex = 0;
-            for (int i = 0; i < lengthSegments; i++)
-            {
-                for (int j = 0; j < widthSegments; j++)
-                {
-                    int a = i * stride + j;
-                    int b = (i + 1) * stride + j;
-                    int c = b + 1;
-                    int d = a + 1;
-                    triangles[triangleIndex++] = a;
-                    triangles[triangleIndex++] = c;
-                    triangles[triangleIndex++] = b;
-                    triangles[triangleIndex++] = a;
-                    triangles[triangleIndex++] = d;
-                    triangles[triangleIndex++] = c;
-
-                    bottomTriangles[triangleIndex - 6] = a;
-                    bottomTriangles[triangleIndex - 5] = c;
-                    bottomTriangles[triangleIndex - 4] = b;
-                    bottomTriangles[triangleIndex - 3] = a;
-                    bottomTriangles[triangleIndex - 2] = d;
-                    bottomTriangles[triangleIndex - 1] = c;
-                }
-            }
-
-            int edgeTriangleIndex = 0;
-            for (int i = 0; i < lengthSegments; i++)
-            {
-                int current = i * 4;
-                int next = (i + 1) * 4;
-
-                edgeTriangles[edgeTriangleIndex++] = current;
-                edgeTriangles[edgeTriangleIndex++] = next;
-                edgeTriangles[edgeTriangleIndex++] = current + 1;
-                edgeTriangles[edgeTriangleIndex++] = current + 1;
-                edgeTriangles[edgeTriangleIndex++] = next;
-                edgeTriangles[edgeTriangleIndex++] = next + 1;
-
-                edgeTriangles[edgeTriangleIndex++] = current + 2;
-                edgeTriangles[edgeTriangleIndex++] = current + 3;
-                edgeTriangles[edgeTriangleIndex++] = next + 2;
-                edgeTriangles[edgeTriangleIndex++] = current + 3;
-                edgeTriangles[edgeTriangleIndex++] = next + 3;
-                edgeTriangles[edgeTriangleIndex++] = next + 2;
-            }
-
-            CreateWaterMeshObject(
-                "Continuous River",
-                root,
-                vertices,
-                uv,
-                triangles,
-                waterMaterial,
-                colors);
-            CreateWaterMeshObject(
-                "Continuous River Edge",
-                root,
-                edgeVertices,
-                edgeUv,
-                edgeTriangles,
-                edgeMaterial);
-            CreateWaterMeshObject(
-                "Continuous River Bottom",
-                root,
-                bottomVertices,
-                bottomUv,
-                bottomTriangles,
-                bottomMaterial);
-        }
-
-        private static void BuildLakeSurface(
-            Transform root,
-            Terrain terrain,
-            Material waterMaterial,
-            Material edgeMaterial,
-            Material bottomMaterial)
-        {
-            const int ringCount = 18;
-            const int sideSegments = 96;
-            const float edgeDepth = 0.58f;
-            int verticesPerRing = sideSegments + 1;
-            float centerY = SampleDesignedHeight(-43f, 38f) + 1.15f;
-            Vector3[] vertices = new Vector3[1 + ringCount * verticesPerRing];
-            Vector2[] uv = new Vector2[vertices.Length];
-            Color[] colors = new Color[vertices.Length];
-            Vector3[] bottomVertices = new Vector3[vertices.Length];
-            Vector2[] bottomUv = new Vector2[vertices.Length];
-            Vector3[] edgeVertices = new Vector3[(sideSegments + 1) * 2];
-            Vector2[] edgeUv = new Vector2[edgeVertices.Length];
-            int[] edgeTriangles = new int[sideSegments * 6];
-            float[] shoreRatios = new float[sideSegments + 1];
-            int[] triangles = new int[
-                sideSegments * 3
-                + (ringCount - 1) * sideSegments * 6];
-            vertices[0] = new Vector3(-43f, centerY, 38f);
-            uv[0] = new Vector2(0.5f, 0.5f);
-            colors[0] = new Color(1f, 0f, 0f, 1f);
-            bottomVertices[0] = new Vector3(
-                -43f,
-                SampleDesignedHeight(-43f, 38f) - 0.06f,
-                38f);
-            bottomUv[0] = new Vector2(0.5f, 0f);
-            for (int side = 0; side <= sideSegments; side++)
-            {
-                float angle = side * Mathf.PI * 2f / sideSegments;
-                shoreRatios[side] = FindLakeShoreT(angle, centerY);
-            }
-
-            for (int ring = 1; ring <= ringCount; ring++)
-            {
-                float ringRatio = ring / (float)ringCount;
-                for (int side = 0; side <= sideSegments; side++)
-                {
-                    float angle = side * Mathf.PI * 2f / sideSegments;
-                    int index = 1 + (ring - 1) * verticesPerRing + side;
-                    float radial = shoreRatios[side] * ringRatio;
-                    float x = -43f + Mathf.Sin(angle) * 17f * radial;
-                    float z = 38f + Mathf.Cos(angle) * 12.5f * radial;
-                    float depth = Mathf.Max(
-                        0f,
-                        centerY - SampleDesignedHeight(x, z));
-                    float depthFactor = Mathf.SmoothStep(
-                        0f,
-                        1f,
-                        Mathf.InverseLerp(0.25f, 4.8f, depth));
-                    vertices[index] = new Vector3(
-                        x,
-                        centerY + 0.04f,
-                        z);
-                    uv[index] = new Vector2(
-                        0.5f + Mathf.Sin(angle) * 0.5f * radial,
-                        0.5f + Mathf.Cos(angle) * 0.5f * radial);
-                    colors[index] = new Color(
-                        depthFactor,
-                        Mathf.SmoothStep(
-                            0f,
-                            1f,
-                            Mathf.InverseLerp(0.76f, 1f, ringRatio)),
-                        0f,
-                        1f);
-                    bottomVertices[index] = new Vector3(
-                        x,
-                        Mathf.Min(
-                            centerY - edgeDepth,
-                            SampleDesignedHeight(x, z) - 0.08f),
-                        z);
-                    bottomUv[index] = new Vector2(uv[index].x, 0f);
-                }
-            }
-
-            int triangleIndex = 0;
-            int firstRing = 1;
-            for (int side = 0; side < sideSegments; side++)
-            {
-                triangles[triangleIndex++] = 0;
-                triangles[triangleIndex++] = firstRing + side;
-                triangles[triangleIndex++] = firstRing + side + 1;
-            }
-
-            for (int ring = 1; ring < ringCount; ring++)
-            {
-                int inner = 1 + (ring - 1) * verticesPerRing;
-                int outer = 1 + ring * verticesPerRing;
-                for (int side = 0; side < sideSegments; side++)
-                {
-                    int a = inner + side;
-                    int b = outer + side;
-                    int c = outer + side + 1;
-                    int d = inner + side + 1;
-                    triangles[triangleIndex++] = a;
-                    triangles[triangleIndex++] = b;
-                    triangles[triangleIndex++] = c;
-                    triangles[triangleIndex++] = a;
-                    triangles[triangleIndex++] = c;
-                    triangles[triangleIndex++] = d;
-                }
-            }
-
-            int outerRing = 1 + (ringCount - 1) * verticesPerRing;
-            for (int side = 0; side <= sideSegments; side++)
-            {
-                Vector3 top = vertices[outerRing + side];
-                float bottomY = Mathf.Min(
-                    centerY - edgeDepth,
-                    SampleDesignedHeight(top.x, top.z) - 0.08f);
-                int index = side * 2;
-                edgeVertices[index] = new Vector3(
-                    top.x,
-                    centerY + 0.04f,
-                    top.z);
-                edgeVertices[index + 1] = new Vector3(
-                    top.x,
-                    bottomY,
-                    top.z);
-                edgeUv[index] = new Vector2(side * 24f / sideSegments, 0f);
-                edgeUv[index + 1] = new Vector2(
-                    side * 24f / sideSegments,
-                    1f);
-            }
-
-            int edgeTriangleIndex = 0;
-            for (int side = 0; side < sideSegments; side++)
-            {
-                int current = side * 2;
-                int next = (side + 1) * 2;
-                edgeTriangles[edgeTriangleIndex++] = current;
-                edgeTriangles[edgeTriangleIndex++] = next;
-                edgeTriangles[edgeTriangleIndex++] = current + 1;
-                edgeTriangles[edgeTriangleIndex++] = current + 1;
-                edgeTriangles[edgeTriangleIndex++] = next;
-                edgeTriangles[edgeTriangleIndex++] = next + 1;
-            }
-
-            CreateWaterMeshObject(
-                "Crater Lake",
-                root,
-                vertices,
-                uv,
-                triangles,
-                waterMaterial,
-                colors);
-            CreateWaterMeshObject(
-                "Crater Lake Edge",
-                root,
-                edgeVertices,
-                edgeUv,
-                edgeTriangles,
-                edgeMaterial);
-            CreateWaterMeshObject(
-                "Crater Lake Bottom",
-                root,
-                bottomVertices,
-                bottomUv,
-                triangles,
-                bottomMaterial);
-        }
-
-        private static float FindRiverShoreX(
-            float centerX,
-            float z,
-            float waterLevel,
-            float side)
-        {
-            const int steps = 56;
-            const float maximumDistance = 8.5f;
-            float previousDistance = 0f;
-            for (int i = 0; i <= steps; i++)
-            {
-                float distance = maximumDistance * i / steps;
-                float x = centerX + side * distance;
-                if (SampleDesignedHeight(x, z) >= waterLevel - 0.035f)
-                {
-                    if (i == 0)
+                    float worldX = Mathf.Lerp(area.xMin, area.xMax, column / (float)columns);
+                    float ground = SampleDesignedHeight(worldX, worldZ);
+                    float level = basinIndex == -1 ? riverLevel
+                        : basinIndex <= -2 ? lakeLevel : poolLevel;
+                    float depth = level - ground;
+                    float lakeX = (worldX + 43f) / 19.1f;
+                    float lakeZ = (worldZ - 38f) / 14f;
+                    float lakeMask = Mathf.Min(lakeLevel - ground,
+                        (1f - Mathf.Sqrt(lakeX * lakeX + lakeZ * lakeZ)) * 14f);
+                    float mask = depth;
+                    if (basinIndex == -1)
                     {
-                        return centerX + side * 0.18f;
+                        mask = Mathf.Min(Mathf.Min(mask, -lakeMask),
+                            GetRiverHalfWidth(worldZ) - Mathf.Abs(worldX - RiverCenter(worldZ)));
                     }
-
-                    float low = previousDistance;
-                    float high = distance;
-                    for (int iteration = 0; iteration < 7; iteration++)
+                    else if (basinIndex == -2)
                     {
-                        float middle = (low + high) * 0.5f;
-                        if (SampleDesignedHeight(
-                            centerX + side * middle,
-                            z) >= waterLevel - 0.035f)
-                        {
-                            high = middle;
-                        }
-                        else
-                        {
-                            low = middle;
-                        }
+                        mask = lakeMask;
                     }
-                    return centerX + side * high;
+                    else if (basinIndex <= -3)
+                    {
+                        mask = Mathf.Min(depth, (1f - LakeRadius(worldX, worldZ, extraLake)) * extraLake.w);
+                    }
+                    else if (basinIndex >= 0
+                        && GetPoolShape(worldX, worldZ, PoolBasins[basinIndex]) <= 0.24f)
+                    {
+                        mask = -0.05f;
+                    }
+                    vertices.Add(new Vector3(worldX, level + 0.012f, worldZ));
+                    uv.Add(new Vector2(worldX, worldZ) * 0.1f);
+                    colors.Add(new Color(depth, basinIndex == -1 ? 1f : 0f, mask, 1f));
                 }
-
-                previousDistance = distance;
             }
 
-            return centerX + side * maximumDistance;
-        }
-
-        private static float FindLakeShoreT(float angle, float waterLevel)
-        {
-            const int steps = 56;
-            const float maximumT = 1.12f;
-            float previousT = 0f;
-            for (int i = 0; i <= steps; i++)
+            for (int row = 0; row < rows; row++)
             {
-                float t = maximumT * i / steps;
-                float x = -43f + Mathf.Sin(angle) * 17f * t;
-                float z = 38f + Mathf.Cos(angle) * 12.5f * t;
-                if (SampleDesignedHeight(x, z) >= waterLevel - 0.04f)
+                if (row % 16 == 0) yield return null;
+                for (int column = 0; column < columns; column++)
                 {
-                    if (i == 0)
-                    {
-                        return 0.08f;
-                    }
-
-                    float low = previousT;
-                    float high = t;
-                    for (int iteration = 0; iteration < 7; iteration++)
-                    {
-                        float middle = (low + high) * 0.5f;
-                        float middleX = -43f + Mathf.Sin(angle) * 17f * middle;
-                        float middleZ = 38f + Mathf.Cos(angle) * 12.5f * middle;
-                        if (SampleDesignedHeight(middleX, middleZ)
-                            >= waterLevel - 0.04f)
-                        {
-                            high = middle;
-                        }
-                        else
-                        {
-                            low = middle;
-                        }
-                    }
-                    return high;
+                    int first = row * stride + column;
+                    int second = first + stride;
+                    AddWetTriangle(first, second, second + 1,
+                        vertices, uv, colors, triangles, polygon);
+                    AddWetTriangle(first, second + 1, first + 1,
+                        vertices, uv, colors, triangles, polygon);
                 }
-
-                previousT = t;
             }
-
-            return maximumT;
+            yield return null;
+            // Only wet triangles need GPU vertices. The broad river sampling rectangle
+            // otherwise retains hundreds of thousands of unused dry vertices.
+            int[] remap = new int[vertices.Count];
+            for (int i = 0; i < remap.Length; i++) remap[i] = -1;
+            var wetVertices = new List<Vector3>(); var wetUv = new List<Vector2>(); var wetColors = new List<Color>();
+            for (int i = 0; i < triangles.Count; i++)
+            {
+                if (i % 16384 == 0) yield return null;
+                int old = triangles[i];
+                if (remap[old] < 0)
+                {
+                    remap[old] = wetVertices.Count;
+                    wetVertices.Add(vertices[old]); wetUv.Add(uv[old]); wetColors.Add(colors[old]);
+                }
+                triangles[i] = remap[old];
+            }
+            foreach (object step in CreateWaterMeshObjectSteps(name, root, wetVertices.ToArray(), wetUv.ToArray(),
+                triangles.ToArray(), material, wetColors.ToArray())) yield return step;
         }
 
-        private static void CreateWaterMeshObject(
+        private static void AddWetTriangle(
+            int first,
+            int second,
+            int third,
+            List<Vector3> vertices,
+            List<Vector2> uv,
+            List<Color> colors,
+            List<int> triangles,
+            int[] polygon)
+        {
+            const float minimumDepth = 0.015f;
+            if (colors[first].b <= minimumDepth
+                && colors[second].b <= minimumDepth
+                && colors[third].b <= minimumDepth)
+            {
+                return;
+            }
+            int count = 0;
+            int previous = third;
+            for (int corner = 0; corner < 3; corner++)
+            {
+                int current = corner == 0 ? first : corner == 1 ? second : third;
+                float currentDepth = colors[current].b;
+                float previousDepth = colors[previous].b;
+                bool currentWet = currentDepth > minimumDepth;
+                bool previousWet = previousDepth > minimumDepth;
+                if (currentWet != previousWet)
+                {
+                    float ratio = (minimumDepth - previousDepth)
+                        / (currentDepth - previousDepth);
+                    int intersection = vertices.Count;
+                    vertices.Add(Vector3.Lerp(vertices[previous], vertices[current], ratio));
+                    uv.Add(Vector2.Lerp(uv[previous], uv[current], ratio));
+                    colors.Add(Color.Lerp(colors[previous], colors[current], ratio));
+                    polygon[count++] = intersection;
+                }
+                if (currentWet)
+                {
+                    polygon[count++] = current;
+                }
+                previous = current;
+            }
+            for (int corner = 1; corner < count - 1; corner++)
+            {
+                triangles.Add(polygon[0]);
+                triangles.Add(polygon[corner]);
+                triangles.Add(polygon[corner + 1]);
+            }
+        }
+
+        private static IEnumerable<object> CreateWaterMeshObjectSteps(
             string name,
             Transform root,
             Vector3[] vertices,
@@ -1389,7 +1932,11 @@ namespace MiniHelldivers
             Color[] colors = null)
         {
             Mesh mesh = new Mesh();
+            (root.GetComponent<EnvironmentMeshOwner>() ?? root.gameObject.AddComponent<EnvironmentMeshOwner>()).Own(mesh);
             mesh.name = name + " Mesh";
+            mesh.indexFormat = vertices.Length > 65000
+                ? UnityEngine.Rendering.IndexFormat.UInt32
+                : UnityEngine.Rendering.IndexFormat.UInt16;
             mesh.vertices = vertices;
             mesh.uv = uv;
             if (colors != null)
@@ -1397,9 +1944,12 @@ namespace MiniHelldivers
                 mesh.colors = colors;
             }
             mesh.triangles = triangles;
+            yield return null;
             mesh.RecalculateNormals();
+            yield return null;
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
+            yield return null;
 
             GameObject water = new GameObject(name);
             water.transform.SetParent(root, false);
@@ -1409,9 +1959,9 @@ namespace MiniHelldivers
             renderer.sharedMaterial = material;
         }
 
-        private static Material CreateWaterMaterial(bool clipRiverUnderLake)
+        private static Material CreateWaterMaterial(bool flowingRiver)
         {
-            Material cached = clipRiverUnderLake
+            Material cached = flowingRiver
                 ? cachedRiverWaterMaterial
                 : cachedWaterMaterial;
             if (cached != null)
@@ -1430,52 +1980,36 @@ namespace MiniHelldivers
             }
 
             Material material = new Material(shader);
-            material.name = clipRiverUnderLake
+            material.name = flowingRiver
                 ? "Animated River Water"
                 : "Animated Lake Water";
-            material.renderQueue = clipRiverUnderLake ? 3001 : 3000;
+            material.renderQueue = 3000;
 
             if (material.HasProperty("_ShallowColor"))
             {
-                material.SetColor("_ShallowColor", new Color(0.06f, 0.34f, 0.38f, 0.30f));
-                material.SetColor("_MidColor", new Color(0.022f, 0.19f, 0.27f, 0.62f));
-                material.SetColor("_DeepColor", new Color(0.012f, 0.09f, 0.17f, 0.96f));
-                material.SetColor("_ReflectionColor", new Color(0.52f, 0.76f, 0.78f, 1f));
-                material.SetColor("_FoamColor", new Color(0.76f, 0.87f, 0.82f, 1f));
-                material.SetColor("_SSSColor", new Color(0.08f, 0.42f, 0.34f, 1f));
-                material.SetFloat("_SSSIntensity", 0.72f);
-                material.SetFloat("_SSSPower", 2.8f);
-                material.SetFloat("_RefractionStrength", 0.04f);
-                material.SetFloat("_NormalScale1", 0.045f);
-                material.SetFloat("_NormalScale2", 0.072f);
-                material.SetVector("_Flow1", new Vector4(0.010f, 0.004f, 0f, 0f));
-                material.SetVector("_Flow2", new Vector4(-0.006f, 0.009f, 0f, 0f));
-                material.SetFloat("_NormalStrength", 0.58f);
-                material.SetFloat("_WaveAmplitude", 0.105f);
-                material.SetFloat("_WaveLength", 0.16f);
-                material.SetFloat("_WaveSpeed", 1.12f);
+                material.SetColor("_ShallowColor", new Color(0.22f, 0.4f, 0.3f, 1f));
+                material.SetColor("_DeepColor", new Color(0.025f, 0.12f, 0.11f, 1f));
+                material.SetVector("_Absorption", new Vector4(0.72f, 0.32f, 0.22f, 0f));
+                material.SetColor("_ReflectionColor", new Color(0.92f, 0.97f, 1f, 1f));
+                material.SetColor("_FoamColor", new Color(0.72f, 0.78f, 0.69f, 1f));
+                material.SetFloat("_RefractionStrength", 0.008f);
+                material.SetFloat("_NormalScale1", 0.12f);
+                material.SetFloat("_NormalScale2", 0.21f);
+                material.SetVector("_Flow1", flowingRiver
+                    ? new Vector4(0.003f, -0.016f, 0f, 0f)
+                    : new Vector4(0.006f, 0.004f, 0f, 0f));
+                material.SetVector("_Flow2", flowingRiver
+                    ? new Vector4(-0.002f, -0.011f, 0f, 0f)
+                    : new Vector4(-0.004f, 0.007f, 0f, 0f));
+                material.SetFloat("_NormalStrength", flowingRiver ? 0.16f : 0.12f);
+                material.SetFloat("_WaveAmplitude", flowingRiver ? 0.024f : 0.016f);
+                material.SetFloat("_WaveLength", 0.23f);
+                material.SetFloat("_WaveSpeed", flowingRiver ? 1.2f : 0.85f);
                 material.SetVector("_WaveDirection", new Vector4(0.82f, 0.57f, 0f, 0f));
-                material.SetFloat("_DepthFade", 9f);
-                material.SetFloat("_DepthFadePower", 1.35f);
-                material.SetFloat("_DepthShallowEnd", 0.26f);
-                material.SetFloat("_DepthMidEnd", 0.62f);
-                material.SetFloat("_ShallowAlphaMultiplier", 0.62f);
-                material.SetFloat("_DeepOpacity", 0.98f);
-                material.SetFloat("_FresnelPower", 5.2f);
-                material.SetFloat("_SpecularPower", 92f);
-                material.SetFloat("_SpecularIntensity", 1.35f);
-                material.SetFloat("_ReflectionStrength", 0.58f);
-                material.SetFloat("_FoamWidth", 0.55f);
-                material.SetFloat("_FoamIntensity", 0.58f);
-                material.SetFloat(
-                    "_LakeClipEnabled",
-                    clipRiverUnderLake ? 1f : 0f);
-                material.SetVector(
-                    "_LakeClipCenter",
-                    new Vector4(-43f, 38f, 0f, 0f));
-                material.SetVector(
-                    "_LakeClipSize",
-                    new Vector4(17f, 12.5f, 0f, 0f));
+                material.SetFloat("_SpecularIntensity", 0.7f);
+                material.SetFloat("_ReflectionStrength", 0.9f);
+                material.SetFloat("_FoamWidth", 0.16f);
+                material.SetFloat("_FoamIntensity", flowingRiver ? 0.16f : 0.08f);
                 if (cachedWaterNormalA == null)
                 {
                     cachedWaterNormalA = CreateWaterNormalTexture(
@@ -1494,7 +2028,7 @@ namespace MiniHelldivers
                 material.SetTexture("_NormalMap2", cachedWaterNormalB);
             }
 
-            if (clipRiverUnderLake)
+            if (flowingRiver)
             {
                 cachedRiverWaterMaterial = material;
                 return cachedRiverWaterMaterial;
@@ -1504,171 +2038,6 @@ namespace MiniHelldivers
             return cachedWaterMaterial;
         }
 
-        private static Material CreateWaterEdgeMaterial(bool clipRiverUnderLake)
-        {
-            Material cached = clipRiverUnderLake
-                ? cachedRiverWaterEdgeMaterial
-                : cachedWaterEdgeMaterial;
-            if (cached != null)
-            {
-                return cached;
-            }
-
-            Material material = CreateWaterVolumeMaterial(
-                false,
-                clipRiverUnderLake);
-            if (clipRiverUnderLake)
-            {
-                cachedRiverWaterEdgeMaterial = material;
-            }
-            else
-            {
-                cachedWaterEdgeMaterial = material;
-            }
-            return material;
-        }
-
-        private static Material CreateWaterBottomMaterial(bool clipRiverUnderLake)
-        {
-            Material cached = clipRiverUnderLake
-                ? cachedRiverWaterBottomMaterial
-                : cachedWaterBottomMaterial;
-            if (cached != null)
-            {
-                return cached;
-            }
-
-            Material material = CreateWaterVolumeMaterial(
-                true,
-                clipRiverUnderLake);
-            if (clipRiverUnderLake)
-            {
-                cachedRiverWaterBottomMaterial = material;
-            }
-            else
-            {
-                cachedWaterBottomMaterial = material;
-            }
-            return material;
-        }
-
-        private static Material CreateWaterVolumeMaterial(
-            bool bottom,
-            bool clipRiverUnderLake)
-        {
-            Shader shader = Shader.Find("MiniHelldivers/WaterEdge");
-            if (shader == null)
-            {
-                shader = Shader.Find("Standard");
-            }
-            if (shader == null)
-            {
-                shader = Shader.Find("Legacy Shaders/Transparent/Diffuse");
-            }
-
-            Material material = new Material(shader);
-            material.name = bottom
-                ? clipRiverUnderLake
-                    ? "Animated River Bottom"
-                    : "Animated Lake Bottom"
-                : clipRiverUnderLake
-                    ? "Animated River Edge"
-                    : "Animated Lake Edge";
-            material.renderQueue = bottom
-                ? clipRiverUnderLake ? 2996 : 2995
-                : clipRiverUnderLake ? 2998 : 2997;
-
-            if (material.HasProperty("_EdgeColor"))
-            {
-                material.SetColor(
-                    "_EdgeColor",
-                    bottom
-                        ? new Color(0.018f, 0.075f, 0.095f, 0.12f)
-                        : new Color(0.035f, 0.18f, 0.21f, 0.48f));
-                material.SetColor(
-                    "_DeepEdgeColor",
-                    new Color(0.008f, 0.055f, 0.09f, 0.94f));
-                material.SetColor(
-                    "_FoamColor",
-                    new Color(0.86f, 0.94f, 0.89f, 1f));
-                material.SetFloat("_FoamScale", bottom ? 2f : 3.5f);
-                material.SetFloat("_FlowSpeed", bottom ? 0.12f : 0.42f);
-                material.SetFloat("_FoamIntensity", bottom ? 0f : 0.30f);
-                material.SetFloat("_EdgeAlpha", bottom ? 0.12f : 0.48f);
-                material.SetFloat(
-                    "_FoamDepthRange",
-                    bottom ? 1.2f : 0.85f);
-                material.SetFloat(
-                    "_ContactSoftness",
-                    bottom ? 0.12f : 0.18f);
-                material.SetFloat(
-                    "_ContactOffset",
-                    bottom ? 0.03f : 0.02f);
-                material.SetFloat(
-                    "_LakeClipEnabled",
-                    clipRiverUnderLake ? 1f : 0f);
-                material.SetVector(
-                    "_LakeClipCenter",
-                    new Vector4(-43f, 38f, 0f, 0f));
-                material.SetVector(
-                    "_LakeClipSize",
-                    new Vector4(17f, 12.5f, 0f, 0f));
-                if (cachedWaterFoamTexture == null)
-                {
-                    cachedWaterFoamTexture = CreateWaterFoamTexture(
-                        "Water Edge Foam",
-                        7,
-                        151);
-                }
-                material.SetTexture("_FoamTex", cachedWaterFoamTexture);
-            }
-            return material;
-        }
-
-        private static Texture2D CreateWaterFoamTexture(
-            string textureName,
-            int basePeriod,
-            int seed)
-        {
-            const int size = 128;
-            Texture2D texture = new Texture2D(
-                size,
-                size,
-                TextureFormat.RGBA32,
-                true);
-            texture.name = textureName;
-            texture.wrapMode = TextureWrapMode.Repeat;
-            texture.filterMode = FilterMode.Bilinear;
-            texture.anisoLevel = 8;
-            texture.mipMapBias = 0.1f;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float noise = TileableValueNoise(
-                        x,
-                        y,
-                        size,
-                        basePeriod,
-                        seed);
-                    float ripple = Mathf.Sin(
-                        x / (float)size * Mathf.PI * 12f
-                        + y / (float)size * Mathf.PI * 5f) * 0.5f + 0.5f;
-                    float foam = Mathf.Pow(
-                        Mathf.Clamp01(noise * 0.72f + ripple * 0.28f),
-                        1.4f);
-                    foam = Mathf.SmoothStep(0.25f, 0.92f, foam);
-                    texture.SetPixel(
-                        x,
-                        y,
-                        new Color(foam, foam, foam, 1f));
-                }
-            }
-
-            texture.Apply(true, false);
-            return texture;
-        }
 
         private static Texture2D CreateWaterNormalTexture(
             string textureName,
@@ -1680,6 +2049,7 @@ namespace MiniHelldivers
                 size,
                 size,
                 TextureFormat.RGBA32,
+                true,
                 true);
             texture.name = textureName;
             texture.wrapMode = TextureWrapMode.Repeat;
@@ -1718,8 +2088,8 @@ namespace MiniHelldivers
                         y,
                         new Color(
                             normal.x * 0.5f + 0.5f,
-                            normal.z * 0.5f + 0.5f,
                             normal.y * 0.5f + 0.5f,
+                            normal.z * 0.5f + 0.5f,
                             1f));
                 }
             }
@@ -1811,12 +2181,12 @@ namespace MiniHelldivers
             probe.timeSlicingMode =
                 UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
             probe.resolution = 128;
-            probe.size = new Vector3(138f, 44f, 138f);
+            probe.size = new Vector3(TerrainSize, 64f, TerrainSize);
             probe.intensity = 0.72f;
             probe.boxProjection = true;
         }
 
-        private static void BuildTerminidTerrain(Transform root, Terrain terrain)
+        private static IEnumerable<object> BuildTerminidTerrainSteps(Transform root, Terrain terrain)
         {
             Material rockMaterial = CreateGroundMaterial(
                 "terminid_rock_surface",
@@ -1824,13 +2194,17 @@ namespace MiniHelldivers
                 0.04f,
                 0.14f);
             System.Random random = new System.Random(2718);
-            for (int i = 0; i < 72; i++)
+            for (int i = 0; i < 360; i++)
             {
-                float x = (float)(random.NextDouble() * 116f - 58f);
-                float z = (float)(random.NextDouble() * 116f - 58f);
+                if (i % 8 == 0) yield return null;
+                float x = (float)(random.NextDouble() * (MapHalfExtent - 10f) * 2f - (MapHalfExtent - 10f));
+                float z = (float)(random.NextDouble() * (MapHalfExtent - 10f) * 2f - (MapHalfExtent - 10f));
+                int region = BattlefieldRegions.Dominant(MissionFaction.Terminids, new Vector2(x, z));
+                if (region != 1 && region != 2 && region != 4 && random.NextDouble() > .42) continue;
                 if (new Vector2(x, z + 10f).magnitude < 13f
                     || Mathf.Abs(x - RiverCenter(z)) < 7.6f
-                    || IsInsideLake(x, z, 18f, 13f))
+                    || IsInsideLake(x, z, 18f, 13f)
+                    || GetWaterDepth(new Vector3(x, 0f, z)) > 0.04f)
                 {
                     continue;
                 }
@@ -1854,13 +2228,17 @@ namespace MiniHelldivers
                 0f,
                 0.54f,
                 2.4f);
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 75; i++)
             {
-                float x = (float)(random.NextDouble() * 112f - 56f);
-                float z = (float)(random.NextDouble() * 112f - 56f);
+                if (i % 8 == 0) yield return null;
+                float x = (float)(random.NextDouble() * (MapHalfExtent - 12f) * 2f - (MapHalfExtent - 12f));
+                float z = (float)(random.NextDouble() * (MapHalfExtent - 12f) * 2f - (MapHalfExtent - 12f));
+                int region = BattlefieldRegions.Dominant(MissionFaction.Terminids, new Vector2(x, z));
+                if (region != 0 && region != 3 && region != 5 && random.NextDouble() > .18) continue;
                 if (new Vector2(x, z + 10f).magnitude < 14f
                     || Mathf.Abs(x - RiverCenter(z)) < 8.2f
-                    || IsInsideLake(x, z, 19f, 14f))
+                    || IsInsideLake(x, z, 19f, 14f)
+                    || GetWaterDepth(new Vector3(x, 0f, z)) > 0.04f)
                 {
                     continue;
                 }
@@ -1880,9 +2258,11 @@ namespace MiniHelldivers
             Material debrisMaterial = RuntimeAssets.GetMaterial("debris", new Color(0.22f, 0.22f, 0.18f), 0.35f, 0.32f);
             for (int i = 0; i < 12; i++)
             {
+                if (i % 8 == 0) yield return null;
                 float angle = i * 2.4f;
                 float x = Mathf.Sin(angle) * (18f + i * 2.2f);
                 float z = Mathf.Cos(angle) * (18f + i * 2.2f);
+                if (GetWaterDepth(new Vector3(x, 0f, z)) > 0.04f) continue;
                 Vector3 position = GetSurfacePoint(terrain, x, z, 0.55f);
                 GameObject crate = RuntimeAssets.ScenePrimitive(
                     "Supply Debris",
@@ -1895,10 +2275,11 @@ namespace MiniHelldivers
                     Random.Range(-7f, 7f),
                     angle * 31f,
                     Random.Range(-5f, 5f));
+                AddCoverDetails(crate, debrisMaterial, false);
             }
         }
 
-        private static void BuildAutomatonTerrain(Transform root, Terrain terrain)
+        private static IEnumerable<object> BuildAutomatonTerrainSteps(Transform root, Terrain terrain)
         {
             Material concrete = CreateGroundMaterial(
                 "automaton_concrete_surface",
@@ -1913,19 +2294,23 @@ namespace MiniHelldivers
             Material redGlow = RuntimeAssets.GetMaterial("automaton_red", new Color(1f, 0.08f, 0.015f), 0f, 0.58f, 4f);
             System.Random random = new System.Random(5914);
 
-            for (int i = 0; i < 44; i++)
+            for (int i = 0; i < 75; i++)
             {
-                float x = (float)(random.NextDouble() * 114f - 57f);
-                float z = (float)(random.NextDouble() * 114f - 57f);
+                if (i % 8 == 0) yield return null;
+                float x = (float)(random.NextDouble() * (MapHalfExtent - 10f) * 2f - (MapHalfExtent - 10f));
+                float z = (float)(random.NextDouble() * (MapHalfExtent - 10f) * 2f - (MapHalfExtent - 10f));
+                int region = BattlefieldRegions.Dominant(MissionFaction.Automatons, new Vector2(x, z));
+                if (region != 0 && region != 3 && region != 5 && random.NextDouble() > .45) continue;
                 if (new Vector2(x, z + 10f).magnitude < 15f
                     || Mathf.Abs(x - RiverCenter(z)) < 7.6f
-                    || IsInsideLake(x, z, 19f, 14f))
+                    || IsInsideLake(x, z, 19f, 14f)
+                    || GetWaterDepth(new Vector3(x, 0f, z)) > 0.04f)
                 {
                     continue;
                 }
 
                 float width = 2.5f + (float)random.NextDouble() * 4.7f;
-                float height = 1.4f + (float)random.NextDouble() * 4.4f;
+                float height = 2.4f + (float)random.NextDouble() * 5.4f;
                 float depth = 1.1f + (float)random.NextDouble() * 2.3f;
                 Vector3 surface = GetSurfacePoint(terrain, x, z, height * 0.5f);
                 GameObject block = RuntimeAssets.ScenePrimitive(
@@ -1939,6 +2324,7 @@ namespace MiniHelldivers
                     Random.Range(-4f, 4f),
                     (float)random.NextDouble() * 180f,
                     Random.Range(-3f, 3f));
+                block.GetComponent<MeshFilter>().sharedMesh = EnemyModelBuilder.ArmorPlate;
                 BuildRuinDetails(
                     root,
                     surface,
@@ -1968,11 +2354,35 @@ namespace MiniHelldivers
                 }
             }
 
+            Vector2[] factorySites = { new Vector2(84f, 12f), new Vector2(-87f, 14f),
+                new Vector2(92f, -85f), new Vector2(-93f, -92f), new Vector2(51f, 101f),
+                new Vector2(168f, 24f), new Vector2(-174f, 28f), new Vector2(184f, -170f),
+                new Vector2(-186f, -184f), new Vector2(102f, 202f) };
+            for (int i = 0; i < factorySites.Length; i++)
+            {
+                if (i % 8 == 0) yield return null;
+                Vector2 site = factorySites[i];
+                if (GetWaterDepth(new Vector3(site.x, 0f, site.y)) > 0.05f) continue;
+                // Ordinary storage obstacles are scenery, never factories or spawn objectives.
+                Transform tank = new GameObject("Abandoned Storage Tank Obstacle").transform;
+                tank.SetParent(root, false);
+                tank.position = GetSurfacePoint(terrain, site.x, site.y, 0f);
+                RuntimeAssets.Primitive("Storage Tank Body", PrimitiveType.Cylinder, tank,
+                    new Vector3(0f, 2.6f, 0f), new Vector3(3.8f, 2.6f, 3.8f), darkMetal, true);
+                RuntimeAssets.Primitive("Storage Tank Cap", PrimitiveType.Sphere, tank,
+                    new Vector3(0f, 5.1f, 0f), new Vector3(3.9f, 0.6f, 3.9f), concrete);
+                for (int ring = 0; ring < 3; ring++)
+                    RuntimeAssets.Primitive("Storage Tank Band", PrimitiveType.Cylinder, tank,
+                        new Vector3(0f, 0.5f + ring * 2f, 0f), new Vector3(3.95f, 0.08f, 3.95f), concrete);
+            }
+
             for (int i = 0; i < 14; i++)
             {
+                if (i % 8 == 0) yield return null;
                 float angle = i * 2.6f + 0.4f;
                 float x = Mathf.Sin(angle) * (19f + i);
                 float z = Mathf.Cos(angle) * (19f + i);
+                if (GetWaterDepth(new Vector3(x, 0f, z)) > 0.04f) continue;
                 Vector3 position = GetSurfacePoint(terrain, x, z, 0.62f);
                 GameObject barricade = RuntimeAssets.ScenePrimitive(
                     "Automaton Barricade",
@@ -1985,9 +2395,30 @@ namespace MiniHelldivers
                     0f,
                     angle * Mathf.Rad2Deg + 90f,
                     Random.Range(-3f, 3f));
+                AddCoverDetails(barricade, darkMetal, true);
             }
 
             BuildCliffSpires(root, terrain, true);
+        }
+
+        private static void AddCoverDetails(GameObject cover, Material material, bool barricade)
+        {
+            cover.GetComponent<MeshFilter>().sharedMesh = EnemyModelBuilder.ArmorPlate;
+            Material edge = RuntimeAssets.GetMaterial("cover_edge", new Color(0.31f, 0.34f, 0.33f), 0.65f, 0.3f);
+            Material marking = RuntimeAssets.GetMaterial("cover_hazard_markings", new Color(0.64f, 0.48f, 0.1f), 0.1f, 0.25f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                RuntimeAssets.Primitive("Cover Reinforcement", PrimitiveType.Cube, cover.transform,
+                    new Vector3(side * 0.34f, 0f, -0.51f), new Vector3(0.045f, 0.88f, 0.05f), edge);
+                RuntimeAssets.Primitive("Cover Fastener", PrimitiveType.Cylinder, cover.transform,
+                    new Vector3(side * 0.34f, 0.32f, -0.55f), new Vector3(0.022f, 0.015f, 0.022f), edge)
+                    .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+            if (barricade)
+                for (int strip = 0; strip < 5; strip++)
+                    RuntimeAssets.Primitive("Hazard Stripe", PrimitiveType.Cube, cover.transform,
+                        new Vector3(-0.28f + strip * 0.14f, 0.22f, -0.517f),
+                        new Vector3(0.065f, 0.09f, 0.014f), marking).transform.localRotation = Quaternion.Euler(0f, 0f, -25f);
         }
 
         private static void BuildCliffSpires(Transform root, Terrain terrain, bool mechanical)
@@ -2024,8 +2455,12 @@ namespace MiniHelldivers
             {
                 float x = locations[i].x;
                 float z = locations[i].y;
+                if (GetWaterDepth(new Vector3(x, 0f, z)) > 0.04f)
+                {
+                    continue;
+                }
                 float ground = GetSurfaceHeight(terrain, x, z);
-                float height = 5.5f + i * 0.75f;
+                float height = 3.5f + i * 0.4f;
                 GameObject spire = BuildRockObject(
                     root,
                     mechanical ? "Broken Fortification" : "Cliff Spire",
@@ -2232,6 +2667,7 @@ namespace MiniHelldivers
         private static void AddWall(Transform root, Vector3 position, Vector3 scale, Material material)
         {
             GameObject wall = RuntimeAssets.ScenePrimitive("Map Boundary", PrimitiveType.Cube, root, position, scale, material);
+            wall.GetComponent<Renderer>().enabled = false;
             wall.isStatic = true;
         }
 
@@ -2271,9 +2707,9 @@ namespace MiniHelldivers
                     GameObject fragment = BuildRockObject(
                         root,
                         "Rock Fragment",
-                        surfacePosition
-                            + offset
-                            + Vector3.up * fragmentSize * 0.38f,
+                        new Vector3(surfacePosition.x + offset.x,
+                            SampleDesignedHeight(surfacePosition.x + offset.x, surfacePosition.z + offset.z)
+                                + fragmentSize * 0.38f, surfacePosition.z + offset.z),
                         new Vector3(
                             fragmentSize * 1.35f,
                             fragmentSize * 0.68f,
@@ -2301,6 +2737,8 @@ namespace MiniHelldivers
             rock.transform.SetParent(root, false);
             rock.transform.position = position;
             rock.transform.localScale = scale;
+
+            if (EnvironmentArt.TryBuildRock(rock, seed, material, addCollider)) return rock;
 
             Mesh mesh = GetRockMesh(seed);
             MeshFilter filter = rock.AddComponent<MeshFilter>();
@@ -2445,7 +2883,7 @@ namespace MiniHelldivers
 
         private static void BuildDropPod(Transform root, Vector3 position, bool menu)
         {
-            GameObject pod = new GameObject(menu ? "Menu Drop Pod" : "Reinforcement Pod");
+            GameObject pod = new GameObject(menu ? "Menu Drop Pod" : "Abandoned Drop Pod Obstacle");
             pod.transform.SetParent(root, false);
             pod.transform.position = position;
 
@@ -2453,7 +2891,7 @@ namespace MiniHelldivers
             Material dark = RuntimeAssets.GetMaterial("pod_dark", new Color(0.055f, 0.065f, 0.06f), 0.8f, 0.42f);
             Material glow = RuntimeAssets.GetMaterial("pod_glow", new Color(0.82f, 0.93f, 0.42f), 0.1f, 0.55f, 3.5f);
 
-            RuntimeAssets.Primitive("Pod Body", PrimitiveType.Cylinder, pod.transform, new Vector3(0f, 2.2f, 0f), new Vector3(1.7f, 2.2f, 1.7f), hull);
+            RuntimeAssets.Primitive("Pod Body", PrimitiveType.Cylinder, pod.transform, new Vector3(0f, 2.2f, 0f), new Vector3(1.7f, 2.2f, 1.7f), hull, !menu);
             RuntimeAssets.Primitive("Pod Cap", PrimitiveType.Sphere, pod.transform, new Vector3(0f, 4.35f, 0f), new Vector3(1.85f, 0.7f, 1.85f), dark);
             RuntimeAssets.Primitive("Pod Base", PrimitiveType.Cylinder, pod.transform, new Vector3(0f, 0.15f, 0f), new Vector3(2.1f, 0.15f, 2.1f), dark);
             RuntimeAssets.Primitive("Pod Light", PrimitiveType.Cube, pod.transform, new Vector3(0f, 2.3f, -1.72f), new Vector3(0.8f, 0.16f, 0.1f), glow);

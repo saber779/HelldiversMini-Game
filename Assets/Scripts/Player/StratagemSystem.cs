@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace MiniHelldivers
@@ -7,11 +8,11 @@ namespace MiniHelldivers
     {
         public const string SequenceDisplay = "↑ → ↓ ↓ ↓";
         public const string SupplySequenceDisplay = "↓ ↓ ↑ ↑";
-        public const string TacticalSequenceDisplay = "← ↓ → ↑";
 
         public bool IsEnteringSequence { get; private set; }
         public bool BeaconEquipped { get; private set; }
         public bool ExtractionBeaconAvailable { get; private set; }
+        public Collider PlayerCollider { get { return player != null ? player.GetComponent<Collider>() : null; } }
         public int SequenceIndex { get; private set; }
         public StratagemType CurrentStratagem { get; private set; }
         public string ExtractionSequenceDisplay
@@ -20,20 +21,7 @@ namespace MiniHelldivers
         }
         public string CurrentSequenceDisplay
         {
-            get
-            {
-                switch (CurrentStratagem)
-                {
-                    case StratagemType.SupplyPod:
-                        return SupplySequenceDisplay;
-                    case StratagemType.TacticalWeapon:
-                        return TacticalSequenceDisplay;
-                    case StratagemType.ExtractionBeacon:
-                        return ExtractionSequenceDisplay;
-                    default:
-                        return SequenceDisplay;
-                }
-            }
+            get {return BuildSequenceDisplay(GetSequence(CurrentStratagem));}
         }
         public float CooldownRemaining { get; private set; }
         public float ActiveCountdown
@@ -56,7 +44,7 @@ namespace MiniHelldivers
             KeyCode.UpArrow,
             KeyCode.UpArrow
         };
-        private readonly KeyCode[] tacticalSequence =
+        private KeyCode[] tacticalSequence =
         {
             KeyCode.LeftArrow,
             KeyCode.DownArrow,
@@ -65,23 +53,55 @@ namespace MiniHelldivers
         };
         private readonly KeyCode[] extractionSequence = new KeyCode[5];
         private KeyCode[] activeSequence;
+        private readonly List<KeyCode> enteredDirections = new List<KeyCode>(8);
+        private readonly List<StratagemType> matchingStratagems = new List<StratagemType>(4);
+        private readonly List<StratagemType> equippedSupports = new List<StratagemType>();
+        private readonly Dictionary<StratagemType,KeyCode[]> supportSequences = new Dictionary<StratagemType,KeyCode[]>();
+        public IReadOnlyList<StratagemType> MatchingStratagems { get { return matchingStratagems; } }
+        public string SelectedTacticalSequenceDisplay { get { return BuildSequenceDisplay(tacticalSequence); } }
+
+        public string GetSequenceDisplay(StratagemType type)
+        {
+            return BuildSequenceDisplay(GetSequence(type));
+        }
+
+        public static string GetDisplayName(StratagemType type)
+        {
+            return SupportCatalog.Name(type);
+        }
+        public static string SequenceText(StratagemType type) {return BuildSequenceDisplay(SupportCatalog.Sequence(type));}
+
+        private KeyCode[] GetSequence(StratagemType type)
+        {
+            switch (type)
+            {
+                case StratagemType.SupplyPod: return supplySequence;
+                case StratagemType.TacticalWeapon: return tacticalSequence;
+                case StratagemType.ExtractionBeacon: return extractionSequence;
+                default: return supportSequences.TryGetValue(type,out var sequence) ? sequence : eagleSequence;
+            }
+        }
+
+        private void RefreshMatchingStratagems()
+        {
+            matchingStratagems.Clear();
+            foreach(StratagemType type in System.Enum.GetValues(typeof(StratagemType)))
+            {
+                if (type == StratagemType.ExtractionBeacon && !ExtractionBeaconAvailable) continue;
+                if(type!=StratagemType.SupplyPod && type!=StratagemType.TacticalWeapon && type!=StratagemType.ExtractionBeacon
+                    && !equippedSupports.Contains(type)) continue;
+                KeyCode[] sequence = GetSequence(type);
+                if (enteredDirections.Count > sequence.Length) continue;
+                bool matches = true;
+                for (int key = 0; key < enteredDirections.Count; key++)
+                    matches &= enteredDirections[key] == sequence[key];
+                if (matches) matchingStratagems.Add(type);
+            }
+        }
 
         private KeyCode[] ActiveSequence
         {
-            get
-            {
-                switch (CurrentStratagem)
-                {
-                    case StratagemType.SupplyPod:
-                        return supplySequence;
-                    case StratagemType.TacticalWeapon:
-                        return tacticalSequence;
-                    case StratagemType.ExtractionBeacon:
-                        return extractionSequence;
-                    default:
-                        return eagleSequence;
-                }
-            }
+            get {return GetSequence(CurrentStratagem);}
         }
 
         private PlayerController player;
@@ -92,6 +112,22 @@ namespace MiniHelldivers
         private GameObject heldBeacon;
         private EagleAirstrikeBeacon activeBeacon;
         private bool ctrlHeldLastFrame;
+        private StratagemType equippedPayload;
+        private bool throwQueued;
+
+        public void RestoreCooldown(float remaining)
+        {
+            CooldownRemaining = Mathf.Max(0f, remaining);
+        }
+
+        public void TransferDeploymentTo(StratagemSystem replacement)
+        {
+            replacement.CooldownRemaining = CooldownRemaining;
+            if (activeBeacon == null) return;
+            replacement.activeBeacon = activeBeacon;
+            activeBeacon.RebindOwner(replacement);
+            activeBeacon = null;
+        }
 
         public void Initialize(
             PlayerController owner,
@@ -103,6 +139,11 @@ namespace MiniHelldivers
             weapon = owner.Weapon;
             missionRoot = missionRootTransform;
             terrain = missionTerrain;
+            tacticalSequence = GameContent.GetTacticalSequence(owner.Loadout.Tactical);
+            equippedSupports.Clear();equippedSupports.AddRange(game.SelectedSupports);
+            foreach(StratagemType type in SupportCatalog.Offensive) supportSequences[type]=SupportCatalog.Sequence(type);
+            CurrentStratagem=equippedSupports.Count>0 ? equippedSupports[0] : StratagemType.SupplyPod;
+            RefreshMatchingStratagems();
         }
 
         private void Update()
@@ -113,6 +154,7 @@ namespace MiniHelldivers
             }
 
             CooldownRemaining = Mathf.Max(0f, CooldownRemaining - Time.deltaTime);
+            if(player.IsHandThrowing) return;
             bool ctrlHeld = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
 
             if (!IsEnteringSequence
@@ -125,6 +167,8 @@ namespace MiniHelldivers
                 IsEnteringSequence = true;
                 SequenceIndex = 0;
                 activeSequence = null;
+                enteredDirections.Clear();
+                RefreshMatchingStratagems();
             }
 
             if (IsEnteringSequence)
@@ -137,15 +181,14 @@ namespace MiniHelldivers
                 {
                     IsEnteringSequence = false;
                     SequenceIndex = 0;
+                    enteredDirections.Clear();
+                    RefreshMatchingStratagems();
                 }
             }
-            else if (BeaconEquipped
-                && Input.GetMouseButtonDown(0)
-                && !player.IsDiving
-                && CooldownRemaining <= 0f)
-            {
-                ThrowBeacon();
-            }
+            if (BeaconEquipped && Input.GetMouseButtonDown(0)) throwQueued = true;
+            // Completed sequences reserve their payload; later cooldowns cannot lock them.
+            // Queue clicks during a dive until the player recovers.
+            if (BeaconEquipped && throwQueued && !player.IsDiving) ThrowBeacon();
 
             ctrlHeldLastFrame = ctrlHeld;
         }
@@ -154,6 +197,11 @@ namespace MiniHelldivers
         {
             if (!BeaconEquipped || heldBeacon == null || !heldBeacon.activeSelf)
             {
+                return;
+            }
+            if (player.Avatar != null)
+            {
+                heldBeacon.transform.localRotation = Quaternion.identity;
                 return;
             }
 
@@ -169,69 +217,36 @@ namespace MiniHelldivers
 
         private void HandleSequenceInput()
         {
-            if (activeSequence == null)
-            {
-                if (TryBeginExtractionSequence())
-                {
-                    return;
-                }
-
-                if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W))
-                {
-                    CurrentStratagem = StratagemType.EagleAirstrike;
-                    activeSequence = eagleSequence;
-                }
-                else if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
-                {
-                    CurrentStratagem = StratagemType.SupplyPod;
-                    activeSequence = supplySequence;
-                }
-                else if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A))
-                {
-                    CurrentStratagem = StratagemType.TacticalWeapon;
-                    activeSequence = tacticalSequence;
-                }
-                else
-                {
-                    if (AnyStratagemKeyDown())
-                    {
-                        IsEnteringSequence = false;
-                    }
-                    return;
-                }
-            }
-
-            KeyCode expected = activeSequence[SequenceIndex];
-            if (IsSequenceKeyDown(expected))
-            {
-                SequenceIndex++;
-                if (SequenceIndex >= activeSequence.Length)
-                {
-                    CompleteSequence();
-                }
-                return;
-            }
-
-            if (AnyStratagemKeyDown() && !IsSequenceKeyDown(expected))
-            {
-                SequenceIndex = 0;
-            }
+            foreach (KeyCode direction in new[] { KeyCode.UpArrow, KeyCode.LeftArrow,
+                KeyCode.DownArrow, KeyCode.RightArrow })
+                if (IsSequenceKeyDown(direction)) { EnterDirection(direction); break; }
         }
 
-        private bool TryBeginExtractionSequence()
+        internal void EnterDirection(KeyCode direction)
         {
-            if (!ExtractionBeaconAvailable
-                || extractionSequence == null
-                || extractionSequence.Length == 0
-                || !IsSequenceKeyDown(extractionSequence[0]))
+            enteredDirections.Add(direction);
+            RefreshMatchingStratagems();
+            SequenceIndex = enteredDirections.Count;
+            if (matchingStratagems.Count == 0)
             {
-                return false;
+                enteredDirections.Clear();
+                SequenceIndex = 0;
+                activeSequence = null;
+                RefreshMatchingStratagems();
+                if (game != null && game.Hud != null) game.Hud.ShowBanner("指令错误，请重新输入", 0.8f);
+                return;
             }
-
-            CurrentStratagem = StratagemType.ExtractionBeacon;
-            activeSequence = extractionSequence;
-            SequenceIndex = 1;
-            return true;
+            // Shared prefixes remain ambiguous in both logic and HUD until a differing key arrives.
+            if (matchingStratagems.Count == 1)
+            {
+                CurrentStratagem = matchingStratagems[0];
+                activeSequence = GetSequence(CurrentStratagem);
+                if (SequenceIndex == activeSequence.Length)
+                {
+                    CompleteSequence();
+                    enteredDirections.Clear();
+                }
+            }
         }
 
         private static bool IsSequenceKeyDown(KeyCode expected)
@@ -255,45 +270,32 @@ namespace MiniHelldivers
             }
         }
 
-        private static bool AnyStratagemKeyDown()
-        {
-            return Input.GetKeyDown(KeyCode.UpArrow)
-                || Input.GetKeyDown(KeyCode.RightArrow)
-                || Input.GetKeyDown(KeyCode.DownArrow)
-                || Input.GetKeyDown(KeyCode.LeftArrow)
-                || Input.GetKeyDown(KeyCode.W)
-                || Input.GetKeyDown(KeyCode.D)
-                || Input.GetKeyDown(KeyCode.S)
-                || Input.GetKeyDown(KeyCode.A);
-        }
-
         public void EnableExtractionBeacon()
         {
-            for (int i = 0; i < extractionSequence.Length; i++)
+            // A completed code must not consume the prefix of another available call-in.
+            for (int attempt = 0; attempt < 32; attempt++)
             {
-                extractionSequence[i] = GetRandomDirection();
+                for (int i = 0; i < extractionSequence.Length; i++)
+                    extractionSequence[i] = GetRandomDirection();
+                bool conflict=HasPrefixConflict(extractionSequence,supplySequence) || HasPrefixConflict(extractionSequence,tacticalSequence);
+                foreach(StratagemType type in equippedSupports) conflict|=HasPrefixConflict(extractionSequence,GetSequence(type));
+                if(!conflict) break;
+                if (attempt == 31)
+                    for (int i = 0; i < extractionSequence.Length; i++) extractionSequence[i] = KeyCode.UpArrow;
             }
 
             ExtractionBeaconAvailable = true;
             CooldownRemaining = 0f;
             IsEnteringSequence = false;
-            SequenceIndex = 0;
-            activeSequence = null;
-            CurrentStratagem = StratagemType.ExtractionBeacon;
-
-            if (BeaconEquipped)
+            enteredDirections.Clear();
+            // Extraction becoming available must preserve a supply beacon already in the hand.
+            if (!BeaconEquipped)
             {
-                BeaconEquipped = false;
-                player.SetStratagemEquipped(false);
-                if (weapon != null)
-                {
-                    weapon.SetStratagemMode(false);
-                }
-                if (heldBeacon != null)
-                {
-                    heldBeacon.SetActive(false);
-                }
+                SequenceIndex = 0;
+                activeSequence = null;
+                CurrentStratagem = StratagemType.ExtractionBeacon;
             }
+            RefreshMatchingStratagems();
 
             if (game.Hud != null)
             {
@@ -301,6 +303,13 @@ namespace MiniHelldivers
                     "撤离指令  Ctrl + " + ExtractionSequenceDisplay,
                     6f);
             }
+        }
+
+        private static bool HasPrefixConflict(KeyCode[] first, KeyCode[] second)
+        {
+            for (int i = 0; i < Mathf.Min(first.Length, second.Length); i++)
+                if (first[i] != second[i]) return false;
+            return true;
         }
 
         private static KeyCode GetRandomDirection()
@@ -361,6 +370,8 @@ namespace MiniHelldivers
             }
             IsEnteringSequence = false;
             BeaconEquipped = true;
+            equippedPayload = CurrentStratagem;
+            throwQueued = false;
             SequenceIndex = activeSequence != null
                 ? activeSequence.Length
                 : ActiveSequence.Length;
@@ -382,7 +393,7 @@ namespace MiniHelldivers
                         readyText = "战术武器仓已就绪  |  左键投掷信标";
                         break;
                     default:
-                        readyText = "飞鹰空袭已就绪  |  左键投掷信标";
+                        readyText = SupportCatalog.Name(CurrentStratagem) + "已就绪  |  左键投掷信标";
                         break;
                 }
                 if (extraction)
@@ -395,7 +406,19 @@ namespace MiniHelldivers
 
         private void ThrowBeacon()
         {
+            if (!BeaconEquipped || player == null || player.IsDiving) return;
+            player.BeginHandThrow(heldBeacon.transform,ReleaseBeacon);
+        }
+
+        private void ReleaseBeacon(Vector3 origin)
+        {
+            Vector3 launchVelocity = weapon != null ? weapon.GetThrowLaunchVelocity()
+                : player.GetAimRay().direction * 16f;
+            EagleAirstrikeBeacon thrown = EagleAirstrikeBeacon.Throw(
+                missionRoot, origin, launchVelocity, this, terrain, equippedPayload);
+            activeBeacon = thrown;
             BeaconEquipped = false;
+            throwQueued = false;
             player.SetStratagemEquipped(false);
             if (weapon != null)
             {
@@ -405,23 +428,7 @@ namespace MiniHelldivers
             {
                 heldBeacon.SetActive(false);
             }
-            player.PlayBeaconThrowGesture();
 
-            Vector3 origin = player.transform.position
-                + Vector3.up * 1.45f
-                + player.transform.forward * 0.55f;
-            Ray aimRay = player.GetAimRay();
-            Vector3 launchVelocity = ThrowTrajectory.CalculateVelocityFromAim(
-                aimRay.direction,
-                15.5f);
-
-            activeBeacon = EagleAirstrikeBeacon.Throw(
-                missionRoot,
-                origin,
-                launchVelocity,
-                this,
-                terrain,
-                CurrentStratagem);
             if (game.Hud != null)
             {
                 game.Hud.ShowBanner("信标已投出，等待落地", 1.8f);
@@ -460,19 +467,20 @@ namespace MiniHelldivers
                     : new Color(0.15f, 0.8f, 1f);
             }
 
-            heldBeacon.transform.localPosition = new Vector3(0.04f, 0.02f, 0.16f);
+            heldBeacon.transform.localPosition = new Vector3(0.02f, -0.04f, 0.06f);
             heldBeacon.transform.localRotation = Quaternion.identity;
             heldBeacon.SetActive(true);
         }
 
         public void NotifyBeaconDestroyed(EagleAirstrikeBeacon beacon, bool strikeCompleted)
         {
-            if (activeBeacon == beacon)
-            {
-                activeBeacon = null;
-            }
+            // Ignore a previous beacon finishing during a different deployment.
+            if (beacon == null || activeBeacon != beacon) return;
+            activeBeacon = null;
+            if (beacon.PayloadType == StratagemType.ExtractionBeacon) return;
 
-            CooldownRemaining = strikeCompleted ? 22f : 8f;
+            CooldownRemaining = strikeCompleted ? beacon.PayloadType==StratagemType.SupplyPod || beacon.PayloadType==StratagemType.TacticalWeapon
+                ? 22f : SupportCatalog.Cooldown(beacon.PayloadType) : 8f;
             if (strikeCompleted && game != null && game.Hud != null)
             {
                 string completionText;
@@ -485,10 +493,10 @@ namespace MiniHelldivers
                         completionText = "战术武器仓已投放";
                         break;
                     default:
-                        completionText = "飞鹰空袭完成";
+                        completionText = SupportCatalog.Name(beacon.PayloadType)+"完成";
                         break;
                 }
-                game.Hud.ShowBanner(completionText + "  |  战备冷却 22 秒", 2.2f);
+                game.Hud.ShowBanner(completionText + "  |  战备冷却 "+Mathf.CeilToInt(CooldownRemaining)+" 秒", 2.2f);
             }
         }
 
@@ -503,7 +511,8 @@ namespace MiniHelldivers
                 return;
             }
 
-            activeBeacon = beacon;
+            // Do not replace the current deployment with an old landing callback.
+            if (activeBeacon == null) activeBeacon = beacon;
         }
     }
 
@@ -521,6 +530,14 @@ namespace MiniHelldivers
         private Terrain terrain;
         private bool landed;
         private bool strikeStarted;
+        private Vector3 strikeHeading;
+
+        public void RebindOwner(StratagemSystem replacement)
+        {
+            owner = replacement;
+            if (sphereCollider != null && replacement.PlayerCollider != null)
+                Physics.IgnoreCollision(sphereCollider, replacement.PlayerCollider, true);
+        }
 
         public static EagleAirstrikeBeacon Throw(
             Transform parent,
@@ -538,11 +555,12 @@ namespace MiniHelldivers
             collider.radius = 0.09f;
             Rigidbody rigidbody = root.AddComponent<Rigidbody>();
             rigidbody.mass = 0.7f;
-            rigidbody.drag = 0.12f;
+            rigidbody.drag = 0.08f;
             rigidbody.angularDrag = 0.4f;
             rigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rigidbody.velocity = launchVelocity;
             rigidbody.angularVelocity = Random.onUnitSphere * 7f;
+            if (owner.PlayerCollider != null) Physics.IgnoreCollision(collider, owner.PlayerCollider, true);
 
             bool extraction = stratagemType == StratagemType.ExtractionBeacon;
             Color beaconColor = extraction
@@ -568,6 +586,8 @@ namespace MiniHelldivers
             light.intensity = 1.8f;
 
             EagleAirstrikeBeacon beacon = root.AddComponent<EagleAirstrikeBeacon>();
+            Vector3 heading=launchVelocity;heading.y=0f;
+            beacon.strikeHeading=heading.sqrMagnitude>.01f ? heading.normalized : Vector3.forward;
             beacon.body = rigidbody;
             beacon.sphereCollider = collider;
             beacon.beaconLight = light;
@@ -621,16 +641,16 @@ namespace MiniHelldivers
             }
 
             landed = true;
-            Countdown = PayloadType == StratagemType.EagleAirstrike
+            Countdown = PayloadType != StratagemType.SupplyPod && PayloadType != StratagemType.TacticalWeapon && PayloadType != StratagemType.ExtractionBeacon
                 ? 7f
                 : PayloadType == StratagemType.ExtractionBeacon ? 0f : 5f;
-            body.isKinematic = true;
             body.velocity = Vector3.zero;
+            body.isKinematic = true;
             sphereCollider.enabled = false;
             Vector3 position = transform.position;
             position.y = MissionBuilder.GetSurfaceHeight(terrain, position.x, position.z) + 0.16f;
             transform.position = position;
-            transform.rotation = Quaternion.identity;
+            transform.rotation = Quaternion.LookRotation(strikeHeading);
             if (owner != null)
             {
                 owner.NotifyBeaconLanded(this);
@@ -645,9 +665,7 @@ namespace MiniHelldivers
                     return;
                 }
                 GameManager.Instance.Hud.ShowBanner(
-                    PayloadType == StratagemType.EagleAirstrike
-                        ? "信标已落地  |  飞鹰空袭 7 秒"
-                        : "信标已落地  |  支援仓 5 秒",
+                    "信标已落地  |  "+SupportCatalog.Name(PayloadType)+"  "+Countdown+" 秒",
                     2.2f);
             }
         }
@@ -686,7 +704,14 @@ namespace MiniHelldivers
                 yield break;
             }
 
-            Vector3 lateral = Vector3.Cross(Vector3.up, transform.forward).normalized;
+            if(PayloadType!=StratagemType.EagleAirstrike)
+            {
+                yield return SupportStrike.Execute(PayloadType,transform.parent,transform.position,strikeHeading,terrain);
+                if(owner!=null) owner.NotifyBeaconDestroyed(this,true);
+                Destroy(gameObject);yield break;
+            }
+            SupportFlyover.Spawn(transform.parent,transform.position,strikeHeading);
+            Vector3 lateral = Vector3.Cross(Vector3.up, strikeHeading).normalized;
             if (lateral.sqrMagnitude < 0.01f)
             {
                 lateral = Vector3.right;
@@ -713,13 +738,16 @@ namespace MiniHelldivers
     [DisallowMultipleComponent]
     public sealed class EagleBomb : MonoBehaviour
     {
-        private const float BlastRadius = 7f;
-        private const float BlastDamage = 760f;
+        private float blastRadius = 7f;
+        private float blastDamage = 760f;
+        private bool leavesFire;
 
         private Vector3 target;
         private Material material;
 
         public static void Spawn(Transform parent, Vector3 target)
+        {Spawn(parent,target,7f,760f);}
+        public static void Spawn(Transform parent,Vector3 target,float radius,float damage,bool fire=false,bool heavy=false)
         {
             GameObject root = new GameObject("Eagle Bomb");
             root.transform.SetParent(parent, false);
@@ -745,10 +773,14 @@ namespace MiniHelldivers
             EagleBomb bomb = root.AddComponent<EagleBomb>();
             bomb.target = target;
             bomb.material = material;
+            bomb.blastRadius=radius;bomb.blastDamage=damage;bomb.leavesFire=fire;
+            if(heavy) root.transform.localScale=Vector3.one*2.5f;
+            light.shadows=LightShadows.None;light.range=4f;light.intensity=.8f;
         }
 
         private void Update()
         {
+            if(GameManager.Instance==null || GameManager.Instance.State!=GameState.Playing) return;
             transform.position = Vector3.MoveTowards(
                 transform.position,
                 target,
@@ -762,11 +794,13 @@ namespace MiniHelldivers
 
         private void Explode()
         {
-            RuntimeEffects.Explosion(transform.position, new Color(1f, 0.42f, 0.04f), 5.2f);
+            RuntimeEffects.Explosion(transform.position, new Color(1f, 0.42f, 0.04f), Mathf.Min(12f,blastRadius*.75f));
             RuntimeEffects.Explosion(
                 transform.position + Vector3.up * 0.6f,
                 new Color(0.22f, 0.25f, 0.2f),
-                4.1f);
+                Mathf.Min(9f,blastRadius*.55f));
+            if(leavesFire) AreaHazard.Spawn(transform.parent,transform.position,AreaHazardType.Fire,7f,12f);
+            DestructibleCover.DamageBlast(transform.parent,transform.position,blastRadius,blastDamage);
 
             EnemyController[] enemies = EnemyController.Active.ToArray();
             for (int i = 0; i < enemies.Length; i++)
@@ -779,14 +813,14 @@ namespace MiniHelldivers
 
                 Vector3 offset = enemy.Position + Vector3.up * 0.6f - transform.position;
                 float distance = offset.magnitude;
-                if (distance > BlastRadius)
+                if (distance > blastRadius)
                 {
                     continue;
                 }
 
-                float falloff = Mathf.Lerp(1f, 0.32f, distance / BlastRadius);
+                float falloff = Mathf.Lerp(1f, 0.32f, distance / blastRadius);
                 enemy.TakeDamage(
-                    BlastDamage * falloff,
+                    blastDamage * falloff,
                     enemy.Position + Vector3.up * 0.6f,
                     offset.normalized,
                     ArmorClass.Heavy);
@@ -799,8 +833,8 @@ namespace MiniHelldivers
                 {
                     nest.TryDestroyByExplosion(
                         transform.position,
-                        6.5f,
-                        BlastDamage);
+                        blastRadius*.93f,
+                        blastDamage);
                 }
             }
 
@@ -810,9 +844,9 @@ namespace MiniHelldivers
             if (player != null && player.IsAlive && !player.IsDiving)
             {
                 float distance = Vector3.Distance(player.transform.position + Vector3.up, transform.position);
-                if (distance < BlastRadius * 0.52f)
+                if (distance < blastRadius * 0.52f)
                 {
-                    player.TakeDamage(Mathf.Lerp(48f, 8f, distance / (BlastRadius * 0.52f)));
+                    player.TakeDamage(Mathf.Lerp(blastRadius>12f ? 95f : 48f, 8f, distance / (blastRadius * 0.52f)));
                 }
             }
 

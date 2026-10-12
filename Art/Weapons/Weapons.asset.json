@@ -1,0 +1,173 @@
+{
+  "PrimaryLiberator": {
+    "editable_parts": 59,
+    "triangles": 5860,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimaryPunisher": {
+    "editable_parts": 68,
+    "triangles": 6768,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimaryDiligence": {
+    "editable_parts": 59,
+    "triangles": 5764,
+    "muzzle_forward_metres": 1.12,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimaryScorcher": {
+    "editable_parts": 72,
+    "triangles": 7264,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "SecondaryPeacemaker": {
+    "editable_parts": 27,
+    "triangles": 2404,
+    "muzzle_forward_metres": 0.4,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "SecondaryRedeemer": {
+    "editable_parts": 27,
+    "triangles": 2404,
+    "muzzle_forward_metres": 0.4,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "SecondarySenator": {
+    "editable_parts": 20,
+    "triangles": 1632,
+    "muzzle_forward_metres": 0.4,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "SecondaryVerdict": {
+    "editable_parts": 27,
+    "triangles": 2404,
+    "muzzle_forward_metres": 0.4,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalMachineGun": {
+    "editable_parts": 56,
+    "triangles": 5328,
+    "muzzle_forward_metres": 1.04,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalLaserCannon": {
+    "editable_parts": 72,
+    "triangles": 7264,
+    "muzzle_forward_metres": 1.04,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalArcThrower": {
+    "editable_parts": 74,
+    "triangles": 7352,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalFlamethrower": {
+    "editable_parts": 64,
+    "triangles": 6192,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalRailgun": {
+    "editable_parts": 72,
+    "triangles": 7264,
+    "muzzle_forward_metres": 1.12,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalAutocannon": {
+    "editable_parts": 56,
+    "triangles": 5328,
+    "muzzle_forward_metres": 1.04,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalGrenadeLauncher": {
+    "editable_parts": 54,
+    "triangles": 5240,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalAntiMaterielRifle": {
+    "editable_parts": 61,
+    "triangles": 5852,
+    "muzzle_forward_metres": 1.12,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalHeavyMachineGun": {
+    "editable_parts": 65,
+    "triangles": 6268,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalRecoillessRifle": {
+    "editable_parts": 65,
+    "triangles": 6428,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalCommando": {
+    "editable_parts": 68,
+    "triangles": 6576,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  }
+}

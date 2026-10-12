@@ -1,0 +1,191 @@
+{
+  "IndustrialFactory": {
+    "parts": 277,
+    "triangles": [
+      30904,
+      13596,
+      4940
+    ],
+    "source": "Art\\Environment\\Landmarks\\IndustrialFactory.blend",
+    "surface": "2048 original worn metal / organic membrane PBR"
+  },
+  "TerminidNest": {
+    "parts": 152,
+    "triangles": [
+      15508,
+      6821,
+      2479
+    ],
+    "source": "Art\\Environment\\Landmarks\\TerminidNest.blend",
+    "surface": "2048 original worn metal / organic membrane PBR"
+  },
+  "PheromoneCaller": {
+    "added_parts": 27,
+    "bones_preserved": 27,
+    "near_triangles": 18112,
+    "far_triangles": 5433,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "BileSpewer": {
+    "added_parts": 15,
+    "bones_preserved": 27,
+    "near_triangles": 12640,
+    "far_triangles": 3792,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Charger": {
+    "added_parts": 29,
+    "bones_preserved": 21,
+    "near_triangles": 16668,
+    "far_triangles": 5000,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "BroodCommander": {
+    "added_parts": 29,
+    "bones_preserved": 31,
+    "near_triangles": 18888,
+    "far_triangles": 5666,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Hulk": {
+    "added_parts": 33,
+    "bones_preserved": 15,
+    "near_triangles": 12764,
+    "far_triangles": 3828,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Devastator": {
+    "added_parts": 33,
+    "bones_preserved": 15,
+    "near_triangles": 9884,
+    "far_triangles": 2964,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Titan": {
+    "added_parts": 5,
+    "bones_preserved": 21,
+    "near_triangles": 11808,
+    "far_triangles": 3540,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Hunter": {
+    "added_parts": 5,
+    "bones_preserved": 29,
+    "near_triangles": 12688,
+    "far_triangles": 3805,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Stalker": {
+    "added_parts": 5,
+    "bones_preserved": 29,
+    "near_triangles": 12688,
+    "far_triangles": 3806,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Shrieker": {
+    "added_parts": 5,
+    "bones_preserved": 29,
+    "near_triangles": 12688,
+    "far_triangles": 3806,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Warrior": {
+    "added_parts": 5,
+    "bones_preserved": 31,
+    "near_triangles": 13036,
+    "far_triangles": 3910,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "HiveGuard": {
+    "added_parts": 5,
+    "bones_preserved": 31,
+    "near_triangles": 14092,
+    "far_triangles": 4227,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  },
+  "Berserker": {
+    "added_parts": 4,
+    "bones_preserved": 15,
+    "near_triangles": 12972,
+    "far_triangles": 3891,
+    "continuous_neck": true,
+    "actions_preserved": [
+      "Idle",
+      "Walk",
+      "Attack",
+      "Call"
+    ]
+  }
+}
