@@ -1,0 +1,4 @@
+WARNING: Ignoring unsupported header information in HDR: GAMMA=1.
+   at: load_image (modules/hdr/image_loader_hdr.cpp:47)
+WARNING: Ignoring unsupported header information in HDR: PRIMARIES=0 0 0 0 0 0 0 0.
+   at: load_image (modules/hdr/image_loader_hdr.cpp:47)

@@ -34,9 +34,25 @@ namespace MiniHelldivers
         private EnemyKind kind;
         private float gaitPhase, idlePhase, motionBlend, attackBlend, shotKick;
         private float bodyPitch, bodyRoll;
+        private Vector3 previousVelocity, filteredAcceleration;
+        private float previousYaw, turnBank;
+        private bool velocityInitialized;
         private EnemySkeletalAnimation skeletal;
         private Vector3 hitImpulse;
         private float callProgress = -1f;
+        private float alertProgress,smoothedAlert;
+        private bool guarding;
+        private float guardWeight, guardVelocity;
+        private float rangedWindup = -1f, suppressionWeight;
+        private float specialProgress=-1f;
+        internal void SetSpecialProgress(float value){specialProgress=value;}
+        private bool suppressed;
+        internal float SuppressionWeight { get { return suppressionWeight; } }
+        internal void SetCombatFeedback(float windup, bool underSuppression)
+        { rangedWindup = windup; suppressed = underSuppression; }
+        internal float GuardWeight { get { return guardWeight; } }
+        internal void SetGuarding(bool active) { guarding = active; }
+        internal void SetAlertProgress(float progress){alertProgress=Mathf.Clamp01(progress);}
         private float wheelTravel;
         private Quaternion[] deathJoints, deathHips, deathKnees;
         private static readonly RaycastHit[] groundHits = new RaycastHit[16];
@@ -124,37 +140,55 @@ namespace MiniHelldivers
         internal void Tick(Vector3 localVelocity, float deltaTime, bool inCombat, bool firing,
             float attackProgress, int special, bool stunned, Terrain terrain, bool groundFeet)
         {
-            if (root == null) return;
+            if (root == null || deltaTime <= 0f) return;
             float dt = Mathf.Min(deltaTime, 0.4f);
             bool organic = GameContent.GetEnemyFaction(kind) == MissionFaction.Terminids;
             bool giant = kind == EnemyKind.Titan || kind == EnemyKind.Charger || kind == EnemyKind.Hulk;
             bool flying = kind == EnemyKind.Shrieker || kind == EnemyKind.Gunship;
             float speed = new Vector2(localVelocity.x, localVelocity.z).magnitude;
+            float headingYaw=root.parent!=null ? root.parent.eulerAngles.y : root.eulerAngles.y;
+            if(!velocityInitialized)
+            { previousVelocity=localVelocity;previousYaw=headingYaw;velocityInitialized=true; }
+            Vector3 acceleration=Vector3.ClampMagnitude((localVelocity-previousVelocity)/Mathf.Max(.001f,dt),24f);
+            previousVelocity=localVelocity;
+            filteredAcceleration=Vector3.Lerp(filteredAcceleration,acceleration,1f-Mathf.Exp(-dt*8f));
+            float yawRate=Mathf.Clamp(Mathf.DeltaAngle(previousYaw,headingYaw)/Mathf.Max(.001f,dt),-220f,220f);
+            previousYaw=headingYaw;
+            turnBank=Mathf.Lerp(turnBank,Mathf.Clamp(-yawRate*.012f,giant ? -1.2f : -2.6f,giant ? 1.2f : 2.6f),1f-Mathf.Exp(-dt*7f));
             motionBlend = Mathf.Lerp(motionBlend, stunned ? 0f : Mathf.Clamp01(speed / (giant ? 3f : 2.8f)), 1f - Mathf.Exp(-dt * 10f));
             // Distance-based cadence stops foot cycling when a unit is stationary or obstructed.
-            float strideLength = giant ? 2.2f : organic ? .95f : 1.35f;
+            float strideLength = giant ? 2.2f : kind==EnemyKind.BroodCommander || kind==EnemyKind.HiveGuard ? 1.15f
+                : kind==EnemyKind.Hunter || kind==EnemyKind.Stalker ? .88f : organic ? .95f : 1.35f;
             gaitPhase += speed * dt / strideLength * Mathf.PI * 2f;
             wheelTravel += speed * dt / 0.215f * Mathf.Rad2Deg;
             idlePhase += dt;
+            smoothedAlert=Mathf.Lerp(smoothedAlert,alertProgress,1f-Mathf.Exp(-dt*7f));
             shotKick = Mathf.MoveTowards(shotKick, 0f, dt * 6f);
             float windup = attackProgress >= 0f ? PoseMath.Envelope(attackProgress, 0.48f, 0.56f) : 0f;
             float strike = attackProgress >= 0f ? PoseMath.Envelope(Mathf.InverseLerp(0.48f, 1f, attackProgress), 0.22f, 0.38f) : 0f;
             attackBlend = Mathf.Lerp(attackBlend, windup, 1f - Mathf.Exp(-dt * 18f));
+            float suppressionTarget = suppressed && !stunned && attackProgress < 0f && callProgress < 0f ? 1f : 0f;
+            suppressionWeight = Mathf.Lerp(suppressionWeight, suppressionTarget, 1f - Mathf.Exp(-dt * 11f));
+            float charge = rangedWindup >= 0f && !stunned ? Mathf.SmoothStep(0f, 1f, rangedWindup) : 0f;
+            float guardTarget = guarding && !stunned && attackProgress < 0f && !firing && callProgress < 0f
+                && (kind == EnemyKind.HiveGuard || kind == EnemyKind.Devastator) ? 1f : 0f;
+            guardWeight = Mathf.SmoothDamp(guardWeight, guardTarget, ref guardVelocity, .14f, Mathf.Infinity, dt);
             float crouch = special == 1 ? 1f : special == 3 ? 0.45f : 0f;
             float pitch = organic ? -attackBlend * 9f + strike * 14f : attackBlend * -7f + strike * 11f;
             pitch += special == 2 ? (organic ? 12f : 7f) : -crouch * 7f;
-            bodyPitch = Mathf.Lerp(bodyPitch, pitch + motionBlend * (organic ? 2f : 4f), 1f - Mathf.Exp(-dt * 12f));
-            bodyRoll = Mathf.Lerp(bodyRoll, Mathf.Sin(gaitPhase) * motionBlend * (organic ? 1.3f : 2.2f), 1f - Mathf.Exp(-dt * 12f));
+            float inertiaPitch=stunned ? 0f : Mathf.Clamp(filteredAcceleration.z*.09f,-1.8f,1.8f);
+            bodyPitch = Mathf.Lerp(bodyPitch, pitch + motionBlend * (organic ? 2f : 4f)+inertiaPitch, 1f - Mathf.Exp(-dt * 12f));
+            bodyRoll = Mathf.Lerp(bodyRoll, (Mathf.Sin(gaitPhase) * (organic ? 1.3f : 2.2f)+turnBank) * motionBlend, 1f - Mathf.Exp(-dt * 12f));
             root.localRotation = Quaternion.Euler(bodyPitch, 0f, bodyRoll);
             BodyOffset = new Vector3(0f, Mathf.Sin(gaitPhase * 2f) * (organic ? 0.014f : 0.025f) * motionBlend
                 - crouch * (giant ? 0.12f : 0.065f) + (flying ? Mathf.Sin(idlePhase * 3f) * 0.05f : 0f), strike * (organic ? 0.075f : 0.025f));
 
             if (UsesAuthoredAnimations)
             {
-                float authoredAttack = attackProgress >= 0f ? attackProgress : firing ? 0.38f
+                float authoredAttack = attackProgress >= 0f ? attackProgress : rangedWindup >= 0f ? .08f + .30f * charge : firing ? 0.38f
                     : shotKick > 0.001f ? 0.64f+(1f-shotKick)*0.35f : -1f;
                 skeletal.Sample(motionBlend, gaitPhase / (Mathf.PI * 2f), idlePhase,
-                    authoredAttack, callProgress, dt);
+                    authoredAttack, callProgress, dt,special>0 ? specialProgress>=0?specialProgress:special==1?.20f:special==2?.5f:.85f : -1f);
             }
             hitImpulse = Vector3.Lerp(hitImpulse, Vector3.zero, 1f-Mathf.Exp(-dt*13f));
 
@@ -222,9 +256,35 @@ namespace MiniHelldivers
                     else if (joint.Role == EnemyJointRole.Wing || joint.Role == EnemyJointRole.Antenna || joint.Role == EnemyJointRole.AntennaTip
                         || joint.Role == EnemyJointRole.Abdomen) angles = Vector3.zero;
                     else if (joint.Role == EnemyJointRole.Jaw) angles = new Vector3(0f, joint.Side*shotKick*18f, 0f);
-                    else if (joint.Role == EnemyJointRole.Head) angles = new Vector3(-shotKick*3f, 0f, organic ? 0f : -bodyRoll*0.7f);
+                    else if (joint.Role == EnemyJointRole.Head) angles = new Vector3(-shotKick*3f-smoothedAlert*(inCombat?0f:6f),
+                        !inCombat?Mathf.Sin(idlePhase*1.3f)*smoothedAlert*8f:0f, organic ? 0f : -bodyRoll*0.7f);
                     else if (joint.Role == EnemyJointRole.Turret) angles = new Vector3(-shotKick*5f,0f,0f);
                 }
+                // Shielding is visible on the actual skeleton, layered after the
+                // authored walk. Attacks/calls take priority and smoothly release it.
+                if (kind == EnemyKind.HiveGuard)
+                {
+                    if (joint.Role == EnemyJointRole.Head) angles += new Vector3(12f, 0f, 0f) * guardWeight;
+                    else if (joint.Role == EnemyJointRole.Arm) angles += new Vector3(-13f, -joint.Side * 9f, 0f) * guardWeight;
+                    else if (joint.Role == EnemyJointRole.Forearm) angles += new Vector3(-18f, 0f, 0f) * guardWeight;
+                }
+                else if (kind == EnemyKind.Devastator && joint.Side < 0)
+                {
+                    if (joint.Role == EnemyJointRole.Arm) angles += new Vector3(-10f, 12f, -5f) * guardWeight;
+                    else if (joint.Role == EnemyJointRole.Forearm) angles += new Vector3(-22f, 0f, 0f) * guardWeight;
+                }
+                // Physical preparation and defensive flinches layer over the sampled
+                // bones without changing the navigation root or the firing cadence.
+                if (joint.Role == EnemyJointRole.Head)
+                    angles += new Vector3((organic ? -9f : -4f) * charge + suppressionWeight * 11f, 0f, 0f);
+                else if (joint.Role == EnemyJointRole.Chest || joint.Role == EnemyJointRole.Spine || joint.Role == EnemyJointRole.Thorax)
+                    angles += new Vector3(-charge * (organic ? 6f : 3f) + suppressionWeight * 7f, 0f, 0f);
+                else if (joint.Role == EnemyJointRole.Jaw)
+                    angles += new Vector3(0f, joint.Side * charge * 14f, 0f);
+                else if (joint.Role == EnemyJointRole.Arm && !organic)
+                    angles += new Vector3(-charge * 5f + suppressionWeight * 8f, -joint.Side * suppressionWeight * 5f, 0f);
+                else if (joint.Role == EnemyJointRole.Antenna)
+                    angles += new Vector3(-charge * 7f - suppressionWeight * 8f, 0f, 0f);
                 Quaternion basis = UsesAuthoredAnimations ? joint.Bone.localRotation : joint.Rest;
                 if (joint.ModelAxes)
                 {
@@ -240,7 +300,8 @@ namespace MiniHelldivers
                 leg.Hip.localRotation = leg.HipRest;
                 leg.Knee.localRotation = leg.KneeRest;
                 float phase = Mathf.Repeat((gaitPhase + leg.Phase) / (Mathf.PI * 2f), 1f);
-                const float stance = 0.62f;
+                float stance = giant ? .69f : leg.Mechanical ? .64f
+                    : kind==EnemyKind.Hunter || kind==EnemyKind.Stalker ? .57f : .62f;
                 float travel = phase < stance ? Mathf.Lerp(1f, -1f, phase / stance)
                     : Mathf.Lerp(-1f, 1f, Mathf.SmoothStep(0f, 1f, (phase - stance) / (1f - stance)));
                 float lift = phase < stance ? 0f : Mathf.Sin((phase - stance) / (1f - stance) * Mathf.PI);

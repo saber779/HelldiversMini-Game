@@ -37,7 +37,9 @@ namespace MiniHelldivers.Editor
                     paths[bone.name] = AnimationUtility.CalculateTransformPath(bone, model.transform);
                 string folder = "Assets/Resources/Enemies/Animations/" + kind;
                 Directory.CreateDirectory(folder); AssetDatabase.Refresh();
-                foreach (string action in Actions)
+                var actions=new List<string>(Actions);
+                if(EliteEnemyAssets.Special(kind) && File.Exists("Assets/Animations/Enemies/Source/"+kind+"/Special.fbx"))actions.Add("Special");
+                foreach (string action in actions)
                 {
                     string sourcePath = "Assets/Animations/Enemies/Source/" + kind + "/" + action + ".fbx";
                     AnimationClip source = Array.Find(AssetDatabase.LoadAllAssetsAtPath(sourcePath), a => a is AnimationClip

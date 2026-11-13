@@ -376,6 +376,8 @@ namespace MiniHelldivers.Editor
         {
             Require(scenarioGrip < 0.16f && scenarioRear < 0.03f && scenarioAim < 5f,
                 previousScenario + " failed grip/muzzle: " + scenarioGrip + "/" + scenarioRear + "/" + scenarioAim + gripDiagnostics);
+            if(previousScenario=="Aim" || previousScenario.StartsWith("Weapon ") && player.Weapon.CurrentSlot!=WeaponSlot.Secondary)
+                Require(scenarioGrip<.02f,"Aiming support hand missed handguard "+previousScenario+" "+scenarioGrip+gripDiagnostics);
             if (previousScenario == "WalkLeft" || previousScenario == "WalkRight" || previousScenario == "WalkBackward")
                 Require(player.Avatar.ActionAnimation.CurrentAction == previousScenario, "Directional clip mismatch: "
                     + previousScenario + " / " + player.Avatar.ActionAnimation.CurrentAction);

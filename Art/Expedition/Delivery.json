@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-11",
+  "checksPassed": 15,
+  "nativeWindowsPassed": true,
+  "nativeMissionDeployment": true,
+  "archive": "Releases\\HelldiversMini-Windows-x64-2026.11.11-expedition.zip",
+  "files": 145,
+  "bytes": 220526971,
+  "sha256": "b0f2da2b1fa533e4101ae14394e30c723319b69310109f449c5009dcb794f61a",
+  "builtAssemblyMatchesArchive": true,
+  "testArchiveRestored": true,
+  "diffCheckPassed": true,
+  "publishedToGitHub": false
+}

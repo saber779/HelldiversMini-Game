@@ -1,0 +1,12 @@
+{
+  "material_maker": "1.7",
+  "krita": "6.0.4",
+  "blender": "5.2.2 LTS",
+  "unity": "2022.3.62f3c1",
+  "export_runtime": {
+    "version": "Godot 4.7 stable",
+    "source": "https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_win64.exe.zip",
+    "sha256": "02a5312236f4e0209c78bcb2f52135b1963e6b8888c873c9cee81459e60bcd71",
+    "archive_crc": "PASS"
+  }
+}

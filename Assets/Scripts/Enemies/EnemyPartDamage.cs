@@ -211,7 +211,8 @@ namespace MiniHelldivers
                 skin.Variant=EnemyPartGeometry.Acquire(skin.Geometry,destroyedMask);
                 skin.Renderer.sharedMesh=skin.Variant.Mesh;
             }
-            RuntimeEffects.Impact(point,-direction,mechanical?new Color(1f,.52f,.12f):new Color(.45f,.66f,.07f));
+            ShootingEffects effects=enemy.GetComponentInParent<ShootingEffects>();
+            if(effects!=null) effects.PartBreak(point,-direction,mechanical);
         }
 
         internal bool IsSocketFunctional(int socketIndex)

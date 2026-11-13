@@ -1,0 +1,308 @@
+{
+  "name": "NestChitin",
+  "type": "graph",
+  "label": "NestChitin",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "parameters": {},
+  "nodes": [
+    {
+      "name": "Macro",
+      "type": "perlin",
+      "parameters": {
+        "scale_x": 16,
+        "scale_y": 5,
+        "iterations": 5,
+        "persistence": 0.56
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": -650,
+        "y": -220
+      }
+    },
+    {
+      "name": "Pores",
+      "type": "perlin",
+      "parameters": {
+        "scale_x": 64,
+        "scale_y": 64,
+        "iterations": 3,
+        "persistence": 0.5
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": -650,
+        "y": 180
+      }
+    },
+    {
+      "name": "Strata",
+      "type": "voronoi",
+      "parameters": {
+        "scale_x": 32,
+        "scale_y": 10,
+        "stretch_x": 1,
+        "stretch_y": 1,
+        "randomness": 0.86,
+        "intensity": 1
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": -650,
+        "y": 0
+      }
+    },
+    {
+      "name": "Erosion",
+      "type": "warp",
+      "parameters": {
+        "amount": 0.12,
+        "eps": 0.035,
+        "mode": 0
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": -390,
+        "y": -40
+      }
+    },
+    {
+      "name": "Relief",
+      "type": "blend",
+      "parameters": {
+        "amount": 0.22,
+        "blend_type": 0
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": -160,
+        "y": 0
+      }
+    },
+    {
+      "name": "SurfaceColor",
+      "type": "colorize",
+      "parameters": {
+        "gradient": {
+          "type": "Gradient",
+          "interpolation": 1,
+          "points": [
+            {
+              "pos": 0.0,
+              "r": 0.12,
+              "g": 0.065,
+              "b": 0.025,
+              "a": 1
+            },
+            {
+              "pos": 0.5,
+              "r": 0.31,
+              "g": 0.18,
+              "b": 0.065,
+              "a": 1
+            },
+            {
+              "pos": 1.0,
+              "r": 0.48,
+              "g": 0.34,
+              "b": 0.14,
+              "a": 1
+            }
+          ]
+        }
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": 70,
+        "y": -230
+      }
+    },
+    {
+      "name": "Roughness",
+      "type": "colorize",
+      "parameters": {
+        "gradient": {
+          "type": "Gradient",
+          "interpolation": 1,
+          "points": [
+            {
+              "pos": 0.0,
+              "r": 0.5900000000000001,
+              "g": 0.5900000000000001,
+              "b": 0.5900000000000001,
+              "a": 1
+            },
+            {
+              "pos": 1.0,
+              "r": 0.75,
+              "g": 0.75,
+              "b": 0.75,
+              "a": 1
+            }
+          ]
+        }
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": 70,
+        "y": 10
+      }
+    },
+    {
+      "name": "CreviceAO",
+      "type": "colorize",
+      "parameters": {
+        "gradient": {
+          "type": "Gradient",
+          "interpolation": 1,
+          "points": [
+            {
+              "pos": 0.0,
+              "r": 0.72,
+              "g": 0.72,
+              "b": 0.72,
+              "a": 1
+            },
+            {
+              "pos": 1.0,
+              "r": 1,
+              "g": 1,
+              "b": 1,
+              "a": 1
+            }
+          ]
+        }
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": 70,
+        "y": 230
+      }
+    },
+    {
+      "name": "Normal",
+      "type": "normal_map",
+      "parameters": {
+        "amount": 0.19,
+        "size": 2,
+        "param0": 11,
+        "param1": 0.99,
+        "param2": 0,
+        "param3": 0,
+        "param4": 1
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": 300,
+        "y": 350
+      }
+    },
+    {
+      "name": "Material",
+      "type": "material",
+      "parameters": {
+        "size": 11,
+        "metallic": 0,
+        "roughness": 1,
+        "normal": 1,
+        "depth_scale": 0.035,
+        "ao": 1,
+        "albedo_color": {
+          "type": "Color",
+          "r": 1,
+          "g": 1,
+          "b": 1,
+          "a": 1
+        }
+      },
+      "seed_int": 7725,
+      "node_position": {
+        "x": 580,
+        "y": -160
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from_port": 1,
+      "to_port": 0,
+      "to": "Erosion",
+      "from": "Strata"
+    },
+    {
+      "from_port": 0,
+      "to_port": 1,
+      "to": "Erosion",
+      "from": "Macro"
+    },
+    {
+      "from_port": 0,
+      "to_port": 0,
+      "to": "Relief",
+      "from": "Pores"
+    },
+    {
+      "from_port": 0,
+      "to_port": 1,
+      "to": "Relief",
+      "from": "Erosion"
+    },
+    {
+      "from_port": 0,
+      "to_port": 0,
+      "to": "SurfaceColor",
+      "from": "Relief"
+    },
+    {
+      "from_port": 0,
+      "to_port": 0,
+      "to": "Roughness",
+      "from": "Relief"
+    },
+    {
+      "from_port": 0,
+      "to_port": 0,
+      "to": "CreviceAO",
+      "from": "Erosion"
+    },
+    {
+      "from_port": 0,
+      "to_port": 0,
+      "to": "Normal",
+      "from": "Relief"
+    },
+    {
+      "from_port": 0,
+      "to_port": 0,
+      "to": "Material",
+      "from": "SurfaceColor"
+    },
+    {
+      "from_port": 0,
+      "to_port": 2,
+      "to": "Material",
+      "from": "Roughness"
+    },
+    {
+      "from_port": 0,
+      "to_port": 4,
+      "to": "Material",
+      "from": "Normal"
+    },
+    {
+      "from_port": 0,
+      "to_port": 5,
+      "to": "Material",
+      "from": "CreviceAO"
+    },
+    {
+      "from_port": 0,
+      "to_port": 6,
+      "to": "Material",
+      "from": "Relief"
+    }
+  ]
+}

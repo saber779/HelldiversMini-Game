@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
-    public sealed class EnemySpawner : MonoBehaviour
+    public sealed partial class EnemySpawner : MonoBehaviour
     {
         public PlayerController Player { get { return context != null ? context.Player : null; } }
         public int AliveEnemies
@@ -66,11 +66,25 @@ namespace MiniHelldivers
         private bool waveInProgress;
         private bool initialPopulation;
         private float nextWaveAllowed, nextDirectorUpdate;
-        private float sustainedCombatSeconds, recoveryUntil, nextHearingReport;
+        private float recoveryUntil, nextHearingReport;
+        private readonly EncounterRhythm rhythm = new EncounterRhythm();
+        private float warningReady, nextThreatCue;
+        private bool waveWarning;
+        internal EncounterBeat EncounterBeat {get {return rhythm.Beat;}}
+        internal bool HasIncomingWave {get {return waveWarning;}}
         private readonly List<EnemyController> hearingNeighbours = new List<EnemyController>(96);
+        private readonly List<EnemyController> suppressionNeighbours = new List<EnemyController>(32);
+        private float nextSuppressionReport;
         public bool IsRecoveryPeriod { get { return Time.time < recoveryUntil; } }
         public float RecoverySeconds { get { return Mathf.Max(0f, recoveryUntil - Time.time); } }
+        internal void GrantRecovery(float seconds)
+        {
+            recoveryUntil=Mathf.Max(recoveryUntil,Time.time+Mathf.Clamp(seconds,0f,30f));
+            waveWarning=false;
+            encounterActive=false;
+        }
         internal EnemyCombatCoordinator Combat { get; private set; }
+        internal EnemyNavigation Navigation { get; private set; }
         private readonly Queue<float> spawnTimes = new Queue<float>();
         public const float SpawnWindowSeconds = 300f;
         public int SpawnSlotsAvailable { get { return Mathf.Max(0, MaxAlive - AliveEnemies); } }
@@ -111,7 +125,7 @@ namespace MiniHelldivers
             float best=float.MaxValue;
             foreach(NestObjective source in context.Nests)
             {
-                if(source==null || source.IsDestroyed || sourceCooldowns.TryGetValue(source,out float ready) && Time.time<ready) continue;
+                if(source==null || !source.CanSpawnEnemies || sourceCooldowns.TryGetValue(source,out float ready) && Time.time<ready) continue;
                 float distance=(source.SpawnPosition-point).sqrMagnitude;
                 if(distance<best) { best=distance; nearest=source; }
             }
@@ -129,9 +143,16 @@ namespace MiniHelldivers
             {
                 for(int member=0;member<count && SpawnSlotsAvailable>0;member++)
                 {
-                    if(source==null || source.IsDestroyed || IsRecoveryPeriod || Player==null || !Player.IsAlive
+                    if(source==null || !source.CanSpawnEnemies || IsRecoveryPeriod || Player==null || !Player.IsAlive
                         || NearbyEnemies>=NearbyPopulationTarget) break;
-                    if(SpawnFromObjective(source,ChoosePatrolKind(member)) && lastSpawned!=null)
+                    EnemyKind kind=ChoosePatrolKind(member);
+                    if(context.Frontier!=null && Faction==MissionFaction.Terminids)
+                    {
+                        if(member==0 && context.Frontier.Stage>=FrontierStage.Upload && DifficultyLevel>=3)kind=EnemyKind.BileSpewer;
+                        else if(member==0 && DifficultyLevel>=2)kind=EnemyKind.HiveGuard;
+                        else if(member==count-1 && DifficultyLevel>=2)kind=EnemyKind.Hunter;
+                    }
+                    if(SpawnFromObjective(source,kind) && lastSpawned!=null)
                     { lastSpawned.OrderObjectiveAssault(destination); spawned++; }
                     yield return new WaitForSeconds(RandomRange(.65f,1.15f));
                 }
@@ -170,7 +191,7 @@ namespace MiniHelldivers
             {
                 int count = 0;
                 foreach (NestObjective source in context.Nests)
-                    if (source != null && !source.IsDestroyed) count++;
+                    if (source != null && source.CanSpawnEnemies) count++;
                 return count;
             }
         }
@@ -204,6 +225,7 @@ namespace MiniHelldivers
             difficulty = spec;
             Faction = context.Faction;
             Combat = new EnemyCombatCoordinator(this);
+            Navigation = new EnemyNavigation(context.Terrain);
             RandomSeed = System.Guid.NewGuid().GetHashCode();
             random = new System.Random(RandomSeed);
             if (!deferPatrols) BuildPatrolSectors();
@@ -230,11 +252,26 @@ namespace MiniHelldivers
         {
             if (context == null || context.Game == null || context.Game.State != GameState.Playing
                 || Player == null || !Player.IsAlive) return;
+            Navigation?.Tick();
             if(Time.time<nextDirectorUpdate) return;
             UpdateDirector(.25f); nextDirectorUpdate=Time.time+.25f;
+            if(waveWarning)
+            {
+                if(encounterSource==null || !encounterSource.CanSpawnEnemies || IsRecoveryPeriod
+                    || NearbyEnemies>=NearbyPopulationTarget)
+                {waveWarning=false;encounterActive=false;nextWaveTime=Time.time+RandomRange(10f,18f);return;}
+                if(Time.time<warningReady)return;
+            }
             if (ActiveSpawnSources == 0 || Time.time < nextWaveTime || waveInProgress || AliveEnemies >= MaxAlive
                 || NearbyEnemies >= NearbyPopulationTarget) return;
+            if(!waveWarning && !IsRecoveryPeriod && !initialPopulation && combatPressure>.18f && SelectEncounter()
+                && (encounterCenter-Player.transform.position).sqrMagnitude<200f*200f)
+            {
+                waveWarning=true;encounterActive=true;warningReady=Time.time+RandomRange(5f,8f);
+                AnnounceThreat(encounterCenter);return;
+            }
             if(!TryBeginReinforcementWave()) return;
+            waveWarning=false;
             WaveCount++;
             // Quiet patrol encounters and combat reinforcements have different pacing.
             float interval = GetCurrentSpawnInterval() * Mathf.Lerp(1.65f, 1f, combatPressure);
@@ -250,22 +287,46 @@ namespace MiniHelldivers
                     && (enemy.Position - Player.transform.position).sqrMagnitude < 80f * 80f) engaged++;
             float desired = Mathf.Clamp01(engaged / 12f + (Time.time - lastGunfireTime < 6f ? 0.3f : 0f));
             combatPressure = Mathf.MoveTowards(combatPressure, desired, deltaTime * (desired > combatPressure ? 0.12f : 0.055f));
-            if (!IsRecoveryPeriod)
-            {
-                bool busy = engaged >= (Faction == MissionFaction.Terminids ? 7 : 5) && combatPressure >= .45f;
-                sustainedCombatSeconds = Mathf.Max(0f, sustainedCombatSeconds + deltaTime * (busy ? 1f : -.6f));
-                float threshold = Mathf.Lerp(66f, 44f, Mathf.InverseLerp(1f, 5f, DifficultyLevel));
-                if (sustainedCombatSeconds >= threshold)
-                {
-                    recoveryUntil = Time.time + RandomRange(15f, 24f)
-                        * Mathf.Lerp(1.2f, .85f, Mathf.InverseLerp(1f, 5f, DifficultyLevel));
-                    sustainedCombatSeconds = 0f;
-                }
-            }
+            bool extraction=context.Mission!=null && context.Mission.Phase==MissionPhase.ExtractionReady;
+            float respite=rhythm.Tick(deltaTime,engaged,Time.time-lastGunfireTime<4f,
+                Player.Health/Mathf.Max(1f,Player.MaxHealth),DifficultyLevel,IsRecoveryPeriod,waveWarning,extraction);
+            if(respite>0f)GrantRecovery(respite);
             if (IsRecoveryPeriod) return;
             if (Time.time < nextSectorCheck || waveInProgress || AliveEnemies >= MaxAlive) return;
             nextSectorCheck = Time.time + RandomRange(5f, 14f);
             ReplenishWorldPatrol();
+        }
+
+        private static readonly string[] ThreatDirections={"北","东北","东","东南","南","西南","西","西北"};
+        internal void ReportBulletPass(Vector3 from,Vector3 to,float strength)
+        {
+            if(strength<=0f || Time.time<nextSuppressionReport || Combat==null)return;
+            Vector3 segment=to-from;float length=segment.magnitude;if(length<.02f)return;
+            nextSuppressionReport=Time.time+.045f;
+            GetNeighbours((from+to)*.5f,suppressionNeighbours,Mathf.Min(80f,length*.5f+2f));
+            int affected=0;
+            foreach(var enemy in suppressionNeighbours)
+            {
+                if(enemy==null || enemy.IsDead || !enemy.CanUseRangedWeapon)continue;
+                Vector3 target=enemy.Position+Vector3.up*.8f;
+                Vector3 closest=from+segment*Mathf.Clamp01(Vector3.Dot(target-from,segment)/(length*length));
+                Vector3 gap=target-closest;
+                if(gap.sqrMagnitude>1.4f*1.4f || !Combat.TrySightProbe())continue;
+                if(Physics.Raycast(closest,gap.normalized,out RaycastHit hit,gap.magnitude,~0,QueryTriggerInteraction.Ignore)
+                    && hit.collider.GetComponentInParent<EnemyController>()!=enemy)continue;
+                enemy.SuppressFromNearMiss(strength);
+                if(++affected>=3)break;
+            }
+        }
+
+        private void AnnounceThreat(Vector3 origin)
+        {
+            if(Time.time<nextThreatCue)return;
+            nextThreatCue=Time.time+18f;
+            Vector3 offset=origin-Player.transform.position;
+            float bearing=Mathf.Repeat(Mathf.Atan2(offset.x,offset.z)*Mathf.Rad2Deg+22.5f,360f);
+            context.Game.Hud?.ShowBanner(ThreatDirections[(int)(bearing/45f)]+"侧发现敌方增援动向 · 留意出怪口",3.5f);
+            CombatAudio.Play(context.Root,Faction==MissionFaction.Terminids?"bug_call":"robot_call",origin,.5f,2);
         }
 
         public void ReportGunfire(Vector3 position, float damage)
@@ -336,7 +397,7 @@ namespace MiniHelldivers
             int eligible = 0;
             foreach (PatrolSector sector in patrolSectors)
             {
-                if (sector.Source == null || sector.Source.IsDestroyed || Time.time < sector.NextArrival
+                if (sector.Source == null || !sector.Source.CanSpawnEnemies || Time.time < sector.NextArrival
                     || sourceCooldowns.TryGetValue(sector.Source, out float ready) && Time.time < ready
                     || CountNearbyEnemies(sector.Source.SpawnPosition, 32f) >= 8) continue;
                 if (random.Next(++eligible) == 0) chosen = sector;
@@ -518,13 +579,14 @@ namespace MiniHelldivers
 
         private IEnumerator SpawnWave()
         {
-            encounterActive = SelectEncounter();
+            if(!encounterActive || encounterSource==null || !encounterSource.CanSpawnEnemies)encounterActive = SelectEncounter();
             if (!encounterActive) { FinishReinforcementWave(); yield break; }
             int budget = Mathf.RoundToInt(GetCurrentWaveBudget() * Mathf.Lerp(0.65f, 1f, combatPressure));
             int spawned = 0;
             int attempts = 0;
             while (budget > 0 && SpawnSlotsAvailable > 0 && NearbyEnemies < NearbyPopulationTarget && attempts++ < 60)
             {
+                if(IsRecoveryPeriod || Player==null || !Player.IsAlive)break;
                 EnemyKind kind = ChooseWaveKind(budget);
                 int cost = KindCost(kind);
                 if (cost > budget && spawned > 0)
@@ -636,7 +698,7 @@ namespace MiniHelldivers
             float totalWeight = 0f;
             foreach (NestObjective source in context.Nests)
             {
-                if (source == null || source.IsDestroyed
+                if (source == null || !source.CanSpawnEnemies
                     || sourceCooldowns.TryGetValue(source, out float ready) && Time.time < ready) continue;
                 float distance = (source.SpawnPosition - Player.transform.position).sqrMagnitude;
                 if (distance > 12f * 12f)
@@ -657,7 +719,7 @@ namespace MiniHelldivers
         private bool SpawnAtGroupEdge(EnemyKind kind)
         {
             if (!encounterActive) encounterActive = SelectEncounter();
-            if (!encounterActive || encounterSource == null || encounterSource.IsDestroyed) return false;
+            if (!encounterActive || encounterSource == null || !encounterSource.CanSpawnEnemies) return false;
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 if (!SpawnFromObjective(encounterSource, kind)) continue;
@@ -675,7 +737,7 @@ namespace MiniHelldivers
 
         internal bool SpawnFromObjective(NestObjective objective, EnemyKind kind)
         {
-            if (objective == null || objective.IsDestroyed) return false;
+            if (objective == null || !objective.CanSpawnEnemies) return false;
             for (int attempt = 0; attempt < 6; attempt++)
                 if (SpawnNear(objective.SpawnPosition, kind, 2f, Faction == MissionFaction.Terminids ? 7f : 4f))
                 {
@@ -688,6 +750,7 @@ namespace MiniHelldivers
 
         internal bool ReserveReinforcementCall(EnemyController caller)
         {
+            if (caller != null && DefenceDisrupted(caller.Position)) return false;
             if (caller == null || caller.IsDead || caller.Faction != Faction || AliveEnemies >= MaxAlive
                 || initialPopulation || waveInProgress || IsRecoveryPeriod || Time.time < nextWaveAllowed
                 || Time.time < nextCallTime || ActiveSpawnSources == 0
@@ -706,6 +769,7 @@ namespace MiniHelldivers
         {
             if (reservedCaller != caller || caller == null || caller.IsDead || caller.IsStunned
                 || Time.time > callReservationUntil || ActiveSpawnSources == 0) return false;
+            if(DefenceDisrupted(caller.Position)){reservedCaller=null;return false;}
             if(!TryBeginReinforcementWave()) {reservedCaller=null;return false;}
             reservedCaller = null;
             nextCallTime = Time.time + RandomRange(65f, 100f);
@@ -724,7 +788,19 @@ namespace MiniHelldivers
             return true;
         }
 
-        private IEnumerator SpawnCalledBreach(Vector3 destination)
+        internal bool RequestExtractionAssault(Vector3 destination)
+        {
+            if(context==null || context.Frontier==null || context.Game.State!=GameState.Playing || Player==null || !Player.IsAlive
+                || ActiveSpawnSources==0 || NearbyEnemies>=NearbyPopulationTarget || !TryBeginReinforcementWave())return false;
+            WaveCount++;
+            if(Faction==MissionFaction.Terminids)StartCoroutine(SpawnBreach(destination,true));
+            else StartCoroutine(SpawnCalledFactorySquad(destination));
+            return true;
+        }
+
+        private IEnumerator SpawnCalledBreach(Vector3 destination) {return SpawnBreach(destination,false);}
+
+        private IEnumerator SpawnBreach(Vector3 destination,bool extraction)
         {
             Vector2 offset = UnityEngine.Random.insideUnitCircle.normalized * RandomRange(17f, 26f);
             Vector3 breach = destination + new Vector3(offset.x, 0f, offset.y);
@@ -732,11 +808,13 @@ namespace MiniHelldivers
             if (float.IsNaN(breach.x)) {FinishReinforcementWave();yield break;}
             RuntimeEffects.PheromoneSmoke(breach, 8f, true);
             yield return new WaitForSeconds(2f);
-            int count = random.Next(5, 9 + DifficultyLevel);
+            int count = extraction ? random.Next(4,7) : random.Next(5, 9 + DifficultyLevel);
             for (int i = 0; i < count && AliveEnemies < MaxAlive; i++)
             {
                 Vector2 scatter = UnityEngine.Random.insideUnitCircle * 4f;
-                if (SpawnEnemy(breach + new Vector3(scatter.x, 0f, scatter.y), ChoosePatrolKind(i), false, true))
+                EnemyKind kind=extraction && i==0 && DifficultyLevel>=3 ? EnemyKind.BileSpewer
+                    : extraction && i==count-1 && DifficultyLevel>=2 ? EnemyKind.Hunter : ChoosePatrolKind(i);
+                if (SpawnEnemy(breach + new Vector3(scatter.x, 0f, scatter.y), kind, false, true))
                     lastSpawned.Investigate(destination);
                 yield return new WaitForSeconds(RandomRange(0.35f, 0.8f));
             }
@@ -748,13 +826,13 @@ namespace MiniHelldivers
             yield return new WaitForSeconds(2.5f);
             NestObjective nearest = null; float best = float.MaxValue;
             foreach (NestObjective source in context.Nests)
-                if (source != null && !source.IsDestroyed && (source.SpawnPosition - destination).sqrMagnitude < best)
+                if (source != null && source.CanSpawnEnemies && (source.SpawnPosition - destination).sqrMagnitude < best)
                 { best = (source.SpawnPosition - destination).sqrMagnitude; nearest = source; }
             if (nearest == null) {FinishReinforcementWave();yield break;}
             int count = random.Next(3, 6 + DifficultyLevel / 2);
             for (int i = 0; i < count && AliveEnemies < MaxAlive; i++)
             {
-                if (nearest == null || nearest.IsDestroyed) {FinishReinforcementWave();yield break;}
+                if (nearest == null || !nearest.CanSpawnEnemies) {FinishReinforcementWave();yield break;}
                 if (SpawnFromObjective(nearest, ChoosePatrolKind(i))) lastSpawned.Investigate(destination);
                 yield return new WaitForSeconds(RandomRange(0.7f, 1.2f));
             }
@@ -920,8 +998,11 @@ namespace MiniHelldivers
 
         public void NotifyEnemyKilled(EnemyController enemy)
         {
+            context?.Expedition?.EnemyCleared(enemy);
             if (Combat != null) Combat.ReleaseFire(enemy);
             InvalidateSpatialCache();
         }
+        internal bool DefenceDisrupted(Vector3 point)
+        { return context != null && context.Expedition != null && context.Expedition.DefenceDisrupted(point); }
     }
 }

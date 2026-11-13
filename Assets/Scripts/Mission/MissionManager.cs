@@ -21,6 +21,13 @@ namespace MiniHelldivers
         public MissionType Type { get { return context!=null ? context.Type : MissionType.Demolition; } }
         public int CompletedOperations { get { int count=0;if(context!=null)foreach(var op in context.Operations)if(op.IsComplete)count++;return count; } }
         public int OperationCount { get { return context!=null ? context.Operations.Count : 0; } }
+        public FrontierOperation Frontier { get { return context!=null ? context.Frontier : null; } }
+        public FieldEventDirector Events {get{return context!=null?context.Events:null;}}
+        public FieldExpedition Expedition { get { return context != null ? context.Expedition : null; } }
+        public bool EarlyExtraction { get; private set; }
+        public bool MainObjectiveComplete { get { return context != null && (context.Type == MissionType.Demolition
+            ? destroyedNests >= context.Nests.Count : context.Frontier != null ? context.Frontier.MainComplete : CompletedOperations >= context.Operations.Count); } }
+        public float EarlyExtractionWait { get; private set; }
 
         public void RestorePlayerCallIns()
         {
@@ -41,6 +48,16 @@ namespace MiniHelldivers
             presentation.Initialize(context);
             CombatExplosionEffects.Get(context.Root);
             RuntimeVisualPool.Get(context.Root);
+            context.Frontier?.BeginPresentation();
+            context.Events=context.Root.gameObject.GetComponent<FieldEventDirector>() ?? context.Root.gameObject.AddComponent<FieldEventDirector>();
+            context.Events.Initialize(context,System.Guid.NewGuid().GetHashCode());
+            context.Expedition = context.Root.gameObject.AddComponent<FieldExpedition>();
+            context.Expedition.Initialize(context);
+            if(context.Frontier==null)
+            {
+                var score=context.Root.GetComponent<OperationMusic>() ?? context.Root.gameObject.AddComponent<OperationMusic>();
+                score.Initialize(context);
+            }
             objectiveDirty=true;
             UpdateObjectiveText();
         }
@@ -63,7 +80,9 @@ namespace MiniHelldivers
             {
                 return;
             }
-            TickInteractions(player,Time.deltaTime,Input.GetKey(KeyCode.E));
+            TickInteractions(player,Time.deltaTime,GameSettings.Held(GameAction.Interact) && !context.Game.FieldInterfaceOpen);
+            context.Events?.Tick(Time.deltaTime);
+            context.Expedition?.Tick(Time.deltaTime);
             AnimateExtractionMarker();
             if(objectiveDirty || Time.time>=nextObjectiveRefresh)
             {
@@ -74,15 +93,17 @@ namespace MiniHelldivers
 
         internal void TickInteractions(PlayerController player,float deltaTime,bool holdingInteract)
         {
+            if (context.Game.State != GameState.Playing || player == null || !player.IsAlive || deltaTime <= 0) return;
+            holdingInteract &= !context.Game.FieldInterfaceOpen;
             FindSupplyTarget(player,out SupplyPod supply,out TacticalWeaponPod weaponPod,out float supplyDistance);
             MissionOperation terminal=null;
-            if(Phase==MissionPhase.FieldOperations)
+            if(Phase==MissionPhase.FieldOperations || EarlyExtraction)
             {
                 float nearest=supplyDistance;
                 foreach(MissionOperation op in context.Operations)
                 {
                     float distance=Vector3.Distance(player.transform.position,op.InteractionPosition);
-                    if(!op.IsComplete && op.RequiresInteraction && distance<=3.8f && distance<nearest)
+                    if(!op.IsComplete && op.IsAvailable && op.RequiresInteraction && distance<=3.8f && distance<nearest)
                     {terminal=op;nearest=distance;}
                 }
             }
@@ -90,6 +111,11 @@ namespace MiniHelldivers
             extractionOffset.y=0f;
             bool extractionConsumesInput=Phase==MissionPhase.ExtractionReady && extractionBeacon!=null
                 && extractionOffset.sqrMagnitude<=20.25f;
+            if (EarlyExtraction && (Phase==MissionPhase.ExtractionCode || Phase==MissionPhase.ExtractionReady))
+            {
+                foreach (var op in context.Operations) if (!op.IsComplete) op.Tick(player,deltaTime,op==terminal && !extractionConsumesInput && holdingInteract);
+                context.Frontier?.Tick(deltaTime);
+            }
 
             switch (Phase)
             {
@@ -109,7 +135,8 @@ namespace MiniHelldivers
                         if(op.Tick(player,deltaTime,op==terminal && holdingInteract) && !op.IsComplete
                             && (op==terminal || !op.RequiresInteraction))
                             context.Game.Hud?.SetInteraction(op.Prompt,op.InteractionProgress);
-                    if(CompletedOperations>=context.Operations.Count)BeginExtractionCountdown();
+                    context.Frontier?.Tick(deltaTime);
+                    if(context.Frontier!=null ? context.Frontier.MainComplete : CompletedOperations>=context.Operations.Count)BeginExtractionCountdown();
                     break;
 
                 case MissionPhase.ExtractionReady:
@@ -119,7 +146,15 @@ namespace MiniHelldivers
 
             // One E press belongs to the nearest interaction. Automatic uploads
             // continue independently; extraction takes priority inside its beacon.
-            TickSupplyInteractions(player,supply,weaponPod,terminal==null && !extractionConsumesInput,deltaTime,holdingInteract);
+            FieldEvent fieldEvent=context.Events!=null?context.Events.Current:null;
+            float fieldDistance = fieldEvent != null && !fieldEvent.IsComplete ? Vector3.Distance(player.transform.position,fieldEvent.transform.position) : float.MaxValue;
+            bool expeditionSelected = context.Expedition != null && context.Expedition.TickInteractions(player,deltaTime,
+                holdingInteract,terminal == null && !extractionConsumesInput ? Mathf.Min(supplyDistance,fieldDistance) : 0f);
+            bool eventSelected=fieldEvent!=null && !fieldEvent.IsComplete && terminal==null && !extractionConsumesInput
+                && !expeditionSelected && Vector3.Distance(player.transform.position,fieldEvent.transform.position)<Mathf.Min(3.8f,supplyDistance);
+            if(fieldEvent!=null && fieldEvent.Tick(player,deltaTime,eventSelected && holdingInteract) && eventSelected)
+                context.Game.Hud?.SetInteraction(fieldEvent.Prompt,fieldEvent.Progress);
+            TickSupplyInteractions(player,supply,weaponPod,terminal==null && !extractionConsumesInput && !eventSelected && !expeditionSelected,deltaTime,holdingInteract);
         }
 
         private void TickPacing()
@@ -131,9 +166,10 @@ namespace MiniHelldivers
             float target=Mathf.Clamp01(engaged/(context.Faction==MissionFaction.Automatons ? 7f : 14f));
             CombatIntensity=Mathf.Lerp(CombatIntensity,target,.22f);
             if(IsRecoveryWindow) PacingText="敌方增援暂缓  ·  可趁机补给";
+            else if(context.Spawner!=null && context.Spawner.HasIncomingWave) PacingText="发现增援动向  ·  留意来袭方向";
             else if(CombatIntensity>.68f) PacingText="持续交战  ·  留意侧翼与呼援";
             else if(CombatIntensity>.2f) PacingText="敌群警戒  ·  利用掩体移动";
-            else PacingText="巡逻区域  ·  观察地形再推进";
+            else PacingText=context.Events!=null && context.Events.Status.Length>0 ? context.Events.Status : "巡逻区域  ·  观察地形再推进";
         }
 
         private static void FindSupplyTarget(PlayerController player,out SupplyPod nearest,
@@ -218,9 +254,11 @@ namespace MiniHelldivers
 
         public void NotifyNestDestroyed(NestObjective nest)
         {
+            context.Expedition?.SourceCleared(nest);
             destroyedNests++;
             objectiveDirty=true;
             CombatAudio.Play(context.Root,"objective_complete",nest.Position,.6f,3);
+            context.Spawner?.GrantRecovery(12f);
             if (context.Game != null && context.Game.Hud != null)
             {
                 context.Game.Hud.ShowBanner(
@@ -293,6 +331,17 @@ namespace MiniHelldivers
             }
         }
 
+        public bool RequestEarlyExtraction()
+        {
+            if (context == null || context.Game.State != GameState.Playing || context.Player == null || !context.Player.IsAlive
+                || Phase == MissionPhase.ExtractionCode || Phase == MissionPhase.ExtractionReady) return false;
+            EarlyExtraction = !MainObjectiveComplete; EarlyExtractionWait = EarlyExtraction ? 25f : 0f;
+            Phase = MissionPhase.ExtractionCode; objectiveDirty = true; extractionStandTimer = 0f;
+            context.Player.Stratagem.EnableExtractionBeacon();
+            context.Game.Hud?.ShowBanner(EarlyExtraction ? "已请求提前撤离 · 输入撤离手势并投掷信标，未完成主线只能保留60%携带材料" : "输入撤离手势并投掷信标",6f);
+            return true;
+        }
+
         public void NotifyExtractionBeaconLanded(EagleAirstrikeBeacon beacon)
         {
             if (beacon == null || Phase != MissionPhase.ExtractionCode)
@@ -309,13 +358,22 @@ namespace MiniHelldivers
             {
                 context.ExtractionMarker.transform.position =
                     beacon.transform.position + Vector3.up * 0.05f;
+                LineRenderer outline=context.ExtractionMarker.GetComponent<LineRenderer>();
+                if(outline!=null)
+                    for(int i=0;i<outline.positionCount;i++)
+                    {
+                        float angle=i*Mathf.PI*2f/outline.positionCount;
+                        Vector3 point=beacon.transform.position+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*4.5f;
+                        point.y=MissionBuilder.GetSurfaceHeight(context.Terrain,point.x,point.z)+.08f;
+                        outline.SetPosition(i,point);
+                    }
                 context.ExtractionMarker.SetActive(true);
             }
 
             if (context.Game != null && context.Game.Hud != null)
             {
                 context.Game.Hud.ShowBanner(
-                    "撤离信标已部署  |  靠近后按住 E 3 秒",
+                    EarlyExtraction ? "提前撤离区已建立 · 35米内等待25秒后登舰" : context.Frontier!=null ? "撤离区已建立 · 守住 35 米范围等待接应" : "撤离信标已部署  |  靠近后按住 E 3 秒",
                     4f);
             }
         }
@@ -330,6 +388,21 @@ namespace MiniHelldivers
 
             Vector3 offset = player.transform.position - extractionBeacon.transform.position;
             offset.y = 0f;
+            if (EarlyExtraction && EarlyExtractionWait > 0f)
+            {
+                if (offset.sqrMagnitude <= 35f*35f) EarlyExtractionWait = Mathf.Max(0f,EarlyExtractionWait-deltaTime);
+                context.Game.Hud?.SetInteraction(offset.sqrMagnitude <= 35f*35f ? "提前撤离 · 等待接应 "+Mathf.CeilToInt(EarlyExtractionWait)+"秒"
+                    : "返回撤离区35米内 · 接应已暂停",1f-EarlyExtractionWait/25f);
+                return;
+            }
+            if(!EarlyExtraction && context.Frontier!=null && !context.Frontier.ExtractionArrived)
+            {
+                context.Frontier.TickExtraction(player,extractionBeacon.transform.position,deltaTime);
+                context.Game.Hud?.SetInteraction(offset.sqrMagnitude<=35f*35f
+                    ? "守住撤离区 · 接应 "+Mathf.CeilToInt(context.Frontier.ExtractionSecondsRemaining)+" 秒"
+                    : "返回撤离区 35 米内 · 等待已暂停",context.Frontier.ExtractionProgress/context.Frontier.ExtractionDuration);
+                return;
+            }
             bool inside = offset.sqrMagnitude <= 20.25f;
             if (!inside)
             {
@@ -374,9 +447,8 @@ namespace MiniHelldivers
                 return;
             }
 
-            context.ExtractionMarker.transform.Rotate(0f, Time.deltaTime * 18f, 0f, Space.World);
-            float scale = 1f + Mathf.Sin(Time.time * 3.5f) * 0.06f;
-            context.ExtractionMarker.transform.localScale = Vector3.one * scale;
+            LineRenderer outline=context.ExtractionMarker.GetComponent<LineRenderer>();
+            if(outline!=null)outline.widthMultiplier=.09f+Mathf.Sin(Time.time*3.5f)*.009f;
         }
 
         private void UpdateObjectiveText()
@@ -384,6 +456,7 @@ namespace MiniHelldivers
             switch (Phase)
             {
                 case MissionPhase.FieldOperations:
+                    if(context.Frontier!=null){ObjectiveText=context.Frontier.StatusText;break;}
                     ObjectiveText=MissionOperation.Name(context.Type)+"  "+CompletedOperations+" / "+context.Operations.Count;
                     MissionOperation nearest=null;float best=float.MaxValue;
                     foreach(MissionOperation op in context.Operations)
@@ -399,10 +472,13 @@ namespace MiniHelldivers
                         && context.Player.Stratagem != null
                         ? context.Player.Stratagem.ExtractionSequenceDisplay
                         : string.Empty;
-                    ObjectiveText = "撤离指令  Ctrl + " + extractionCode
+                    ObjectiveText = (EarlyExtraction ? "提前撤离指令  Ctrl + " : "撤离指令  Ctrl + ") + extractionCode
                         + "  |  投掷信标";
                     break;
                 case MissionPhase.ExtractionReady:
+                    if (EarlyExtraction && EarlyExtractionWait > 0f) { ObjectiveText="提前撤离 · 35米内等待 "+Mathf.CeilToInt(EarlyExtractionWait)+" 秒"; break; }
+                    if(context.Frontier!=null && !context.Frontier.ExtractionArrived)
+                    {ObjectiveText="守住撤离区 · 接应 "+Mathf.CeilToInt(context.Frontier.ExtractionSecondsRemaining)+" 秒 · 半径 35 米";break;}
                     Vector3 beaconPosition = extractionBeacon != null
                         ? extractionBeacon.transform.position
                         : context.ExtractionPoint;

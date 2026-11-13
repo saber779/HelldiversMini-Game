@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -12,6 +12,8 @@ namespace MiniHelldivers
         internal string RegionName;
         internal MissionFaction Faction;
         internal float Radius;
+        internal System.Random Arrangement;
+        internal int Mirror;
         internal readonly List<BattlefieldPlacement> Props=new List<BattlefieldPlacement>();
         internal readonly Mesh[] LodMeshes=new Mesh[3];
         internal bool DamageMeshesDirty;
@@ -45,7 +47,8 @@ namespace MiniHelldivers
         internal static readonly string[] AutomatonThemes={"SupplyDepot","TrenchLine","CommunicationsPost","RefineryYard","ArmorGraveyard","FortifiedRuin"};
         internal static readonly string[] Models={"ChitinSpire","EggClutch","BileVent","RibFossil","RockArch","BasaltColumn",
             "BurrowRim","ColonialRuin","BrokenAntenna","SupplyCrate","FuelBarrels","SandbagWall","ConcreteBarrier",
-            "TankWreck","DropshipWreck","RadarMast","PipeManifold","Generator","TrenchWall","SteelHedgehog","RuinedTower","CargoContainer"};
+            "TankWreck","DropshipWreck","RadarMast","PipeManifold","Generator","TrenchWall","SteelHedgehog","RuinedTower","CargoContainer",
+            "ReedCluster","DeadwoodRoot","FungalBloom","CableSpool","ServiceGantry","PumpStation"};
         internal static Mesh GetMesh(string name,int lod)
         {
             string key=name+"_LOD"+lod;
@@ -83,7 +86,7 @@ namespace MiniHelldivers
                 Transform root=new GameObject("Battlefield "+theme+" "+sites.Count).transform;root.SetParent(context.Root,false);
                 root.position=Ground(context.Terrain,point);root.rotation=Quaternion.Euler(0,robots ? region.Heading+Range(random,-22,22) : Range(random,0,360),0);
                 BattlefieldSite site=root.gameObject.AddComponent<BattlefieldSite>();site.Theme=theme;site.Faction=context.Faction;site.Radius=radius;
-                site.RegionIndex=regionIndex;site.RegionName=region.Name;builtSites.Add(site);
+                site.RegionIndex=regionIndex;site.RegionName=region.Name;site.Arrangement=random;site.Mirror=random.Next(2)==0 ? -1 : 1;builtSites.Add(site);
                 EnvironmentMeshOwner owner=root.gameObject.AddComponent<EnvironmentMeshOwner>();
                 Populate(context,site,random);
                 for(int i=0;i<site.Props.Count;i++)
@@ -122,7 +125,7 @@ namespace MiniHelldivers
                 for(int i=0;i<5;i++)
                 {
                     yield return null;
-                    Vector3 offset=Quaternion.Euler(0,50f+i*55f,0)*Vector3.forward*(robots ? 35f : 29f);
+                    Vector3 offset=Quaternion.Euler(0,50f+i*55f+Range(random,-13f,13f),0)*Vector3.forward*Range(random,robots ? 32f : 27f,robots ? 43f : 37f);
                     Vector2 p=new Vector2(objective.Position.x+offset.x,objective.Position.z+offset.z);
                     if(!CanDetail(context,p,3f,landing)) continue;
                     string model=robots ? i%2==0 ? "ConcreteBarrier" : "SteelHedgehog" : i%2==0 ? "ChitinSpire" : "EggClutch";
@@ -185,6 +188,21 @@ namespace MiniHelldivers
                     Place(context,site,"TrenchWall",8,-5,0,1);Place(context,site,"SandbagWall",-6,7,0,1.1f);
                     Place(context,site,"ConcreteBarrier",5,11,0,1);Place(context,site,"SteelHedgehog",-10,8,0,1);break;
             }
+            // Ecology and machinery belong to each faction's sites; keep the central aisle open.
+            if(site.Faction==MissionFaction.Terminids)
+            {
+                Place(context,site,"DeadwoodRoot",-12,9,Range(random,0,360),Range(random,.8f,1.15f));
+                Place(context,site,"FungalBloom",11,-10,Range(random,0,360),Range(random,.7f,1.1f));
+                for(int i=0;i<3;i++) Place(context,site,"ReedCluster",-11+i*.9f,-11+i*.35f,
+                    Range(random,0,360),Range(random,.75f,1.2f));
+            }
+            else
+            {
+                Place(context,site,"CableSpool",12,-10,Range(random,0,360),Range(random,.75f,1f));
+                Place(context,site,"PumpStation",-12,9,Range(random,-20,20),Range(random,.8f,1f));
+                if(site.Theme=="RefineryYard" || site.Theme=="SupplyDepot")
+                    Place(context,site,"ServiceGantry",11,9,Range(random,-20,20),.9f);
+            }
             for(int i=0;i<4;i++)
             {
                 float x=(i%2==0 ? -1 : 1)*Range(random,6,12), z=Range(random,-12,12);
@@ -193,6 +211,13 @@ namespace MiniHelldivers
         }
         private static void Place(MissionContext context,BattlefieldSite site,string model,float x,float z,float yaw,float scale)
         {
+            if(site.Arrangement!=null && model!="RockArch")
+            {
+                x=x*site.Mirror+Range(site.Arrangement,-.9f,.9f);
+                z+=Range(site.Arrangement,-1.1f,1.1f);
+                yaw=yaw*site.Mirror+Range(site.Arrangement,-12f,12f);
+                scale*=Range(site.Arrangement,.92f,1.08f);
+            }
             Vector3 world=site.transform.TransformPoint(new Vector3(x,0,z));
             Vector2 point=new Vector2(world.x,world.z);Mesh mesh=GetMesh(model,0);if(mesh==null) throw new InvalidOperationException("Missing prop "+model);
             float radius=Mathf.Max(mesh.bounds.extents.x,mesh.bounds.extents.z)*scale;
@@ -261,6 +286,8 @@ namespace MiniHelldivers
         {if(!vertices.TryGetValue(mesh,out Vector3[] result)) {result=mesh.vertices;vertices[mesh]=result;}return result;}
         private static void AddCollision(BattlefieldSite site,BattlefieldPlacement prop,Terrain terrain,EnvironmentMeshOwner owner)
         {
+            // Soft vegetation does not obstruct patrols, bullets, or the player's feet.
+            if(prop.Model=="ReedCluster" || prop.Model=="FungalBloom") return;
             if(prop.Scale.x<.6f && (prop.Model=="BurrowRim" || prop.Model=="SupplyCrate")) return;
             Mesh source=GetMesh(prop.Model,1);Mesh collision=UnityEngine.Object.Instantiate(source);collision.name=prop.Model+" fitted collision";
             Vector3[] original=Source(source), fitted=new Vector3[original.Length];

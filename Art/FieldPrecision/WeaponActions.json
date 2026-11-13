@@ -1,0 +1,32 @@
+{
+  "AimPistol": {
+    "frames": 48,
+    "fps": 30,
+    "loop": true
+  },
+  "ReloadPistol": {
+    "frames": 78,
+    "fps": 30,
+    "loop": false
+  },
+  "CarryPistol": {
+    "frames": 48,
+    "fps": 30,
+    "loop": true
+  },
+  "AimHeavy": {
+    "frames": 48,
+    "fps": 30,
+    "loop": true
+  },
+  "ReloadHeavy": {
+    "frames": 78,
+    "fps": 30,
+    "loop": false
+  },
+  "CarryHeavy": {
+    "frames": 48,
+    "fps": 30,
+    "loop": true
+  }
+}

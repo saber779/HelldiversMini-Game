@@ -7,6 +7,8 @@ namespace MiniHelldivers
     internal static class EnemyModelAsset
     {
         private static Material surface;
+        private static Material chitinSurface, machineSurface;
+        private static readonly Dictionary<EnemyKind,Material> dedicatedSurfaces=new Dictionary<EnemyKind,Material>();
         internal static bool TryBuild(Transform root, EnemyKind kind, EnemyAnimationRig rig)
         {
             GameObject asset = DeploymentAssets.Load<GameObject>("Enemies/Roster/" + kind + "/" + kind);
@@ -53,10 +55,18 @@ namespace MiniHelldivers
                 }
             }
             if (surface == null) surface = DeploymentAssets.Load<Material>("Enemies/Roster/Surfaces/Roster_PBR");
+            if (chitinSurface == null) chitinSurface = DeploymentAssets.Load<Material>("Enemies/Roster/Surfaces/Chitin");
+            if (machineSurface == null) machineSurface = DeploymentAssets.Load<Material>("Enemies/Roster/Surfaces/Machine");
+            Material modelSurface=null;
+            if(kind==EnemyKind.Warrior || kind==EnemyKind.Trooper || EliteEnemyAssets.Dedicated(kind))
+            {
+                if(!dedicatedSurfaces.TryGetValue(kind,out modelSurface))
+                {modelSurface=DeploymentAssets.Load<Material>("Enemies/Roster/"+kind+"/Surfaces/Surface");if(modelSurface!=null)dedicatedSurfaces[kind]=modelSurface;}
+            }
             List<Renderer> near = new List<Renderer>(), far = new List<Renderer>();
             foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                skin.sharedMaterial = surface;
+                skin.sharedMaterial = modelSurface != null ? modelSurface : (mechanical ? machineSurface : chitinSurface) ?? surface;
                 Bounds bounds = skin.localBounds; bounds.Expand(bounds.size * 0.25f + Vector3.one * 0.4f);
                 skin.localBounds = bounds; skin.enabled = true;
                 skin.updateWhenOffscreen = false;

@@ -73,7 +73,7 @@ namespace MiniHelldivers.Editor
                 }
                 else
                 {
-                    game.OpenLoadoutMenu(); game.OpenDeploymentMap(); game.SelectRandomLandingPoint();
+                    game.OpenMissionSelection(); game.OpenDeploymentMap(); game.SelectRandomLandingPoint();game.OpenLoadoutMenu();
                     Vector2 landing = game.SelectedLandingPoint;
                     Stopwatch measured = Stopwatch.StartNew();
                     game.ConfirmDeployment();
@@ -139,13 +139,30 @@ namespace MiniHelldivers.Editor
             if (!baseline)
             {
                 // Cancel a partially generated mission and verify that its native geometry is released.
-                game.OpenLoadoutMenu(); game.OpenDeploymentMap(); game.ConfirmDeployment();
+                game.OpenMissionSelection(); game.OpenDeploymentMap();game.SelectRandomLandingPoint();game.OpenLoadoutMenu(); game.ConfirmDeployment();
                 while (game.DeploymentProgress < .4f) yield return null;
                 Terrain terrain = Object.FindObjectOfType<Terrain>(); TerrainData partial = terrain.terrainData;
                 game.ReturnToMenu(); yield return null; yield return null;
                 Require(game.State == GameState.MainMenu && Object.FindObjectOfType<Terrain>() == null && partial == null,
                     "Cancelling loading left a partial mission or TerrainData alive");
                 Debug.Log("DEPLOYMENT_CANCEL cleanup=PASS menu=PASS graphs=PASS");
+                // Cancellation must also work between avatar creation and the
+                // final weapon batch, when context.Player has not been published.
+                game.OpenMissionSelection();game.OpenDeploymentMap();game.SelectRandomLandingPoint();game.OpenLoadoutMenu();game.ConfirmDeployment();
+                PlayerController partialPlayer=null;
+                while(game.State==GameState.Deploying && partialPlayer==null)
+                {yield return null;partialPlayer=Object.FindObjectOfType<PlayerController>();}
+                Require(game.State==GameState.Deploying && partialPlayer!=null,"No asynchronous player construction boundary");
+                Require(partialPlayer.Camera.cullingMask==0,"Partially built avatar renders the world behind loading UI");
+                ShootingEffects partialEffects=partialPlayer.transform.parent.GetComponent<ShootingEffects>();
+                Require(partialEffects!=null,"Partial construction omitted its effects service");
+                var fields=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+                Material chipMaterial=(Material)typeof(ShootingEffects).GetField("fragmentMaterial",fields).GetValue(partialEffects);
+                Mesh chipMesh=(Mesh)typeof(ShootingEffects).GetField("fragmentMesh",fields).GetValue(partialEffects);
+                game.ReturnToMenu();yield return null;yield return null;
+                Require(partialPlayer==null && partialEffects==null && chipMaterial==null && chipMesh==null
+                    && Object.FindObjectOfType<Terrain>()==null,"Cancelling the player/weapon batch leaks native resources");
+                Debug.Log("DEPLOYMENT_PLAYER_BATCH_CANCEL_PASS partialAvatar=DESTROYED effectsAndChipAssets=RELEASED loadingCamera=HIDDEN");
             }
             DeploymentPerformanceValidation.Finish(true, baseline ? "DEPLOYMENT_BASELINE_COMPLETE" : "DEPLOYMENT_PERFORMANCE_PASS");
         }

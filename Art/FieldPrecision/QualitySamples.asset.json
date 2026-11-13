@@ -1,0 +1,22 @@
+{
+  "Warrior": {
+    "parts": 241,
+    "addedParts": 83,
+    "nearTriangles": 30428,
+    "farTriangles": 8215,
+    "bones": 31,
+    "uniqueUV": true,
+    "bakedPBR": 5,
+    "textureResolution": 2048
+  },
+  "Trooper": {
+    "parts": 178,
+    "addedParts": 57,
+    "nearTriangles": 14316,
+    "farTriangles": 3865,
+    "bones": 15,
+    "uniqueUV": true,
+    "bakedPBR": 5,
+    "textureResolution": 2048
+  }
+}

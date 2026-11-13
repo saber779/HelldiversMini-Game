@@ -305,8 +305,8 @@ namespace MiniHelldivers.Editor
                 EnemyController enemy = Spawn(owner, origin + Vector3.right * i, owner.Faction == MissionFaction.Terminids ? EnemyKind.Warrior : EnemyKind.Trooper);
                 Set(enemy, "hasTarget", true);
             }
-            Set(owner, "combatPressure", .85f); Set(owner, "sustainedCombatSeconds", 100f);
-            Invoke(owner, "UpdateDirector", .25f);
+            Set(owner, "combatPressure", .85f);
+            for(int tick=0;tick<320 && !owner.IsRecoveryPeriod;tick++)Invoke(owner,"UpdateDirector",.25f);
             Require(owner.IsRecoveryPeriod && owner.RecoverySeconds >= 10f && owner.RecoverySeconds <= 31f,
                 "Sustained pressure failed to provide a bounded respite");
             int survivors = owner.AliveEnemies;

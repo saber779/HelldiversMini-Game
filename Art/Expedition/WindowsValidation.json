@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "date": "2026-11-11",
+  "log": "WindowsExpeditionValidation20261111.log",
+  "evidence": [
+    "CONTROL_GUIDE_WINDOWS_PASS nativeClick=VERIFIED scroll=VERIFIED",
+    "DISPLAY_WINDOW_PASS size=960x640 actualClient=VERIFIED",
+    "DISPLAY_BORDERLESS_PASS actualClient=(1920, 1080)",
+    "EXPEDITION_WINDOWS_GAMEPLAY_PASS deployment=REAL_MENU tacticalReconPanel=VISIBLE pauseMenu=CAPTURED",
+    "DISPLAY_PERSISTENCE_PASS restart=1280x720 logs=NO_EXCEPTIONS"
+  ],
+  "ownPlayerClosed": true,
+  "displayPreferencesRestored": true
+}

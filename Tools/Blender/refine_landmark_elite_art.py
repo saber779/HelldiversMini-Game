@@ -418,9 +418,10 @@ def export_elites():
             'far_triangles':len(far.data.polygons),'continuous_neck':True,'actions_preserved':['Idle','Walk','Attack','Call']}
         print('ELITE_CONTINUOUS_ANATOMY_PASS '+kind+' '+json.dumps(stats[kind]),flush=True)
 
-if not choices or 'landmarks' in choices:export_landmarks()
-if not choices or 'enemies' in choices:export_elites()
-path=root/'Art/LandmarkEliteRefinement.asset.json'
-prior=json.loads(path.read_text()) if path.exists() else {};prior.update(stats)
-path.write_text(json.dumps(prior,indent=2),encoding='utf8')
-print('LANDMARK_ELITE_ART_COMPLETE',flush=True)
+if __name__ == '__main__':
+    if not choices or 'landmarks' in choices:export_landmarks()
+    if not choices or 'enemies' in choices:export_elites()
+    path=root/'Art/LandmarkEliteRefinement.asset.json'
+    prior=json.loads(path.read_text()) if path.exists() else {};prior.update(stats)
+    path.write_text(json.dumps(prior,indent=2),encoding='utf8')
+    print('LANDMARK_ELITE_ART_COMPLETE',flush=True)

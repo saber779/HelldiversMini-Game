@@ -1,0 +1,10 @@
+WARNING: A Thread object is being destroyed without its completion having been realized.
+Please call wait_to_finish() on it to ensure correct cleanup.
+   at: ~Thread (core/os/thread.cpp:102)
+WARNING: A Semaphore object is being destroyed while one or more threads are still waiting on it.
+Please call post() on it as necessary to prevent such a situation and so ensure correct cleanup.
+   at: ~Semaphore (./core/os/semaphore.h:126)
+WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

@@ -1,0 +1,38 @@
+{
+  "operation_exploration": {
+    "seconds": 20.0,
+    "channels": 2,
+    "peak": 0.79,
+    "rms": 0.23585754970347483
+  },
+  "operation_combat": {
+    "seconds": 20.0,
+    "channels": 2,
+    "peak": 0.7900000000000001,
+    "rms": 0.056941079645806095
+  },
+  "operation_extraction": {
+    "seconds": 20.0,
+    "channels": 2,
+    "peak": 0.79,
+    "rms": 0.20605860676160007
+  },
+  "weapon_PrimaryLiberator": {
+    "seconds": 0.38,
+    "channels": 1,
+    "peak": 0.6993371681113957,
+    "rms": 0.06607525185121253
+  },
+  "weapon_SecondaryPeacemaker": {
+    "seconds": 0.28997732426303857,
+    "channels": 1,
+    "peak": 0.4695213542095698,
+    "rms": 0.05586440618515238
+  },
+  "weapon_TacticalMachineGun": {
+    "seconds": 0.48,
+    "channels": 1,
+    "peak": 0.66,
+    "rms": 0.0467977030569587
+  }
+}

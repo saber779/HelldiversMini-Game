@@ -31,7 +31,19 @@ namespace MiniHelldivers
             get { if(master<0f) master=Mathf.Clamp01(PlayerPrefs.GetFloat("CombatVolume",.72f));return master; }
             set { float gain=Mathf.Clamp01(value);if(Mathf.Approximately(MasterVolume,gain)) return;master=gain;PlayerPrefs.SetFloat("CombatVolume",master); }
         }
+        internal static float EffectsVolume
+        {
+            get {return Mathf.Clamp01(PlayerPrefs.GetFloat("CombatEffectsVolume",1f));}
+            set {if(!Mathf.Approximately(EffectsVolume,value))PlayerPrefs.SetFloat("CombatEffectsVolume",Mathf.Clamp01(value));}
+        }
+        internal static float AmbienceVolume
+        {
+            get {return Mathf.Clamp01(PlayerPrefs.GetFloat("CombatAmbienceVolume",1f));}
+            set {if(!Mathf.Approximately(AmbienceVolume,value))PlayerPrefs.SetFloat("CombatAmbienceVolume",Mathf.Clamp01(value));}
+        }
         internal static readonly string[] CommonCues = {
+            "weapon_dry","weapon_cycle_pump","weapon_cycle_bolt",
+            "armor_resist_metal","armor_resist_chitin","armor_break_metal","armor_break_chitin",
             "reload_out","reload_in","reload_bolt","weapon_switch","throw_release",
             "step_dirt_0","step_dirt_1","step_rock_0","step_rock_1","step_metal_0","step_metal_1","step_water_0","step_water_1",
             "impact_soil","impact_stone","impact_wood","impact_metal","impact_chitin","enemy_metal_hit","enemy_chitin_hit",
@@ -87,7 +99,7 @@ namespace MiniHelldivers
             chosen.Source.Stop();chosen.Source.clip=clip;chosen.Source.transform.position=point;
             chosen.Source.pitch=Mathf.Clamp(pitch,.7f,1.3f);chosen.Gain=Mathf.Clamp01(volume);chosen.Occlusion=1f;
             chosen.Importance=importance;chosen.Occupied=true;chosen.End=Time.time+clip.length/chosen.Source.pitch;
-            chosen.Source.priority=Mathf.Clamp(160-importance*32,0,256);chosen.Source.volume=chosen.Gain*MasterVolume;
+            chosen.Source.priority=Mathf.Clamp(160-importance*32,0,256);chosen.Source.volume=chosen.Gain*MasterVolume*EffectsVolume;
             chosen.Source.Play();PlayedCount++;return true;
         }
         private void Update()
@@ -104,12 +116,13 @@ namespace MiniHelldivers
             }
             if(suspended) {foreach(Voice voice in voices) if(voice.Occupied) voice.Source.UnPause();ambience.UnPause();suspended=false;}
             if(ambience.clip==null) ambience.clip=DeploymentAssets.Load<AudioClip>("Audio/Combat/ambience_"+(game.SelectedFaction==MissionFaction.Automatons ? "robots" : "bugs"));
-            ambience.volume=MasterVolume*.18f;if(ambience.clip!=null && !ambience.isPlaying) ambience.Play();
+            float effectsGain=MasterVolume*EffectsVolume;
+            ambience.volume=MasterVolume*AmbienceVolume*.18f;if(ambience.clip!=null && !ambience.isPlaying) ambience.Play();
             foreach(Voice voice in voices)
             {
                 if(!voice.Occupied) continue;
                 if(Time.time>=voice.End) {voice.Occupied=false;voice.Source.Stop();continue;}
-                voice.Source.volume=voice.Gain*MasterVolume*voice.Occlusion;
+                voice.Source.volume=voice.Gain*effectsGain*voice.Occlusion;
             }
             if(Time.time<nextOcclusion || game.Player==null || game.Player.Camera==null) return;
             nextOcclusion=Time.time+.12f;

@@ -169,5 +169,95 @@
       "Magazine",
       "Bolt"
     ]
+  },
+  "PrimaryBreaker": {
+    "editable_parts": 63,
+    "triangles": 6180,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimarySlugger": {
+    "editable_parts": 68,
+    "triangles": 6800,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimaryAdjudicator": {
+    "editable_parts": 61,
+    "triangles": 6076,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimarySickle": {
+    "editable_parts": 82,
+    "triangles": 8264,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "PrimaryEruptor": {
+    "editable_parts": 61,
+    "triangles": 5964,
+    "muzzle_forward_metres": 1.12,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalStalwart": {
+    "editable_parts": 62,
+    "triangles": 5600,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalExpendableAT": {
+    "editable_parts": 65,
+    "triangles": 6588,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalSpear": {
+    "editable_parts": 67,
+    "triangles": 6788,
+    "muzzle_forward_metres": 1.12,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalQuasar": {
+    "editable_parts": 82,
+    "triangles": 8264,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
+  },
+  "TacticalAirburstLauncher": {
+    "editable_parts": 65,
+    "triangles": 6588,
+    "muzzle_forward_metres": 0.9,
+    "reload_parts": [
+      "Magazine",
+      "Bolt"
+    ]
   }
 }

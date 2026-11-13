@@ -1,0 +1,9 @@
+{
+  "windowsStartup": "PASS: 12 seconds, engine and graphics initialized, no startup exceptions",
+  "startupLog": "WindowsCombatEvolutionStartup20261027.log",
+  "unityChecksPassed": 16,
+  "archive": "Releases\\HelldiversMini-Windows-x64-2026.10.27-combat-evolution.zip",
+  "archiveBytes": 161011637,
+  "sha256": "0bcc3aa21e8c924b04a94e24b6c1235d3e3f6a23f3d3dac2d5b5f36ac21c9ede",
+  "gitDiffCheck": "PASS"
+}

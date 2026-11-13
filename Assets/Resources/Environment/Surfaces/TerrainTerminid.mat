@@ -31,26 +31,46 @@ Material:
         m_Texture: {fileID: 2800000, guid: 9c785728cd51f7f4bbc83ef226e2457a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _DetailNormal:
+        m_Texture: {fileID: 2800000, guid: fd279148770707e479d989f051f5bdc5, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _ForestMap:
         m_Texture: {fileID: 2800000, guid: 0efdae685262e5b4ca5d1015a08e10ec, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ForestMask:
+        m_Texture: {fileID: 2800000, guid: ab3c51c79890ea2408763faf21f0cd34, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _ForestNormal:
         m_Texture: {fileID: 2800000, guid: 845982060f69c4e49b484a0ad4055c95, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _RockDetailNormal:
+        m_Texture: {fileID: 2800000, guid: 36b9971833b828a42a8e24471e4933ca, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _RockMap:
         m_Texture: {fileID: 2800000, guid: ec564d65c4542804790eb4dda50de0f9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RockMask:
+        m_Texture: {fileID: 2800000, guid: e9d166991b011fa4eb4cf6c6fd97b473, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RockNormal:
         m_Texture: {fileID: 2800000, guid: 82e771afcdc20074aa0cb2700197f076, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SurfaceMask:
+        m_Texture: {fileID: 2800000, guid: 05acd3d77494b524281b0e4ab54e29ff, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Cutoff: 0.5
-    - _Smoothness: 0.12
+    - _Smoothness: 1
     m_Colors:
     - _BaseColor: {r: 0.94, g: 0.96, b: 0.85, a: 1}
     - _RockColor: {r: 0.96, g: 0.95, b: 0.86, a: 1}

@@ -87,6 +87,7 @@ namespace MiniHelldivers
         private Quaternion wristToAttachment;
         private Vector3 wristAttachmentOffset;
         private float raisedWeaponBlend;
+        private float raisedWeaponVelocity;
         internal float RaisedWeaponBlend { get { return raisedWeaponBlend; } }
         private Vector3 heldPosition;
         private Quaternion heldRotation;
@@ -98,7 +99,8 @@ namespace MiniHelldivers
         private bool holdingLeftInitialized;
         private bool stanceChestInitialized;
         private Vector3 previousStanceChest;
-        private float previousHandCrouchBlend, previousHandProneBlend;
+        private float previousHandCrouchBlend, previousHandProneBlend, previousHandDiveBlend;
+        private float travelYaw;
         private bool returningSupportHand;
         private float supportHandReturnTime;
         private bool finalArmsInitialized;
@@ -186,7 +188,7 @@ namespace MiniHelldivers
             float divePitch,
             float deltaTime)
         {
-            if (!initialized)
+            if (!initialized || deltaTime <= 0f)
             {
                 return;
             }
@@ -207,7 +209,7 @@ namespace MiniHelldivers
             // Keep the filter in world space. A local-space history rotates with
             // the camera and invents a sideways step when turning while moving.
             if (Vector3.Dot(smoothedMovementVelocity, actualVelocity) < 0f)
-                smoothedMovementVelocity = actualVelocity;
+                smoothedMovementVelocity = Vector3.Lerp(smoothedMovementVelocity,actualVelocity,1f-Mathf.Exp(-deltaTime*28f));
             else smoothedMovementVelocity = Vector3.Lerp(smoothedMovementVelocity, actualVelocity, poseSmoothing);
             Vector3 filteredLocal = player != null ? player.transform.InverseTransformDirection(smoothedMovementVelocity) : smoothedMovementVelocity;
             if (filteredLocal.sqrMagnitude > .01f) smoothedMovementDirection = filteredLocal.normalized;
@@ -244,6 +246,10 @@ namespace MiniHelldivers
                 ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 1f, player.DiveLandingProgress)) : 0f;
             else if (diveBlend <= 0f) diveRecovery = 0f;
             float recovery = diveRecovery;
+            float desiredTravelYaw = Mathf.Clamp(Mathf.Atan2(smoothedMovementDirection.x,
+                Mathf.Max(.15f, Mathf.Abs(smoothedMovementDirection.z))) * Mathf.Rad2Deg * .18f, -16f, 16f)
+                * locomotion * (1f - diveBlend) * (1f - proneBlend) * (aiming ? .55f : 1f);
+            travelYaw = Mathf.LerpAngle(travelYaw, desiredTravelYaw, poseSmoothing);
             Vector3 diveDirection = player != null ? player.LocalDiveDirection : Vector3.forward;
             if (diving && diveDirection.sqrMagnitude > 0.01f)
                 diveHeading = Mathf.LerpAngle(diveHeading, Mathf.Atan2(diveDirection.x, diveDirection.z) * Mathf.Rad2Deg, poseSmoothing);
@@ -255,7 +261,7 @@ namespace MiniHelldivers
             float slopeLean = Mathf.Clamp(Mathf.Atan2(-localNormal.z, localNormal.y) * Mathf.Rad2Deg, -25f, 25f) * .22f * locomotion * (1f - proneBlend) * (1f - airBlend);
             bodyPitch += slopeLean;
             rotationRoot.localRotation = Quaternion.Euler(bodyPitch,
-                diveHeading * diveBlend * (1f - recovery), ((-smoothedMovementDirection.x * 3f + turnLean) * locomotion + inertiaLean.z) * (1f - proneBlend));
+                diveHeading * diveBlend * (1f - recovery) + travelYaw, ((-smoothedMovementDirection.x * 3f + turnLean) * locomotion + inertiaLean.z) * (1f - proneBlend));
             if (poseRoot != null)
                 poseRoot.localPosition = new Vector3(0f, 0.95f - crouchBlend * .32f - proneBlend * .59f
                     - diveBlend * (airborne ? .12f : .50f) * (1f - proneBlend)
@@ -400,10 +406,14 @@ namespace MiniHelldivers
                     aiming || fireAction, twoHanded, reloadAction, reloadAction ? player.Weapon.ReloadProgress : 0f,
                     throwAimActive, throwGestureTimer > 0f ? 1f - throwGestureTimer / 0.75f : -1f, deltaTime,
                     smoothedMovementDirection, yawDelta, verticalSpeed, player != null && player.IsDiveLanding,
-                    player != null ? player.DiveLandingProgress : 0f, stance);
+                    player != null ? player.DiveLandingProgress : 0f, stance,
+                    player != null && player.Weapon != null ? player.Weapon.CurrentType : WeaponType.PrimaryLiberator);
             if (!meleeGesture) ConstrainHeldItem(twoHanded, aiming, aimPoint, locomotion, deltaTime);
             // Apply after the graph's hand pass and before smoothing, then solve
             // contacts again. This brace never changes the aim camera.
+            if (chest != null && !airborne && !diving)
+                chest.localRotation *= Quaternion.Euler(0f,motionTransitions.TorsoTwist*(1f-proneBlend)
+                    * (aiming || reloadAction ? .3f : 1f),0f);
             if (chest != null && motionTransitions.DamageResponse > 0f)
                 chest.localRotation *= Quaternion.Euler(-3.5f * motionTransitions.DamageResponse,
                     0f, 1.8f * motionTransitions.DamageResponse);
@@ -444,7 +454,8 @@ namespace MiniHelldivers
             if (chest == null || wristRight == null || weaponMount == null || player == null) return;
             Vector3 chestLocal = player.transform.InverseTransformPoint(chest.position);
             bool stanceChanging = Mathf.Abs(previousHandCrouchBlend - crouchBlend) > .0001f
-                || Mathf.Abs(previousHandProneBlend - proneBlend) > .0001f;
+                || Mathf.Abs(previousHandProneBlend - proneBlend) > .0001f
+                || Mathf.Abs(previousHandDiveBlend - diveBlend) > .0001f;
             if (stanceChestInitialized && stanceChanging)
             {
                 // A prone-to-standing chest travels faster than the fine hand
@@ -456,11 +467,16 @@ namespace MiniHelldivers
                 if (holdingLeftInitialized) heldLeftPosition += transport;
             }
             previousStanceChest = chestLocal; stanceChestInitialized = true;
-            previousHandCrouchBlend = crouchBlend; previousHandProneBlend = proneBlend;
+            previousHandCrouchBlend = crouchBlend; previousHandProneBlend = proneBlend; previousHandDiveBlend = diveBlend;
             bool throwing = throwGestureTimer > 0f;
             Vector3 forward = Vector3.Slerp(player.transform.forward, visualRoot.forward, diveBlend);
             Vector3 right = Vector3.Slerp(player.transform.right, visualRoot.right, diveBlend);
             Vector3 up = Vector3.Slerp(Vector3.up, visualRoot.up, diveBlend);
+            // Carry follows the torso's modest travel turn. Keeping the gun in the
+            // capsule's old basis stretches the left arm during lateral running.
+            Quaternion carryTurn = Quaternion.AngleAxis(travelYaw * (1f - raisedWeaponBlend) * (1f - diveBlend), Vector3.up);
+            forward = carryTurn * forward;
+            right = carryTurn * right;
             float belly = proneBlend * (player.IsDiving ? diveRecovery : 1f);
             forward = Vector3.Slerp(forward, player.transform.forward, belly);
             right = Vector3.Slerp(right, player.transform.right, belly);
@@ -469,14 +485,18 @@ namespace MiniHelldivers
             if (aim.sqrMagnitude < 0.1f) aim = forward;
             bool reload = gun && !throwing && player.Weapon != null && player.Weapon.IsReloading;
             bool raising = gun && !reload && (aiming || player.Weapon != null && player.Weapon.IsFiringRecently);
-            raisedWeaponBlend = Mathf.MoveTowards(raisedWeaponBlend, raising ? 1f : 0f, dt * (raising ? 8f : 4.5f));
+            raisedWeaponBlend = Mathf.Clamp01(Mathf.SmoothDamp(raisedWeaponBlend, raising ? 1f : 0f,
+                ref raisedWeaponVelocity, raising ? .085f : .15f, Mathf.Infinity, Mathf.Min(dt, .1f)));
             Vector3 hand;
             Quaternion rotation;
             if (gun && !throwing)
             {
                 // Low ready: the stock sits under the right armpit, with the
                 // receiver below the upper arm and the muzzle slightly lowered.
-                Vector3 carry = (forward * .78f - right * .56f - up * .18f).normalized;
+                WeaponPoseFamily family=WeaponPose.Family(player.Weapon.CurrentType);
+                Vector3 carry = family==WeaponPoseFamily.Pistol ? (forward*.96f-right*.10f-up*.16f).normalized
+                    : family==WeaponPoseFamily.Heavy ? (forward*.88f-right*.35f-up*.16f).normalized
+                    : (forward * .78f - right * .56f - up * .18f).normalized;
                 rotation = Quaternion.LookRotation(Vector3.Slerp(carry, aim, raisedWeaponBlend), up);
                 // Keep the receiver on the right shoulder line and ahead of the
                 // torso. The old central, rearward aim target put the stock through
@@ -486,9 +506,12 @@ namespace MiniHelldivers
                     - up * Mathf.Lerp(.12f, .015f, raisedWeaponBlend);
                 float carryMotion = locomotion * (1f - raisedWeaponBlend)
                     * (player.Weapon != null && player.Weapon.IsReloading ? .2f : 1f);
+                if(family==WeaponPoseFamily.Heavy)carryMotion*=.62f;
                 hand += right * Mathf.Sin(locomotionPhase) * Mathf.Lerp(.008f, .022f, runBlend) * carryMotion
                     + up * Mathf.Sin(locomotionPhase * 2f) * Mathf.Lerp(.012f, .033f, runBlend) * carryMotion
                     + forward * Mathf.Cos(locomotionPhase) * Mathf.Lerp(.018f, .042f, runBlend) * carryMotion;
+                Vector3 inertia = motionTransitions.CarryOffset * (1f-raisedWeaponBlend) * (reload ? .25f : 1f);
+                hand += right*inertia.x + up*inertia.y + forward*inertia.z;
                 rotation *= Quaternion.Euler(Mathf.Sin(locomotionPhase) * 4f * carryMotion,
                     Mathf.Sin(locomotionPhase) * 3f * carryMotion, Mathf.Cos(locomotionPhase) * 2f * carryMotion);
                 if (reload)
@@ -497,7 +520,8 @@ namespace MiniHelldivers
                     // Tilt the receiver toward the supporting hand while keeping
                     // the right grip and stock at their existing shoulder line.
                     hand -= up * (.025f * service);
-                    rotation *= Quaternion.Euler(0f, 5f * service, -7f * service);
+                    rotation *= Quaternion.Euler(0f, (family==WeaponPoseFamily.Pistol?10f:family==WeaponPoseFamily.Heavy?3f:5f) * service,
+                        (family==WeaponPoseFamily.Pistol?-14f:family==WeaponPoseFamily.Heavy?-4f:-7f) * service);
                 }
                 if (belly > 0f)
                 {
@@ -565,7 +589,7 @@ namespace MiniHelldivers
                 Transform bolt = player.Weapon.BoltInteraction;
                 Vector3 support = player.Weapon.SupportGrip != null ? player.Weapon.SupportGrip.position : leftTarget;
                 if (magazine != null)
-                    leftTarget = PlayerMotionTransitions.ReloadHand(t, support, magazine.position - up * .015f,
+                    leftTarget = WeaponPose.ReloadHand(player.Weapon.CurrentType,t, support, magazine.position - up * .015f,
                         belt, bolt != null ? bolt.position : support, up, -right);
             }
             if (reload || !gun || throwing) { returningSupportHand = true; supportHandReturnTime = .34f; }
@@ -1033,7 +1057,7 @@ namespace MiniHelldivers
             if (normal != null && material.HasProperty("_BumpMap"))
             {
                 material.SetTexture("_BumpMap", normal);
-                material.SetFloat("_BumpScale", surface == "body" ? 0.32f : 0.2f);
+                material.SetFloat("_BumpScale", surface == "body" ? 0.48f : 0.24f);
                 material.EnableKeyword("_NORMALMAP");
             }
             if (mask != null && material.HasProperty("_MetallicGlossMap"))
@@ -1041,6 +1065,11 @@ namespace MiniHelldivers
                 material.SetTexture("_MetallicGlossMap", mask);
                 material.EnableKeyword("_METALLICSPECGLOSSMAP");
             }
+            if (surface == "body")
+                SurfaceDetail.Apply(material, "Fabric", 3f, .32f,
+                    DeploymentAssets.Load<Texture2D>("SurfaceDetails/PlayerFabric_Mask"));
+            else if (surface == "hair" || surface == "tail")
+                SurfaceDetail.Apply(material, "Machined", 1.5f, .10f);
             if (material.HasProperty("_Smoothness"))
             {
                 material.SetFloat("_Smoothness", mask != null ? 1f : name.Contains("eye") ? 0.65f : name.Contains("hair") ? 0.3f : 0.18f);

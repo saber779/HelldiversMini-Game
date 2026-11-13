@@ -5,13 +5,14 @@ namespace MiniHelldivers
 {
     // One coordinator per battlefield. Perception is budgeted across the whole crowd;
     // only admitted ranged units perform a final shot safety check.
-    internal sealed class EnemyCombatCoordinator
+    internal sealed partial class EnemyCombatCoordinator
     {
         internal const int SightProbesPerFrame = 16;
         internal const int CoverProbesPerFrame = 8;
         internal const int NavigationProbesPerFrame = 32;
         private readonly EnemySpawner owner;
         private readonly Dictionary<EnemyController, float> firingSlots = new Dictionary<EnemyController, float>();
+        private readonly Dictionary<EnemyController, float> meleeSlots = new Dictionary<EnemyController, float>();
         private readonly Dictionary<EnemyController, float> flankSlots = new Dictionary<EnemyController, float>();
         private readonly Dictionary<EnemyController, Vector3> coverSlots = new Dictionary<EnemyController, Vector3>();
         private readonly List<EnemyController> expiredSlots = new List<EnemyController>(4);
@@ -25,6 +26,8 @@ namespace MiniHelldivers
         internal int ActiveFlankSlots { get { PurgeFlanks(); return flankSlots.Count; } }
         internal float ShotSpacing { get { return Mathf.Lerp(.24f, .16f, (owner.DifficultyLevel - 1) / 4f); } }
         internal int FiringSlotLimit { get { return 1 + owner.DifficultyLevel / 2; } }
+        internal int MeleeSlotLimit { get { return 2 + owner.DifficultyLevel / 2; } }
+        internal int ActiveMeleeSlots { get { PurgeMelee(); return meleeSlots.Count; } }
         internal int ActiveFiringSlots { get { PurgeSlots(); return firingSlots.Count; } }
         internal int SightProbesThisFrame { get { ResetBudget(); return sightProbes; } }
         internal int CoverProbesThisFrame { get { ResetBudget(); return coverProbes; } }
@@ -109,6 +112,28 @@ namespace MiniHelldivers
             if (!ReferenceEquals(enemy, null)) firingSlots.Remove(enemy);
         }
 
+        private void PurgeMelee()
+        {
+            expiredSlots.Clear();
+            foreach (var entry in meleeSlots)
+                if (entry.Key == null || entry.Key.IsDead || !entry.Key.gameObject.activeInHierarchy
+                    || entry.Value <= Time.time) expiredSlots.Add(entry.Key);
+            foreach (EnemyController enemy in expiredSlots) meleeSlots.Remove(enemy);
+        }
+
+        internal bool TryReserveMelee(EnemyController enemy, float duration)
+        {
+            PurgeMelee();
+            if (enemy == null || enemy.IsDead) return false;
+            if (meleeSlots.ContainsKey(enemy)) return true;
+            if (meleeSlots.Count >= MeleeSlotLimit) return false;
+            meleeSlots.Add(enemy, Time.time + duration + .1f);
+            return true;
+        }
+
+        internal void ReleaseMelee(EnemyController enemy)
+        { if (!ReferenceEquals(enemy, null)) meleeSlots.Remove(enemy); }
+
         // Reservations limit aimers; the release gate also staggers individual rounds.
         internal bool TryReleaseShot(EnemyController enemy)
         {
@@ -151,6 +176,8 @@ namespace MiniHelldivers
             if (ReferenceEquals(enemy, null)) return;
             flankSlots.Remove(enemy);
             coverSlots.Remove(enemy);
+            supportSlots.Remove(enemy);
+            EndCoverPeek(enemy);
         }
 
         internal void ReportCoverDestroyed(Collider obstacle,Bounds bounds)

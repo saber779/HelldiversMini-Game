@@ -1,0 +1,142 @@
+{
+  "Scavenger": {
+    "bones_preserved": 28,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "organic"
+  },
+  "Warrior": {
+    "bones_preserved": 31,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 6,
+    "profile": "organic"
+  },
+  "Charger": {
+    "bones_preserved": 21,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "heavy"
+  },
+  "Hunter": {
+    "bones_preserved": 29,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 6,
+    "profile": "agile"
+  },
+  "BileSpewer": {
+    "bones_preserved": 27,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "organic"
+  },
+  "Titan": {
+    "bones_preserved": 21,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "heavy"
+  },
+  "HiveGuard": {
+    "bones_preserved": 31,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 6,
+    "profile": "organic"
+  },
+  "BroodCommander": {
+    "bones_preserved": 31,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 6,
+    "profile": "organic"
+  },
+  "Stalker": {
+    "bones_preserved": 29,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "agile"
+  },
+  "Shrieker": {
+    "bones_preserved": 29,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "agile"
+  },
+  "PheromoneCaller": {
+    "bones_preserved": 27,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "organic"
+  },
+  "Trooper": {
+    "bones_preserved": 15,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 24,
+    "profile": "ranged_braced"
+  },
+  "Berserker": {
+    "bones_preserved": 15,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 19,
+    "profile": "melee"
+  },
+  "Devastator": {
+    "bones_preserved": 15,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "ranged_braced"
+  },
+  "ScoutStrider": {
+    "bones_preserved": 11,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "ranged_braced"
+  },
+  "Hulk": {
+    "bones_preserved": 15,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "heavy"
+  },
+  "RocketTrooper": {
+    "bones_preserved": 15,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 19,
+    "profile": "ranged_braced"
+  },
+  "RocketDevastator": {
+    "bones_preserved": 15,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "ranged_braced"
+  },
+  "AnnihilatorTank": {
+    "bones_preserved": 17,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "heavy"
+  },
+  "Gunship": {
+    "bones_preserved": 5,
+    "actions": 4,
+    "impact_phase": 0.64,
+    "added_joint_parts": 0,
+    "profile": "ranged_braced"
+  }
+}

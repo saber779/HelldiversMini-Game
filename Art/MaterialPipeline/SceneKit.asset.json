@@ -1,0 +1,61 @@
+{
+  "Boulder0": {
+    "Stone_LOD0": 1280,
+    "Stone_LOD1": 320,
+    "Stone_LOD2": 80
+  },
+  "Boulder1": {
+    "Stone_LOD0": 1280,
+    "Stone_LOD1": 320,
+    "Stone_LOD2": 80
+  },
+  "Boulder2": {
+    "Stone_LOD0": 1280,
+    "Stone_LOD1": 320,
+    "Stone_LOD2": 80
+  },
+  "Boulder3": {
+    "Stone_LOD0": 1280,
+    "Stone_LOD1": 320,
+    "Stone_LOD2": 80
+  },
+  "Broadleaf": {
+    "Wood_LOD0": 1228,
+    "Foliage_LOD0": 480,
+    "Wood_LOD1": 544,
+    "Foliage_LOD1": 240,
+    "Wood_LOD2": 176,
+    "Foliage_LOD2": 40
+  },
+  "Pine": {
+    "Wood_LOD0": 1912,
+    "Foliage_LOD0": 912,
+    "Wood_LOD1": 778,
+    "Foliage_LOD1": 456,
+    "Wood_LOD2": 306,
+    "Foliage_LOD2": 76
+  },
+  "Birch": {
+    "Wood_LOD0": 1228,
+    "Foliage_LOD0": 480,
+    "Wood_LOD1": 544,
+    "Foliage_LOD1": 240,
+    "Wood_LOD2": 176,
+    "Foliage_LOD2": 40
+  },
+  "DeadTree": {
+    "Wood_LOD0": 1000,
+    "Wood_LOD1": 466,
+    "Wood_LOD2": 150
+  },
+  "IndustrialFactory": {
+    "IndustrialFactory_LOD0": 48904,
+    "IndustrialFactory_LOD1": 21517,
+    "IndustrialFactory_LOD2": 7804
+  },
+  "TerminidNest": {
+    "TerminidNest_LOD0": 18188,
+    "TerminidNest_LOD1": 8002,
+    "TerminidNest_LOD2": 2907
+  }
+}

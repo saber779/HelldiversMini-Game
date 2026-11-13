@@ -145,6 +145,7 @@ namespace MiniHelldivers
             }
 
             context.ExtractionMarker = BuildExtractionMarker(root, context.ExtractionPoint);
+            foreach(object step in ObjectiveCompound.BuildSteps(context))yield return step;
             MissionOperation.Build(context,difficulty);
 
             progress?.Invoke(.865f, "布置战场遗迹与阵营生态");
@@ -184,7 +185,7 @@ namespace MiniHelldivers
                     playerSpawn - Vector3.up * 0.35f).ToString("F2"));
             progress?.Invoke(.9f, "部署潜兵");
             yield return null;
-            CreatePlayer(context, loadout, playerSpawn);
+            foreach(object step in CreatePlayerSteps(context,loadout,playerSpawn)) yield return step;
             if (game.State == GameState.Deploying)
             {
                 context.Player.Camera.cullingMask = 0;
@@ -197,6 +198,7 @@ namespace MiniHelldivers
             context.Spawner = spawner;
             context.Mission = mission;
             mission.Initialize(context, difficulty);
+            foreach (object step in context.Expedition.PrepareSteps()) yield return step;
             spawner.Initialize(context, difficulty, true);
             progress?.Invoke(.94f, "准备巡逻与敌方据点");
             foreach (object step in spawner.PreparePatrols()) yield return step;
@@ -220,18 +222,30 @@ namespace MiniHelldivers
 
         public static PlayerController CreatePlayer(MissionContext context, WeaponLoadout loadout, Vector3 spawn)
         {
+            foreach(object step in CreatePlayerSteps(context,loadout,spawn)) { }
+            return context.Player;
+        }
+        private static IEnumerable<object> CreatePlayerSteps(MissionContext context, WeaponLoadout loadout, Vector3 spawn)
+        {
+            ShootingEffects.Get(context.Root);
+            yield return null;
             GameObject playerObject = new GameObject("Helldiver");
             playerObject.transform.SetParent(context.Root, false);
             CharacterController controller = playerObject.AddComponent<CharacterController>();
             PlayerController player = playerObject.AddComponent<PlayerController>();
             WeaponSystem weapon = playerObject.AddComponent<WeaponSystem>();
             player.Initialize(context.Game, controller, weapon, spawn, loadout);
-            weapon.Initialize(player);
+            if(context.Game.State==GameState.Deploying)
+            {
+                player.Camera.cullingMask=0;
+                Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+            }
+            yield return null;
+            foreach(object step in weapon.InitializeSteps(player)) yield return step;
             StratagemSystem stratagem = playerObject.AddComponent<StratagemSystem>();
             player.AttachStratagem(stratagem);
             stratagem.Initialize(player, context.Root, context.Terrain);
             context.Player = player;
-            return player;
         }
 
         private static Vector3 FindValidPlayerSpawn(
@@ -890,14 +904,14 @@ namespace MiniHelldivers
             RenderSettings.fogDensity = robots ? 0.0045f : 0.0038f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = robots
-                ? new Color(0.4f, 0.47f, 0.55f)
-                : new Color(0.48f, 0.52f, 0.42f);
+                ? new Color(0.46f, 0.51f, 0.58f)
+                : new Color(0.54f, 0.57f, 0.47f);
             RenderSettings.ambientEquatorColor = robots
-                ? new Color(0.2f, 0.23f, 0.26f)
-                : new Color(0.24f, 0.26f, 0.2f);
+                ? new Color(0.25f, 0.28f, 0.32f)
+                : new Color(0.29f, 0.32f, 0.24f);
             RenderSettings.ambientGroundColor = robots
-                ? new Color(0.055f, 0.06f, 0.065f)
-                : new Color(0.055f, 0.058f, 0.042f);
+                ? new Color(0.075f, 0.08f, 0.09f)
+                : new Color(0.075f, 0.08f, 0.055f);
 
             Light[] oldLights = Object.FindObjectsOfType<Light>();
             for (int i = 0; i < oldLights.Length; i++)
@@ -917,6 +931,7 @@ namespace MiniHelldivers
                 : new Color(0.94f, 0.84f, 0.64f);
             sun.intensity = robots ? 1.18f : 1.4f;
             sun.shadows = LightShadows.Soft;
+            sun.shadowBias=.45f;sun.shadowNormalBias=.65f;
             sunObject.transform.rotation = robots
                 ? Quaternion.Euler(54f, 148f, 0f)
                 : Quaternion.Euler(48f, -34f, 0f);
@@ -924,36 +939,14 @@ namespace MiniHelldivers
             RenderSettings.skybox = GetProceduralSky(robots);
             if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_SunDirection"))
                 RenderSettings.skybox.SetVector("_SunDirection", -sun.transform.forward);
-            BuildPostProcessingVolume(sunObject.transform);
+            BuildPostProcessingVolume(sunObject.transform,robots);
         }
 
-        private static void BuildPostProcessingVolume(Transform parent)
+        private static void BuildPostProcessingVolume(Transform parent,bool robots)
         {
             GameObject volumeObject = new GameObject("Mission Post Processing");
             volumeObject.transform.SetParent(parent, false);
-            Volume volume = volumeObject.AddComponent<Volume>();
-            volume.isGlobal = true;
-            volume.priority = 10f;
-            VolumeProfile profile = volume.profile;
-
-            Tonemapping tonemapping = profile.Add<Tonemapping>();
-            tonemapping.mode.value = TonemappingMode.Neutral;
-
-            ColorAdjustments color = profile.Add<ColorAdjustments>();
-            color.saturation.value = -4f;
-            color.contrast.value = 4f;
-            color.postExposure.value = 0.22f;
-
-            Bloom bloom = profile.Add<Bloom>();
-            bloom.threshold.value = 0.88f;
-            bloom.intensity.value = 0.12f;
-            bloom.scatter.value = 0.62f;
-
-            Vignette vignette = profile.Add<Vignette>();
-            vignette.intensity.value = 0.16f;
-            vignette.smoothness.value = 0.68f;
-
-            volume.sharedProfile = profile;
+            volumeObject.AddComponent<MissionAtmosphere>().Initialize(robots);
         }
 
         private static Material GetProceduralSky(bool robots)
@@ -1085,6 +1078,7 @@ namespace MiniHelldivers
 
             progress?.Invoke(.76f, "种植树林");
             foreach (object step in EnvironmentArt.BuildWoodlandsSteps(root, terrain, robots)) yield return step;
+            foreach (object step in ForestFloorDetails.BuildSteps(root,terrain,robots)) yield return step;
             yield return null;
         }
 
@@ -1177,6 +1171,7 @@ namespace MiniHelldivers
                 float lakeRadius = Mathf.Sqrt(Mathf.Pow((point.x + 43f) / 19.1f, 2f)
                     + Mathf.Pow((point.z - 38f) / 14f, 2f));
                 wet = Mathf.Max(wet, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.98f, 1.12f, lakeRadius)));
+                wet = Mathf.Max(wet, ShoreMoisture(point.x, point.z));
                 if (CalculateWaterDepth(point.x, point.z, point.y) > 0f) wet = 1f;
                 BattlefieldRegions.SurfaceSample region = BattlefieldRegions.Sample(
                     robots ? MissionFaction.Automatons : MissionFaction.Terminids, point.x, point.z);
@@ -1447,7 +1442,28 @@ namespace MiniHelldivers
 
         private static float LakeRadius(float x, float z, Vector4 lake)
         {
-            return Mathf.Sqrt(Mathf.Pow((x - lake.x) / lake.z, 2f) + Mathf.Pow((z - lake.y) / lake.w, 2f));
+            float u = (x - lake.x) / lake.z, v = (z - lake.y) / lake.w;
+            float angle = Mathf.Atan2(v, u), seed = lake.x * .013f + lake.y * .017f;
+            float shoreline = 1f + .07f * Mathf.Sin(angle * 3f + seed)
+                + .045f * Mathf.Sin(angle * 5f - seed * 1.7f);
+            return Mathf.Sqrt(u * u + v * v) / shoreline;
+        }
+
+        internal static float ShoreMoisture(float x, float z)
+        {
+            float bank = Mathf.Abs(x - RiverCenter(z)) - GetRiverHalfWidth(z);
+            float wet = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 2.8f, bank));
+            float crater = Mathf.Sqrt(Mathf.Pow((x + 43f) / 19.1f, 2f) + Mathf.Pow((z - 38f) / 14f, 2f));
+            wet = Mathf.Max(wet, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 1.18f, crater)));
+            foreach (Vector4 lake in LandscapeLakes)
+            {
+                float radius = LakeRadius(x, z, lake);
+                wet = Mathf.Max(wet, 1f - Mathf.SmoothStep(0f, 1f,
+                    Mathf.InverseLerp(1f, 1f + 2.8f / Mathf.Min(lake.z, lake.w), radius)));
+            }
+            foreach (Vector4 basin in PoolBasins)
+                wet = Mathf.Max(wet, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.13f, .25f, GetPoolShape(x, z, basin))));
+            return wet;
         }
 
         private static float LandscapeLakeLevel(Vector4 lake)
@@ -1457,7 +1473,7 @@ namespace MiniHelldivers
 
         internal static float LandscapeHillRise(float x, float z)
         {
-            float height = 0f;
+            float height = ForestLandscape.ValleyRidgeRise(x,z);
             for (int i = 0; i < LandscapeHills.Length; i++)
             {
                 Vector4 hill = LandscapeHills[i];
@@ -1661,11 +1677,13 @@ namespace MiniHelldivers
             if (activeTerrainFaction == MissionFaction.Automatons)
             {
                 return 9f
-                    + Mathf.Sin((z - 14f) * 0.048f) * 8f
+                    + Mathf.Sin((z - 14f) * 0.021f) * 7f
+                    + Mathf.Sin((z + 31f) * 0.043f) * 2f
                     - z * 0.035f;
             }
 
-            return Mathf.Sin((z + 18f) * 0.075f) * 18f - 8f;
+            return Mathf.Sin((z + 18f) * 0.026f) * 16f
+                + Mathf.Sin((z - 40f) * 0.061f) * 3.2f - 8f;
         }
 
         private static void AddBoundaryWalls(Transform root, Terrain terrain, Material material)
@@ -1745,16 +1763,17 @@ namespace MiniHelldivers
 
         private static IEnumerable<object> BuildWaterBodiesSteps(Transform root, Terrain terrain)
         {
+            var bed = new TerrainTriangleSampler(terrain);
             Material lakeWater = CreateWaterMaterial(false);
             Material riverWater = CreateWaterMaterial(true);
-            foreach (object step in BuildWetSurfaceSteps("Continuous River", root, riverWater,
+            foreach (object step in BuildWetSurfaceSteps("Continuous River", root, riverWater, bed,
                 new Rect(-40f, -MapHalfExtent, 76f, MapHalfExtent * 2f), 0.4f, -1)) yield return step;
-            foreach (object step in BuildWetSurfaceSteps("Crater Lake", root, lakeWater,
+            foreach (object step in BuildWetSurfaceSteps("Crater Lake", root, lakeWater, bed,
                 new Rect(-62.1f, 24f, 38.2f, 28f), 0.4f, -2)) yield return step;
             for (int basinIndex = 0; basinIndex < PoolBasins.Length; basinIndex++)
             {
                 Vector4 basin = PoolBasins[basinIndex];
-                foreach (object step in BuildWetSurfaceSteps("Natural Pool " + basinIndex, root, lakeWater,
+                foreach (object step in BuildWetSurfaceSteps("Natural Pool " + basinIndex, root, lakeWater, bed,
                     new Rect(basin.x - basin.z * 1.9f,
                         basin.y - basin.z * 1.4f,
                         basin.z * 3.8f, basin.z * 2.8f),
@@ -1763,8 +1782,8 @@ namespace MiniHelldivers
             for (int lakeIndex = 0; lakeIndex < LandscapeLakes.Length; lakeIndex++)
             {
                 Vector4 lake = LandscapeLakes[lakeIndex];
-                foreach (object step in BuildWetSurfaceSteps("Landscape Lake " + lakeIndex, root, lakeWater,
-                    new Rect(lake.x - lake.z, lake.y - lake.w, lake.z * 2f, lake.w * 2f), 0.6f, -3 - lakeIndex)) yield return step;
+                foreach (object step in BuildWetSurfaceSteps("Landscape Lake " + lakeIndex, root, lakeWater, bed,
+                    new Rect(lake.x - lake.z * 1.14f, lake.y - lake.w * 1.14f, lake.z * 2.28f, lake.w * 2.28f), 0.6f, -3 - lakeIndex)) yield return step;
             }
             BuildWaterReflectionProbe(root);
             WaterInteraction interaction = root.GetComponent<WaterInteraction>();
@@ -1779,6 +1798,7 @@ namespace MiniHelldivers
             string name,
             Transform root,
             Material material,
+            TerrainTriangleSampler bed,
             Rect area,
             float spacing,
             int basinIndex)
@@ -1805,7 +1825,7 @@ namespace MiniHelldivers
                 for (int column = 0; column <= columns; column++)
                 {
                     float worldX = Mathf.Lerp(area.xMin, area.xMax, column / (float)columns);
-                    float ground = SampleDesignedHeight(worldX, worldZ);
+                    float ground = bed.Height(worldX, worldZ);
                     float level = basinIndex == -1 ? riverLevel
                         : basinIndex <= -2 ? lakeLevel : poolLevel;
                     float depth = level - ground;
@@ -1846,9 +1866,9 @@ namespace MiniHelldivers
                     int first = row * stride + column;
                     int second = first + stride;
                     AddWetTriangle(first, second, second + 1,
-                        vertices, uv, colors, triangles, polygon);
+                        vertices, uv, colors, triangles, polygon, bed);
                     AddWetTriangle(first, second + 1, first + 1,
-                        vertices, uv, colors, triangles, polygon);
+                        vertices, uv, colors, triangles, polygon, bed);
                 }
             }
             yield return null;
@@ -1880,7 +1900,8 @@ namespace MiniHelldivers
             List<Vector2> uv,
             List<Color> colors,
             List<int> triangles,
-            int[] polygon)
+            int[] polygon,
+            TerrainTriangleSampler bed)
         {
             const float minimumDepth = 0.015f;
             if (colors[first].b <= minimumDepth
@@ -1902,8 +1923,25 @@ namespace MiniHelldivers
                 {
                     float ratio = (minimumDepth - previousDepth)
                         / (currentDepth - previousDepth);
+                    // The edge may cross a terrain triangle diagonal. A linear
+                    // depth estimate alone can leave a small dry bank over water;
+                    // refine towards the known wet endpoint without raising it.
+                    Vector3 shore = Vector3.Lerp(vertices[previous], vertices[current], ratio);
+                    if (shore.y - .012f - bed.Height(shore.x, shore.z) < minimumDepth)
+                    {
+                        float dry = ratio, wet = previousWet ? 0f : 1f;
+                        for (int iteration = 0; iteration < 9; iteration++)
+                        {
+                            float mid = (dry + wet) * .5f;
+                            Vector3 sample = Vector3.Lerp(vertices[previous], vertices[current], mid);
+                            if (sample.y - .012f - bed.Height(sample.x, sample.z) >= minimumDepth) wet = mid;
+                            else dry = mid;
+                        }
+                        ratio = wet;
+                        shore = Vector3.Lerp(vertices[previous], vertices[current], ratio);
+                    }
                     int intersection = vertices.Count;
-                    vertices.Add(Vector3.Lerp(vertices[previous], vertices[current], ratio));
+                    vertices.Add(shore);
                     uv.Add(Vector2.Lerp(uv[previous], uv[current], ratio));
                     colors.Add(Color.Lerp(colors[previous], colors[current], ratio));
                     polygon[count++] = intersection;
@@ -2917,25 +2955,17 @@ namespace MiniHelldivers
             marker.transform.SetParent(root, false);
             marker.transform.position = position + Vector3.up * 0.05f;
 
-            Material material = RuntimeAssets.GetMaterial(
-                "extraction_zone",
-                new Color(0.35f, 0.95f, 0.42f, 0.28f),
-                0f,
-                0.4f,
-                2.5f);
-
-            GameObject disc = RuntimeAssets.Primitive(
-                "Extraction Disc",
-                PrimitiveType.Cylinder,
-                marker.transform,
-                Vector3.zero,
-                new Vector3(6.4f, 0.025f, 6.4f),
-                material);
-            Collider collider = disc.GetComponent<Collider>();
-            if (collider != null)
-            {
-                Object.Destroy(collider);
-            }
+            // A filled emissive cylinder obscures the ground and clips through
+            // sloped terrain. Outline the boarding area instead.
+            var outline = marker.AddComponent<LineRenderer>();
+            outline.sharedMaterial = RuntimeAssets.GetMaterial("extraction_outline",
+                new Color(.18f,.65f,.34f),0f,.1f,.3f);
+            outline.useWorldSpace = true;
+            outline.loop = true;
+            outline.positionCount = 96;
+            outline.widthMultiplier = .09f;
+            outline.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            outline.receiveShadows = false;
 
             marker.SetActive(false);
             return marker;

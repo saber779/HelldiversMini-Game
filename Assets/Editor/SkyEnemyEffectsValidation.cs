@@ -147,16 +147,24 @@ namespace MiniHelldivers.Editor
                     var timer=System.Diagnostics.Stopwatch.StartNew();
                     for(int wave=0;wave<2;wave++)
                     {
-                        for(int i=0;i<160;i++) shots.Add(EnemyProjectile.Spawn(spawner.ProjectileRoot,start+Vector3.right*i*.2f,Vector3.forward,
-                            1f,20f,.075f,Color.red,null,kinds[i%kinds.Length]));
+                        int denied=0;
+                        for(int i=0;i<160;i++)
+                        {
+                            EnemyProjectile shot=EnemyProjectile.Spawn(spawner.ProjectileRoot,start+Vector3.right*i*.2f,Vector3.forward,
+                                1f,20f,.075f,Color.red,null,kinds[i%kinds.Length]);
+                            if(shot!=null) shots.Add(shot);else denied++;
+                        }
+                        Require(shots.Count==EnemyAttackEffects.ProjectileLimit && denied==160-EnemyAttackEffects.ProjectileLimit,
+                            "Saturated physical projectile admission does not respect its fixed limit");
                         for(int frame=0;frame<20;frame++) foreach(var shot in shots) shot.Advance(1f/60f);
                         foreach(var shot in shots) shot.Retire(); shots.Clear();
-                        if(wave==0) Require(shared.PoolSize<=160,"Pool grows beyond concurrent shots");
+                        if(wave==0) Require(shared.PoolSize==EnemyAttackEffects.ProjectileLimit,"Pool exceeds its projectile limit");
                     }
                     timer.Stop();
-                    Require(shared.PoolSize==160,"Second wave failed to reuse projectile visuals");
+                    Require(shared.PoolSize==EnemyAttackEffects.ProjectileLimit,"Second wave failed to reuse projectile visuals");
                     Require(shared.GetComponentsInChildren<Light>().Length==2 && shared.GetComponentsInChildren<ParticleSystem>().Length==5,"Effects per shot instead of shared");
-                    Debug.Log("ENEMY_FX_POOL_PASS concurrent=160 waves=2 slots="+shared.PoolSize+" lights=2 emitters=5 sweptUpdates=6400 milliseconds="+timer.Elapsed.TotalMilliseconds.ToString("F2"));
+                    Debug.Log("ENEMY_FX_POOL_PASS requestedPerWave=160 waves=2 slots="+shared.PoolSize+" overflow=REJECTED lights=2 emitters=5 sweptUpdates="
+                        +(shared.PoolSize*40)+" milliseconds="+timer.Elapsed.TotalMilliseconds.ToString("F2"));
                     shots.Add(EnemyProjectile.Spawn(spawner.ProjectileRoot,start,Vector3.forward,1f,20f,.1f,Color.red,null));
                     Vector3 pausedPosition=shots[0].transform.position;float pausedTravel=shots[0].Travelled;
                     game.PauseGame(); yield return null; yield return null;

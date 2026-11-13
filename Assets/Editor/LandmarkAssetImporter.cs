@@ -67,10 +67,14 @@ namespace MiniHelldivers.Editor
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "Surfaces/Landmark_BaseColor.png"));
             material.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "Surfaces/Landmark_Normal.png"));
             material.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "Surfaces/Landmark_MetallicSmoothness.png"));
+            material.SetTexture("_OcclusionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "Surfaces/Landmark_Occlusion.png"));
+            material.SetFloat("_OcclusionStrength", .72f);
             material.SetFloat("_BumpScale", .7f);
             material.SetFloat("_Smoothness", 1f);
             material.EnableKeyword("_NORMALMAP");
             material.EnableKeyword("_METALLICSPECGLOSSMAP");
+            material.EnableKeyword("_OCCLUSIONMAP");
+            material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
             Debug.Log("LANDMARK_IMPORT_PASS models=2 lods=6 materials=1");

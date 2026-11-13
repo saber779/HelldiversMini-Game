@@ -154,8 +154,9 @@ namespace MiniHelldivers
             }
 
             CooldownRemaining = Mathf.Max(0f, CooldownRemaining - Time.deltaTime);
+            if (game.FieldInterfaceOpen) return;
             if(player.IsHandThrowing) return;
-            bool ctrlHeld = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool ctrlHeld = GameSettings.Held(GameAction.Stratagem);
 
             if (!IsEnteringSequence
                 && !BeaconEquipped
@@ -185,7 +186,7 @@ namespace MiniHelldivers
                     RefreshMatchingStratagems();
                 }
             }
-            if (BeaconEquipped && Input.GetMouseButtonDown(0)) throwQueued = true;
+            if (BeaconEquipped && GameSettings.Down(GameAction.Fire)) throwQueued = true;
             // Completed sequences reserve their payload; later cooldowns cannot lock them.
             // Queue clicks during a dive until the player recovers.
             if (BeaconEquipped && throwQueued && !player.IsDiving) ThrowBeacon();
@@ -260,13 +261,13 @@ namespace MiniHelldivers
             switch (arrow)
             {
                 case KeyCode.UpArrow:
-                    return KeyCode.W;
+                    return GameSettings.Binding(GameAction.Forward);
                 case KeyCode.RightArrow:
-                    return KeyCode.D;
+                    return GameSettings.Binding(GameAction.Right);
                 case KeyCode.DownArrow:
-                    return KeyCode.S;
+                    return GameSettings.Binding(GameAction.Backward);
                 default:
-                    return KeyCode.A;
+                    return GameSettings.Binding(GameAction.Left);
             }
         }
 
@@ -660,7 +661,8 @@ namespace MiniHelldivers
                 if (PayloadType == StratagemType.ExtractionBeacon)
                 {
                     GameManager.Instance.Hud.ShowBanner(
-                        "撤离信标已落地  |  靠近后按住 E 3 秒",
+                        GameManager.Instance.Mission!=null && GameManager.Instance.Mission.Frontier!=null
+                            ? "撤离信标已落地 · 守住撤离区等待接应" : "撤离信标已落地  |  靠近后按住 E 3 秒",
                         3f);
                     return;
                 }
@@ -757,13 +759,8 @@ namespace MiniHelldivers
                 new Color(0.12f, 0.13f, 0.12f),
                 0.76f,
                 0.45f);
-            RuntimeAssets.Primitive(
-                "Bomb Body",
-                PrimitiveType.Capsule,
-                root.transform,
-                Vector3.zero,
-                new Vector3(0.22f, 0.62f, 0.22f),
-                material).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            SupportModels.Attach(root.transform,"SupportBomb");
+            root.transform.rotation=Quaternion.LookRotation(Vector3.down,Vector3.forward);
             Light light = root.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = new Color(1f, 0.2f, 0.03f);
@@ -785,7 +782,6 @@ namespace MiniHelldivers
                 transform.position,
                 target,
                 58f * Time.deltaTime);
-            transform.Rotate(720f * Time.deltaTime, 0f, 0f, Space.Self);
             if (Vector3.Distance(transform.position, target) < 0.25f)
             {
                 Explode();
@@ -1107,6 +1103,29 @@ namespace MiniHelldivers
             TacticalWeaponPod pod = root.AddComponent<TacticalWeaponPod>();
             pod.target = target;
             pod.owner = owner;
+            Material caution = RuntimeAssets.GetMaterial("pod_caution", new Color(.84f,.61f,.12f), .35f, .32f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                RuntimeAssets.Primitive("Pod armour door", PrimitiveType.Cube, root.transform,
+                    new Vector3(side*.66f,.12f,.2f), new Vector3(.13f,1.8f,.75f), hull);
+                RuntimeAssets.Primitive("Hydraulic door brace", PrimitiveType.Cylinder, root.transform,
+                    new Vector3(side*.69f,.2f,-.22f), new Vector3(.08f,.7f,.08f), dark);
+                for (int stripe=0; stripe<4; stripe++)
+                    RuntimeAssets.Primitive("Door warning stripe", PrimitiveType.Cube, root.transform,
+                        new Vector3(side*.74f,-.6f+stripe*.36f,.28f), new Vector3(.025f,.11f,.6f), caution)
+                        .transform.localRotation=Quaternion.Euler(18f,0,0);
+            }
+            RuntimeAssets.Primitive("Weapon inventory screen", PrimitiveType.Cube, root.transform,
+                new Vector3(0,.75f,.58f), new Vector3(.37f,.22f,.04f), glow);
+            if (GameManager.Instance != null && WeaponModelAsset.TryBuild(root.transform,
+                GameManager.Instance.SelectedTactical, out GameObject display, out Transform magazine,
+                out Transform bolt, out Transform muzzle))
+            {
+                display.name="Pod weapon preview";
+                display.transform.localPosition=new Vector3(0,.28f,.72f);
+                display.transform.localRotation=Quaternion.Euler(0,90f,-12f);
+                display.transform.localScale=Vector3.one*.72f;
+            }
         }
 
         private void Awake()

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-10",
+  "checksPassed": 15,
+  "nativeWindowsPassed": true,
+  "archive": "Releases\\HelldiversMini-Windows-x64-2026.11.10-elite-field.zip",
+  "bytes": 220505154,
+  "files": 145,
+  "sha256": "842ffeb14da460fc80d0ce5ac62944fb857c7396f9db9653b7d095b0494fbb5c",
+  "builtAssemblyMatchesArchive": true,
+  "publishedToGitHub": false
+}

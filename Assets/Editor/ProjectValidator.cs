@@ -124,12 +124,12 @@ namespace MiniHelldivers.Editor
                     }
                     else
                     {
-                        game.ReturnToMenu(); game.OpenLoadoutMenu(); game.OpenDeploymentMap();
+                        game.ReturnToMenu(); game.OpenMissionSelection(); game.OpenDeploymentMap();
                         if (!game.SetSelectedLandingPoint(landingTestPoint))
                         {
                             throw new System.InvalidOperationException("Map rejected landing point.");
                         }
-                        game.ConfirmDeployment();
+                        game.OpenLoadoutMenu();game.ConfirmDeployment();
                         landingTestStage = 3;
                         landingLoadStarted = EditorApplication.timeSinceStartup;
                         return;
@@ -290,6 +290,7 @@ namespace MiniHelldivers.Editor
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.runInBackground = true;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.resizableWindow = true;
 
             QualitySettings.vSyncCount = 1;
             AssetDatabase.SaveAssets();
@@ -330,6 +331,12 @@ namespace MiniHelldivers.Editor
             pipeline.supportsCameraOpaqueTexture = true;
             pipeline.msaaSampleCount = 4;
             pipeline.renderScale = 1f;
+            pipeline.shadowCascadeCount = 2;
+            pipeline.shadowDistance = 65f;
+            var pipelineSettings = new SerializedObject(pipeline);
+            pipelineSettings.FindProperty("m_SoftShadowsSupported").boolValue = true;
+            pipelineSettings.FindProperty("m_Cascade2Split").floatValue = .3f;
+            pipelineSettings.ApplyModifiedPropertiesWithoutUndo();
 
             AerialFogFeature fogFeature = null;
             for (int i = 0; i < rendererData.rendererFeatures.Count; i++)
@@ -958,6 +965,12 @@ namespace MiniHelldivers.Editor
                     MissionFaction.Automatons,
                     GameContent.GetDifficulty(5).ObjectiveCount,
                     13579);
+                // This smoke scenario explicitly exercises Eagle deployment.
+                // Production loadouts correctly begin with no fire support.
+                var previousSupports = game.SelectedSupports.ToArray();
+                game.SelectedSupports.Clear(); game.SelectedSupports.Add(StratagemType.EagleAirstrike);
+                try
+                {
                 game.StartMission(
                     5,
                     WeaponType.PrimaryDiligence,
@@ -965,6 +978,8 @@ namespace MiniHelldivers.Editor
                     WeaponType.TacticalLaserCannon,
                     MissionFaction.Automatons,
                     smokeRequestedLanding);
+                }
+                finally { game.SelectedSupports.Clear(); game.SelectedSupports.AddRange(previousSupports); }
             }
 
             if (smokeFrames == 4)

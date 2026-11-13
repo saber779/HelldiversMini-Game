@@ -1,0 +1,315 @@
+{
+  "PrimaryAdjudicator": {
+    "addedParts": 12,
+    "nearTriangles": 12244,
+    "farTriangles": 3404,
+    "anchorsPreserved": true
+  },
+  "PrimaryBreaker": {
+    "addedParts": 12,
+    "nearTriangles": 12968,
+    "farTriangles": 3567,
+    "anchorsPreserved": true
+  },
+  "PrimaryDiligence": {
+    "addedParts": 12,
+    "nearTriangles": 11932,
+    "farTriangles": 3333,
+    "anchorsPreserved": true
+  },
+  "PrimaryEruptor": {
+    "addedParts": 12,
+    "nearTriangles": 12132,
+    "farTriangles": 3378,
+    "anchorsPreserved": true
+  },
+  "PrimaryLiberator": {
+    "addedParts": 12,
+    "nearTriangles": 12028,
+    "farTriangles": 3355,
+    "anchorsPreserved": true
+  },
+  "PrimaryPunisher": {
+    "addedParts": 12,
+    "nearTriangles": 12936,
+    "farTriangles": 3560,
+    "anchorsPreserved": true
+  },
+  "PrimaryScorcher": {
+    "addedParts": 12,
+    "nearTriangles": 15204,
+    "farTriangles": 4066,
+    "anchorsPreserved": true
+  },
+  "PrimarySickle": {
+    "addedParts": 12,
+    "nearTriangles": 16204,
+    "farTriangles": 4291,
+    "anchorsPreserved": true
+  },
+  "PrimarySlugger": {
+    "addedParts": 12,
+    "nearTriangles": 12968,
+    "farTriangles": 3567,
+    "anchorsPreserved": true
+  },
+  "SecondaryPeacemaker": {
+    "addedParts": 9,
+    "nearTriangles": 5644,
+    "farTriangles": 1771,
+    "anchorsPreserved": true
+  },
+  "SecondaryRedeemer": {
+    "addedParts": 9,
+    "nearTriangles": 5644,
+    "farTriangles": 1771,
+    "anchorsPreserved": true
+  },
+  "SecondarySenator": {
+    "addedParts": 9,
+    "nearTriangles": 5644,
+    "farTriangles": 1771,
+    "anchorsPreserved": true
+  },
+  "SecondaryVerdict": {
+    "addedParts": 9,
+    "nearTriangles": 5644,
+    "farTriangles": 1771,
+    "anchorsPreserved": true
+  },
+  "TacticalAirburstLauncher": {
+    "addedParts": 12,
+    "nearTriangles": 13308,
+    "farTriangles": 3643,
+    "anchorsPreserved": true
+  },
+  "TacticalAntiMaterielRifle": {
+    "addedParts": 12,
+    "nearTriangles": 12020,
+    "farTriangles": 3352,
+    "anchorsPreserved": true
+  },
+  "TacticalArcThrower": {
+    "addedParts": 12,
+    "nearTriangles": 15292,
+    "farTriangles": 4087,
+    "anchorsPreserved": true
+  },
+  "TacticalAutocannon": {
+    "addedParts": 12,
+    "nearTriangles": 12116,
+    "farTriangles": 3375,
+    "anchorsPreserved": true
+  },
+  "TacticalCommando": {
+    "addedParts": 12,
+    "nearTriangles": 13296,
+    "farTriangles": 3639,
+    "anchorsPreserved": true
+  },
+  "TacticalExpendableAT": {
+    "addedParts": 12,
+    "nearTriangles": 13308,
+    "farTriangles": 3643,
+    "anchorsPreserved": true
+  },
+  "TacticalFlamethrower": {
+    "addedParts": 12,
+    "nearTriangles": 12360,
+    "farTriangles": 3429,
+    "anchorsPreserved": true
+  },
+  "TacticalGrenadeLauncher": {
+    "addedParts": 12,
+    "nearTriangles": 12580,
+    "farTriangles": 3479,
+    "anchorsPreserved": true
+  },
+  "TacticalHeavyMachineGun": {
+    "addedParts": 12,
+    "nearTriangles": 13056,
+    "farTriangles": 3586,
+    "anchorsPreserved": true
+  },
+  "TacticalLaserCannon": {
+    "addedParts": 12,
+    "nearTriangles": 15204,
+    "farTriangles": 4066,
+    "anchorsPreserved": true
+  },
+  "TacticalMachineGun": {
+    "addedParts": 12,
+    "nearTriangles": 12116,
+    "farTriangles": 3375,
+    "anchorsPreserved": true
+  },
+  "TacticalQuasar": {
+    "addedParts": 12,
+    "nearTriangles": 16204,
+    "farTriangles": 4291,
+    "anchorsPreserved": true
+  },
+  "TacticalRailgun": {
+    "addedParts": 12,
+    "nearTriangles": 15204,
+    "farTriangles": 4066,
+    "anchorsPreserved": true
+  },
+  "TacticalRecoillessRifle": {
+    "addedParts": 12,
+    "nearTriangles": 13148,
+    "farTriangles": 3607,
+    "anchorsPreserved": true
+  },
+  "TacticalSpear": {
+    "addedParts": 12,
+    "nearTriangles": 13508,
+    "farTriangles": 3687,
+    "anchorsPreserved": true
+  },
+  "TacticalStalwart": {
+    "addedParts": 12,
+    "nearTriangles": 12388,
+    "farTriangles": 3435,
+    "anchorsPreserved": true
+  },
+  "AnnihilatorTank": {
+    "addedParts": 0,
+    "silhouetteVertices": 0,
+    "nearTriangles": 10940,
+    "farTriangles": 2444,
+    "bonesPreserved": 17
+  },
+  "Berserker": {
+    "addedParts": 12,
+    "silhouetteVertices": 5417,
+    "nearTriangles": 16056,
+    "farTriangles": 4311,
+    "bonesPreserved": 15
+  },
+  "BileSpewer": {
+    "addedParts": 12,
+    "silhouetteVertices": 5764,
+    "nearTriangles": 16312,
+    "farTriangles": 4288,
+    "bonesPreserved": 27
+  },
+  "BroodCommander": {
+    "addedParts": 16,
+    "silhouetteVertices": 8371,
+    "nearTriangles": 23616,
+    "farTriangles": 6133,
+    "bonesPreserved": 31
+  },
+  "Charger": {
+    "addedParts": 8,
+    "silhouetteVertices": 7117,
+    "nearTriangles": 20372,
+    "farTriangles": 4979,
+    "bonesPreserved": 21
+  },
+  "Devastator": {
+    "addedParts": 12,
+    "silhouetteVertices": 4770,
+    "nearTriangles": 14940,
+    "farTriangles": 4047,
+    "bonesPreserved": 15
+  },
+  "Gunship": {
+    "addedParts": 0,
+    "silhouetteVertices": 0,
+    "nearTriangles": 1768,
+    "farTriangles": 393,
+    "bonesPreserved": 5
+  },
+  "HiveGuard": {
+    "addedParts": 16,
+    "silhouetteVertices": 6959,
+    "nearTriangles": 18556,
+    "farTriangles": 5003,
+    "bonesPreserved": 31
+  },
+  "Hulk": {
+    "addedParts": 12,
+    "silhouetteVertices": 5070,
+    "nearTriangles": 15948,
+    "farTriangles": 4281,
+    "bonesPreserved": 15
+  },
+  "Hunter": {
+    "addedParts": 12,
+    "silhouetteVertices": 5495,
+    "nearTriangles": 18272,
+    "farTriangles": 4725,
+    "bonesPreserved": 29
+  },
+  "PheromoneCaller": {
+    "addedParts": 12,
+    "silhouetteVertices": 8564,
+    "nearTriangles": 21520,
+    "farTriangles": 5450,
+    "bonesPreserved": 27
+  },
+  "RocketDevastator": {
+    "addedParts": 12,
+    "silhouetteVertices": 2659,
+    "nearTriangles": 8244,
+    "farTriangles": 2550,
+    "bonesPreserved": 15
+  },
+  "RocketTrooper": {
+    "addedParts": 12,
+    "silhouetteVertices": 3555,
+    "nearTriangles": 9880,
+    "farTriangles": 2923,
+    "bonesPreserved": 15
+  },
+  "ScoutStrider": {
+    "addedParts": 6,
+    "silhouetteVertices": 2321,
+    "nearTriangles": 6108,
+    "farTriangles": 1721,
+    "bonesPreserved": 11
+  },
+  "Shrieker": {
+    "addedParts": 12,
+    "silhouetteVertices": 4915,
+    "nearTriangles": 16552,
+    "farTriangles": 4341,
+    "bonesPreserved": 29
+  },
+  "Stalker": {
+    "addedParts": 12,
+    "silhouetteVertices": 4915,
+    "nearTriangles": 16552,
+    "farTriangles": 4340,
+    "bonesPreserved": 29
+  },
+  "Titan": {
+    "addedParts": 8,
+    "silhouetteVertices": 5757,
+    "nearTriangles": 15512,
+    "farTriangles": 3894,
+    "bonesPreserved": 21
+  },
+  "Boulder0": {
+    "lods": 3,
+    "verticesUnchanged": true,
+    "sharedFracturePlanes": true
+  },
+  "Boulder1": {
+    "lods": 3,
+    "verticesUnchanged": true,
+    "sharedFracturePlanes": true
+  },
+  "Boulder2": {
+    "lods": 3,
+    "verticesUnchanged": true,
+    "sharedFracturePlanes": true
+  },
+  "Boulder3": {
+    "lods": 3,
+    "verticesUnchanged": true,
+    "sharedFracturePlanes": true
+  }
+}

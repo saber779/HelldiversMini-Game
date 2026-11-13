@@ -8,10 +8,15 @@ Shader "MiniHelldivers/NaturalGround"
         _RockNormal("Rock Normal", 2D) = "bump" {}
         _ForestMap("Forest Floor Albedo", 2D) = "white" {}
         _ForestNormal("Forest Floor Normal", 2D) = "bump" {}
+        _DetailNormal("Soil Grain Normal", 2D) = "bump" {}
+        _RockDetailNormal("Mineral Pore Normal", 2D) = "bump" {}
+        _SurfaceMask("Soil AO / Smoothness", 2D) = "white" {}
+        _RockMask("Rock AO / Smoothness", 2D) = "white" {}
+        _ForestMask("Humus AO / Smoothness", 2D) = "white" {}
         _BaseColor("Soil Tint", Color) = (0.48,0.46,0.39,1)
         _RockColor("Slope Rock", Color) = (0.32,0.34,0.33,1)
         _WetColor("Wet Sediment", Color) = (0.23,0.27,0.24,1)
-        _Smoothness("Dry Smoothness", Float) = 0.12
+        _Smoothness("Dry Smoothness Multiplier", Float) = 1
         _Cutoff("Cutoff", Float) = 0.5
     }
     SubShader
@@ -34,6 +39,11 @@ Shader "MiniHelldivers/NaturalGround"
             TEXTURE2D(_RockNormal); SAMPLER(sampler_RockNormal);
             TEXTURE2D(_ForestMap); SAMPLER(sampler_ForestMap);
             TEXTURE2D(_ForestNormal); SAMPLER(sampler_ForestNormal);
+            TEXTURE2D(_DetailNormal); SAMPLER(sampler_DetailNormal);
+            TEXTURE2D(_RockDetailNormal); SAMPLER(sampler_RockDetailNormal);
+            TEXTURE2D(_SurfaceMask); SAMPLER(sampler_SurfaceMask);
+            TEXTURE2D(_RockMask); SAMPLER(sampler_RockMask);
+            TEXTURE2D(_ForestMask); SAMPLER(sampler_ForestMask);
             CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
@@ -65,6 +75,13 @@ Shader "MiniHelldivers/NaturalGround"
                 half3 rock=x*weights.x+y*weights.y+z*weights.z;
                 half3 soil=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,input.world.xz*0.43).rgb;
                 half3 forest=SAMPLE_TEXTURE2D(_ForestMap,sampler_ForestMap,input.world.xz*0.36).rgb;
+                // A second world scale breaks the obvious repeated soil tiles.
+                // Keep this broad and subtle so rock/shore/forest masks remain legible.
+                float2 macroUV=float2(input.world.x*.023+input.world.z*.017,input.world.z*.023-input.world.x*.017);
+                half3 macro=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,macroUV).rgb;
+                half macroLuma=dot(macro,half3(.2126,.7152,.0722));
+                soil*=lerp(.80,1.17,saturate(macroLuma*1.9));
+                forest*=lerp(.88,1.10,saturate(macroLuma*1.8));
                 half slope=smoothstep(0.12,0.48,1-abs(normalize(input.normal).y));
                 // Broad mineral/organic regions blend continuously. Missing UV1
                 // on the distant ground keeps its existing neutral appearance.
@@ -83,7 +100,20 @@ Shader "MiniHelldivers/NaturalGround"
                 half3 ny=UnpackNormal(SAMPLE_TEXTURE2D(_RockNormal,sampler_RockNormal,input.world.xz*.29));
                 half3 nz=UnpackNormal(SAMPLE_TEXTURE2D(_RockNormal,sampler_RockNormal,input.world.xy*.29));
                 half3 rockDetail=half3(0,nx.y,nx.x)*weights.x+half3(ny.x,0,ny.y)*weights.y+half3(nz.x,nz.y,0)*weights.z;
-                half3 normal=normalize(input.normal+float3(micro.x,0,micro.y)*.4*(1-slope)+rockDetail*slope*.5);
+                half rockBlend=saturate(slope+scree);
+                half3 normal=normalize(input.normal+float3(micro.x,0,micro.y)*.4*(1-rockBlend)+rockDetail*rockBlend*.5);
+                // Separate texel density for centimetre grain; mipmaps and a
+                // distance fade keep the broad terrain stable at range.
+                half detailFade=1-smoothstep(7,26,distance(_WorldSpaceCameraPos,input.world));
+                if (detailFade>.001)
+                {
+                    half3 grain=UnpackNormal(SAMPLE_TEXTURE2D(_DetailNormal,sampler_DetailNormal,input.world.xz*.95));
+                    half3 rx=UnpackNormal(SAMPLE_TEXTURE2D(_RockDetailNormal,sampler_RockDetailNormal,input.world.zy*.85));
+                    half3 ry=UnpackNormal(SAMPLE_TEXTURE2D(_RockDetailNormal,sampler_RockDetailNormal,input.world.xz*.85));
+                    half3 rz=UnpackNormal(SAMPLE_TEXTURE2D(_RockDetailNormal,sampler_RockDetailNormal,input.world.xy*.85));
+                    half3 mineral=half3(0,rx.y,rx.x)*weights.x+half3(ry.x,0,ry.y)*weights.y+half3(rz.x,rz.y,0)*weights.z;
+                    normal=normalize(normal+lerp(half3(grain.x,0,grain.y)*lerp(.28,.18,cover),mineral*.28,rockBlend)*detailFade*(1-wet*.45));
+                }
                 Light light=GetMainLight(TransformWorldToShadowCoord(input.world));
                 half3 view=normalize(_WorldSpaceCameraPos-input.world);
                 half diffuse=saturate(dot(normal,light.direction));
@@ -91,8 +121,18 @@ Shader "MiniHelldivers/NaturalGround"
                 data.viewDirectionWS=view;data.shadowCoord=TransformWorldToShadowCoord(input.world);
                 data.bakedGI=max(SampleSH(normal),half3(.16,.17,.15));data.shadowMask=half4(1,1,1,1);
                 data.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(input.positionCS);
-                SurfaceData surface=(SurfaceData)0;surface.albedo=albedo;surface.smoothness=lerp(_Smoothness,.48,wet);
-                surface.occlusion=1;surface.alpha=1;
+                half4 soilMask=SAMPLE_TEXTURE2D(_SurfaceMask,sampler_SurfaceMask,input.world.xz*.43);
+                half4 humusMask=SAMPLE_TEXTURE2D(_ForestMask,sampler_ForestMask,input.world.xz*.36);
+                half4 rockMask=SAMPLE_TEXTURE2D(_RockMask,sampler_RockMask,input.world.zy*.29)*weights.x
+                    +SAMPLE_TEXTURE2D(_RockMask,sampler_RockMask,input.world.xz*.29)*weights.y
+                    +SAMPLE_TEXTURE2D(_RockMask,sampler_RockMask,input.world.xy*.29)*weights.z;
+                half4 groundMask=lerp(lerp(soilMask,humusMask,cover),rockMask,saturate(slope+scree));
+                SurfaceData surface=(SurfaceData)0;surface.albedo=albedo;
+                // Moist sediment stays broken by grains and leaf litter; avoid
+                // giving the entire shoreline a uniform polished highlight.
+                half wetSmoothness=lerp(.24,.52,saturate(soilMask.g*.7+macroLuma*.3));
+                surface.smoothness=lerp(saturate(groundMask.a*_Smoothness),wetSmoothness,wet*(1-cover*.25));
+                surface.occlusion=groundMask.g*lerp(.94,1,saturate(input.color.b));surface.alpha=1;
                 half3 color=UniversalFragmentPBR(data,surface).rgb;
                 return half4(MixFog(color,input.fog),1);
             }

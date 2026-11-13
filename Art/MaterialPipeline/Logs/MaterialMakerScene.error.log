@@ -1,0 +1,4 @@
+ERROR: Scene path was specified on the command line, but this Godot binary was compiled without support for path overrides. Aborting.
+To be able to use it, use the `disable_path_overrides=no` SCons option when compiling Godot.
+
+   at: start (main/main.cpp:4104)

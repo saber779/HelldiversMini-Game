@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 namespace MiniHelldivers
 {
     internal enum CombatSurface { Soil, Stone, Wood, Metal, Chitin, Water }
+    internal enum CombatHitFeedback { Hit, ArmorResisted, ArmorBreak, Kill }
 
     // Presentation observes gameplay state and never alters movement, damage or aim.
     internal sealed class CombatPresentation : MonoBehaviour
@@ -48,12 +49,15 @@ namespace MiniHelldivers
             if(MissionBuilder.GetWaterDepthAtGround(hit.point)>.08f && hit.point.y<MissionBuilder.GetWaterSurfaceHeight(hit.point)+.02f) return CombatSurface.Water;
             Collider collider=hit.collider;
             if(collider==null || collider is TerrainCollider) return hit.normal.y<.78f ? CombatSurface.Stone : CombatSurface.Soil;
-            string name=collider.name.ToLowerInvariant();
-            if(name.Contains("tree") || name.Contains("trunk") || name.Contains("wood")) return CombatSurface.Wood;
-            if(name.Contains("chitin") || name.Contains("egg") || name.Contains("nest") || name.Contains("bile")) return CombatSurface.Chitin;
-            if(name.Contains("rock") || name.Contains("basalt") || name.Contains("cliff") || name.Contains("concrete") || name.Contains("sandbag") || name.Contains("trench")) return CombatSurface.Stone;
+            string name=collider.name;
+            if(Contains(name,"tree") || Contains(name,"trunk") || Contains(name,"wood")) return CombatSurface.Wood;
+            if(Contains(name,"chitin") || Contains(name,"egg") || Contains(name,"nest") || Contains(name,"bile")) return CombatSurface.Chitin;
+            if(Contains(name,"rock") || Contains(name,"basalt") || Contains(name,"cliff") || Contains(name,"concrete") || Contains(name,"sandbag") || Contains(name,"trench")) return CombatSurface.Stone;
             return CombatSurface.Metal;
         }
+        private static bool Contains(string name,string value)
+        { return name.IndexOf(value,System.StringComparison.OrdinalIgnoreCase)>=0; }
+        private static readonly string[] SurfaceCues={"impact_soil","impact_stone","impact_wood","impact_metal","impact_chitin","step_water_0"};
         internal void SurfaceImpact(RaycastHit hit,EnemyController enemy=null)
         {
             if(hit.collider!=null)
@@ -70,7 +74,7 @@ namespace MiniHelldivers
                 CombatAudio.Play(transform,"step_water_0",hit.point,.28f,0);return;
             }
             string cue=enemy!=null ? surface==CombatSurface.Metal ? "enemy_metal_hit" : "enemy_chitin_hit"
-                : "impact_"+surface.ToString().ToLowerInvariant();
+                : SurfaceCues[(int)surface];
             CombatAudio.Play(transform,cue,hit.point,enemy!=null ? .36f : .28f,0,Random.Range(.94f,1.07f));
             if(enemy!=null || marks[0]==null) return;
             Mark mark=marks[markCursor++%marks.Length];mark.Life=mark.Duration=12f;

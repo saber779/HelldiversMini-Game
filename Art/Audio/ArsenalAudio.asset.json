@@ -1,0 +1,62 @@
+{
+  "weapon_PrimaryBreaker": {
+    "seconds": 0.34,
+    "channels": 1,
+    "peak": 0.5109806169747466,
+    "rms": 0.05696448511080969
+  },
+  "weapon_PrimarySlugger": {
+    "seconds": 0.48,
+    "channels": 1,
+    "peak": 0.6521764816415765,
+    "rms": 0.06935473290996597
+  },
+  "weapon_PrimaryAdjudicator": {
+    "seconds": 0.32,
+    "channels": 1,
+    "peak": 0.6499457477236478,
+    "rms": 0.06725311213806293
+  },
+  "weapon_PrimaryEruptor": {
+    "seconds": 0.68,
+    "channels": 1,
+    "peak": 0.5777411653999334,
+    "rms": 0.03992225086905396
+  },
+  "weapon_TacticalStalwart": {
+    "seconds": 0.26,
+    "channels": 1,
+    "peak": 0.4624122424190156,
+    "rms": 0.06319186205966464
+  },
+  "weapon_TacticalExpendableAT": {
+    "seconds": 0.8,
+    "channels": 1,
+    "peak": 0.5363467038761185,
+    "rms": 0.044175741127375455
+  },
+  "weapon_TacticalSpear": {
+    "seconds": 0.8499773242630385,
+    "channels": 1,
+    "peak": 0.6407309313206618,
+    "rms": 0.04337460027108618
+  },
+  "weapon_TacticalAirburstLauncher": {
+    "seconds": 0.7,
+    "channels": 1,
+    "peak": 0.6073974325010378,
+    "rms": 0.039877075484557975
+  },
+  "weapon_PrimarySickle": {
+    "seconds": 0.2,
+    "channels": 1,
+    "peak": 0.734171898257721,
+    "rms": 0.1579184526944088
+  },
+  "weapon_TacticalQuasar": {
+    "seconds": 0.8499773242630385,
+    "channels": 1,
+    "peak": 0.7308808040252092,
+    "rms": 0.10908379983355522
+  }
+}

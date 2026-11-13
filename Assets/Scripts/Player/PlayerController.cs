@@ -155,7 +155,19 @@ namespace MiniHelldivers
                 return;
             }
 
-            IsAiming = Input.GetMouseButton(1) && !IsDiving;
+            if (game.FieldInterfaceOpen)
+            {
+                IsAiming=false; IsRunning=false; horizontalVelocity=Vector3.zero;
+                if (IsDiving) UpdateDive();
+                else
+                {
+                    verticalVelocity=controller.isGrounded ? -2f : verticalVelocity+Physics.gravity.y*Time.deltaTime;
+                    MovePlayer(Vector3.up*verticalVelocity*Time.deltaTime);
+                    UpdateSprintStamina(false,Time.deltaTime);
+                }
+                HandleEnvironmentalHazards(); UpdateCamera(); return;
+            }
+            IsAiming = GameSettings.Held(GameAction.Aim) && !IsDiving;
             HandleLook();
             HandleMovement();
             HandleStim();
@@ -230,6 +242,7 @@ namespace MiniHelldivers
                 return;
             }
 
+            if (game != null && game.Mission != null && game.Mission.Expedition != null) amount *= game.Mission.Expedition.DamageMultiplier;
             float armorAbsorbed = Mathf.Min(Armor, amount * 0.62f);
             Armor -= armorAbsorbed;
             Health -= Mathf.Max(1f, amount - armorAbsorbed);
@@ -246,13 +259,13 @@ namespace MiniHelldivers
             }
         }
 
-        public void AddRecoil(float amount)
+        public void AddRecoil(float amount,float returnSpeed=3.8f,float lateral=.22f)
         {
             float kick = amount * (IsAiming ? 9f : 14f);
             recoilPitch = Mathf.Max(-2.8f * WeaponSystem.RecoilScale, recoilPitch - kick);
-            recoilYaw = Mathf.Clamp(recoilYaw + Random.Range(-kick, kick) * 0.22f,
+            recoilYaw = Mathf.Clamp(recoilYaw + Random.Range(-kick, kick) * lateral,
                 -0.65f * WeaponSystem.RecoilScale, 0.65f * WeaponSystem.RecoilScale);
-            recoilReturnSpeed = 3.8f;
+            recoilReturnSpeed = returnSpeed;
         }
 
         public void AttachStratagem(StratagemSystem stratagem)
@@ -327,8 +340,8 @@ namespace MiniHelldivers
 
         private void HandleMovement()
         {
-            UpdateStanceInput(Input.GetKeyDown(KeyCode.C), Input.GetKey(KeyCode.C),
-                Input.GetKeyDown(KeyCode.X), Input.GetKey(KeyCode.X), ShiftHeld(), Input.GetKey(KeyCode.W));
+            UpdateStanceInput(GameSettings.Down(GameAction.Crouch), GameSettings.Held(GameAction.Crouch),
+                GameSettings.Down(GameAction.Prone), GameSettings.Held(GameAction.Prone), ShiftHeld(), GameSettings.Held(GameAction.Forward));
             diveCooldown = Mathf.Max(0f, diveCooldown - Time.deltaTime);
             groundedGraceTimer = controller.isGrounded
                 ? 0.18f
@@ -355,19 +368,19 @@ namespace MiniHelldivers
 
             float horizontal = 0f;
             float vertical = 0f;
-            if (Input.GetKey(KeyCode.A))
+            if (GameSettings.Held(GameAction.Left))
             {
                 horizontal -= 1f;
             }
-            if (Input.GetKey(KeyCode.D))
+            if (GameSettings.Held(GameAction.Right))
             {
                 horizontal += 1f;
             }
-            if (Input.GetKey(KeyCode.S))
+            if (GameSettings.Held(GameAction.Backward))
             {
                 vertical -= 1f;
             }
-            if (Input.GetKey(KeyCode.W))
+            if (GameSettings.Held(GameAction.Forward))
             {
                 vertical += 1f;
             }
@@ -404,6 +417,7 @@ namespace MiniHelldivers
                 MissionBuilder.GetWaterSurfaceHeight(transform.position) - transform.position.y);
             float postureSpeed = IsProne ? 1.25f : IsCrouching ? 2.3f : sprinting ? 7.2f : 4.35f;
             float speed = postureSpeed * weaponMultiplier * WaterMovementMultiplier(immersion);
+            if (game.Mission != null && game.Mission.Expedition != null) speed *= game.Mission.Expedition.MovementMultiplier;
             if (Weapon != null && Weapon.IsReloading) speed *= 0.82f;
             if (IsAiming) speed *= 0.72f;
             Vector3 worldDirection = transform.TransformDirection(input.normalized);
@@ -436,7 +450,7 @@ namespace MiniHelldivers
             if (controller.isGrounded)
             {
                 verticalVelocity = -2f;
-                if (Input.GetKeyDown(KeyCode.Space) && TrySetStance(PlayerStance.Standing))
+                if (GameSettings.Down(GameAction.Jump) && TrySetStance(PlayerStance.Standing))
                 {
                     verticalVelocity = 5.5f;
                     if (avatar != null) avatar.PlayJumpGesture();
@@ -572,7 +586,8 @@ namespace MiniHelldivers
             bool sprinting = wantsSprint && !sprintExhausted && Stamina > 0f;
             if (sprinting)
             {
-                Stamina = Mathf.Max(0f, Stamina - SprintStaminaPerSecond * deltaTime);
+                float fieldCost = game != null && game.Mission != null && game.Mission.Expedition != null ? game.Mission.Expedition.StaminaMultiplier : 1f;
+                Stamina = Mathf.Max(0f, Stamina - SprintStaminaPerSecond * fieldCost * deltaTime);
                 staminaRecoveryDelay = 0.6f;
                 if (Stamina <= 0f) sprintExhausted = true;
             }
@@ -619,7 +634,7 @@ namespace MiniHelldivers
         {
             if (IsDiveLanding)
             {
-                bool fastRecovery = ShiftHeld() && Input.GetKey(KeyCode.W);
+                bool fastRecovery = ShiftHeld() && GameSettings.Held(GameAction.Forward);
                 float recoveryMultiplier = fastRecovery ? 2.4f : 1f;
                 DiveVisualPitch = Mathf.MoveTowards(
                     DiveVisualPitch,
@@ -671,7 +686,7 @@ namespace MiniHelldivers
 
         private void HandleStim()
         {
-            if (!Input.GetKeyDown(KeyCode.F) || stimCharges <= 0 || Health >= MaxHealth)
+            if (!GameSettings.Down(GameAction.Stim) || stimCharges <= 0 || Health >= MaxHealth)
             {
                 return;
             }
@@ -810,16 +825,17 @@ namespace MiniHelldivers
 
         private static bool ShiftHeld()
         {
-            return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            return GameSettings.Held(GameAction.Sprint);
         }
 
         private static bool WasDiveKeyTapped()
         {
-            if (Input.GetKeyDown(KeyCode.Z))
+            if (GameSettings.Down(GameAction.Dive))
             {
                 return true;
             }
 
+            if (GameSettings.Binding(GameAction.Dive) != KeyCode.Z) return false;
             string input = Input.inputString;
             for (int i = 0; i < input.Length; i++)
             {

@@ -1,0 +1,22 @@
+{
+  "armor_resist_metal": {
+    "seconds": 0.22,
+    "rms": 0.0582,
+    "peak": 0.68
+  },
+  "armor_break_metal": {
+    "seconds": 0.45,
+    "rms": 0.0626,
+    "peak": 0.82
+  },
+  "armor_resist_chitin": {
+    "seconds": 0.22,
+    "rms": 0.0649,
+    "peak": 0.68
+  },
+  "armor_break_chitin": {
+    "seconds": 0.45,
+    "rms": 0.0642,
+    "peak": 0.82
+  }
+}

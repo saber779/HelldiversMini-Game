@@ -1,0 +1,32 @@
+{
+  "tag": "v2026.10.27",
+  "url": "https://github.com/saber779/HelldiversMini-Game/releases/tag/v2026.10.27",
+  "publishedAt": "2026-10-27T08:38:24Z",
+  "latest": true,
+  "publicDownload": "https://github.com/saber779/HelldiversMini-Game/releases/download/v2026.10.27/HelldiversMini-Windows-x64-2026.10.27-combat-evolution.zip",
+  "publicDownloadSignature": "PASS",
+  "remoteSha256": "sha256:0bcc3aa21e8c924b04a94e24b6c1235d3e3f6a23f3d3dac2d5b5f36ac21c9ede",
+  "previousReleasesPreserved": true,
+  "assets": [
+    {
+      "name": "HelldiversMini-Windows-x64-2026.10.27-combat-evolution.zip",
+      "size": 161011637,
+      "digest": "sha256:0bcc3aa21e8c924b04a94e24b6c1235d3e3f6a23f3d3dac2d5b5f36ac21c9ede"
+    },
+    {
+      "name": "HelldiversMini-Windows-x64-2026.10.27-combat-evolution.zip.sha256",
+      "size": 126,
+      "digest": "sha256:59f4bef0c0e54d66f2c85214790beaa7ca56f30c0a646fbde1d8b99dc85d0922"
+    },
+    {
+      "name": "ModelsAndMotion.jpg",
+      "size": 280020,
+      "digest": "sha256:878af8eff8d4befce85c338e54e98940bf449f8cc95a5dc67b0e83762f18c1c0"
+    },
+    {
+      "name": "Validation.json",
+      "size": 22628,
+      "digest": "sha256:0adabfd6104307b762376c5756509c5d609864cd9cc94d1f3ca66c9c39e62ad2"
+    }
+  ]
+}

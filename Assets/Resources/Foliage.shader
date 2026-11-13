@@ -50,15 +50,17 @@ Shader "MiniHelldivers/Foliage"
             return v;
         }
         half4 alphaOnly(V v):SV_Target { clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,v.uv).a-_Cutoff); return 0; }
-        half4 frag(V v):SV_Target
+        half4 frag(V v, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC):SV_Target
         {
             half4 leaf=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,v.uv); clip(leaf.a-_Cutoff);
             half3 bump=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,v.uv),_BumpScale);
             half3 normal=normalize(v.tangent*bump.x+v.bitangent*bump.y+v.normal*bump.z);
+            normal *= IS_FRONT_VFACE(face, 1.0h, -1.0h);
             Light light=GetMainLight(TransformWorldToShadowCoord(v.world));
             half facing=dot(normal,light.direction);
-            half diffuse=saturate(facing)*.8+abs(facing)*.3;
-            half3 ambient=max(SampleSH(normal),half3(.2,.23,.17));
+            half diffuse=saturate(facing)*.83+saturate(-facing)*.22;
+            half occlusion=lerp(.48h,1.0h,v.color.g);
+            half3 ambient=max(SampleSH(normal),half3(.095,.115,.075))*occlusion;
             half shade=lerp(.88,1.12,v.color.b);
             half3 color=leaf.rgb*_BaseColor.rgb*shade*(ambient+light.color*diffuse*light.shadowAttenuation);
             return half4(MixFog(color,v.fog),1);

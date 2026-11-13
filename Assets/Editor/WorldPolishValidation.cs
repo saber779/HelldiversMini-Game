@@ -376,17 +376,48 @@ namespace MiniHelldivers.Editor
                 player.Weapon.SetWeapon(type, true);
                 player.Weapon.ResupplyAll();
                 recoil.SetValue(player, 0f);
-                fire.Invoke(player.Weapon, null);
+                // Guided launchers require a real, unobstructed armour lock.
+                // A blocked shot has zero kick and cannot measure weapon recoil.
+                EnemyController lockTarget = null;
+                Vector3 cameraPosition = player.Camera.transform.position;
+                Quaternion cameraRotation = player.Camera.transform.rotation;
+                try
+                {
+                    if (type == WeaponType.TacticalSpear)
+                    {
+                        player.Camera.transform.SetPositionAndRotation(new Vector3(1100f, 80f, 1100f), Quaternion.identity);
+                        Ray ray = player.GetAimRay();
+                        EnemySpawner spawner = Object.FindObjectOfType<EnemySpawner>();
+                        lockTarget = EnemyController.Spawn(spawner.transform, ray.origin + ray.direction * 45f - Vector3.up * .8f,
+                            EnemyKind.Charger, 1f, 1f, spawner);
+                        lockTarget.enabled = false; Physics.SyncTransforms();
+                        Require(ArsenalExpansion.LockTarget(ray.origin, ray.direction) == lockTarget, "Recoil test failed to establish guided lock");
+                    }
+                    int before = player.Weapon.MagazineAmmo;
+                    fire.Invoke(player.Weapon, null);
+                    Require(player.Weapon.MagazineAmmo == before - 1, "Recoil test did not fire: " + type);
+                }
+                finally
+                {
+                    if (lockTarget != null) Object.DestroyImmediate(lockTarget.gameObject);
+                    player.Camera.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
+                }
                 float kick = -(float)recoil.GetValue(player);
+                float stanceScale = WeaponBallistics.RecoilMultiplier(player);
+                float firstShotScale = WeaponHandling.BurstImpulse(type, 1);
+                float peakKick = kick / (stanceScale * firstShotScale);
                 float expected = GameContent.GetWeapon(type).Recoil * WeaponSystem.RecoilScale * 9f;
-                Require(Mathf.Abs(kick - expected) < 0.001f, "Weapon recoil differs from selection card: " + type);
+                Require(Mathf.Abs(peakKick - expected) < 0.001f, "Weapon recoil differs from selection card: " + type
+                    + " measuredPeak=" + peakKick + " expected=" + expected);
                 string display = GameContent.GetRecoilDisplay(type);
                 Require(!display.Contains("°") && !display.Contains("/发"), "Weapon card still shows recoil angles");
                 float strength = GameContent.GetRecoilBarValue(type);
                 Require(strength > 0f && strength <= 1f, "Recoil bar is outside its display scale");
-                Require(Mathf.Abs(strength * 0.075f * WeaponSystem.RecoilScale * 9f - kick) < 0.001f,
+                // Cards compare the standing sustained recoil; the first belt
+                // round and low stances intentionally reduce the measured kick.
+                Require(Mathf.Abs(strength * 0.075f * WeaponSystem.RecoilScale * 9f - peakKick) < 0.001f,
                     "Recoil bar does not represent measured weapon kick");
-                measured[type] = kick;
+                measured[type] = peakKick;
             }
             Require(measured[WeaponType.TacticalMachineGun] > measured[WeaponType.PrimaryDiligence]
                 && measured[WeaponType.PrimaryDiligence] > measured[WeaponType.PrimaryLiberator]
@@ -423,7 +454,7 @@ namespace MiniHelldivers.Editor
                 foreach (int index in new HashSet<int>(mesh.triangles))
                 {
                     Vector3 vertex = vertices[index];
-                    Require(vertex.y + 0.03f >= MissionBuilder.GetPreviewSurfaceHeight(new Vector2(vertex.x, vertex.z), game.SelectedFaction),
+                    Require(vertex.y + 0.03f >= BattlefieldArt.TriangleGround(spawner.Terrain, vertex),
                         "Landscape water is below its bank mesh at " + vertex);
                 }
             }
@@ -447,13 +478,20 @@ namespace MiniHelldivers.Editor
         private static void ValidatePatrolDirector(GameManager game, EnemySpawner spawner, List<EnemyController> live)
         {
             Require(spawner.Roads.Roads.Count >= 10 && spawner.ActiveSpawnSources == 5, "Director lacks patrol areas or spawn sources");
-            EnemyController remote = live.Find(enemy => !enemy.IsInCombat && enemy.IsPatrolling
+            EnemyController remote = live.Find(enemy => enemy.Kind != EnemyKind.PheromoneCaller && !enemy.IsInCombat && enemy.IsPatrolling
                 && (enemy.Position - game.Player.transform.position).sqrMagnitude > 130f * 130f);
             Require(remote != null, "No distant patrol squad available");
             Vector3 start = remote.Position;
             MethodInfo patrol = typeof(EnemyController).GetMethod("UpdatePatrol", Private);
             for (int frame = 0; frame < 180; frame++)
+            {
+                // This synchronous loop advances deltaTime, but Unity's Time.time
+                // remains fixed. Release the scheduled steering gates at their
+                // real distant-patrol cadence instead of freezing the initial pose.
+                if (frame % 30 == 0) typeof(EnemyController).GetField("nextPatrolDecision", Private).SetValue(remote, 0f);
+                if (frame % 27 == 0) typeof(EnemyController).GetField("nextPatrolNavigation", Private).SetValue(remote, 0f);
                 patrol.Invoke(remote, new object[] { 1f / 60f, true });
+            }
             Require(Vector3.Distance(start, remote.Position) > 0.6f, "Distant noncombat enemy remains frozen");
             Vector3 investigation = remote.Position + Vector3.forward * 14f;
             typeof(EnemyController).GetMethod("Investigate", Private).Invoke(remote, new object[] { investigation });
@@ -700,6 +738,13 @@ namespace MiniHelldivers.Editor
         {
             HashSet<string> codes = new HashSet<string>();
             StratagemSystem stratagem = player.Stratagem;
+            // Fire support is now empty until the player explicitly equips it.
+            // This fixture exercises Eagle input, so equip it only for this check.
+            var equipped = (List<StratagemType>)typeof(StratagemSystem).GetField("equippedSupports", Private).GetValue(stratagem);
+            var previousSupports = new List<StratagemType>(equipped);
+            equipped.Clear(); equipped.Add(StratagemType.EagleAirstrike);
+            try
+            {
             PropertyInfo extraction = typeof(StratagemSystem).GetProperty("ExtractionBeaconAvailable");
             extraction.SetValue(stratagem, false);
             MethodInfo enter = typeof(StratagemSystem).GetMethod("EnterDirection", Private);
@@ -777,7 +822,9 @@ namespace MiniHelldivers.Editor
             player.Weapon.SetStratagemMode(false);
             GameObject held = (GameObject)typeof(StratagemSystem).GetField("heldBeacon", Private).GetValue(stratagem);
             if (held != null) held.SetActive(false);
-            Debug.Log("SUPPORT_CODES unique=" + codes.Count + " allInputPaths=PASS randomExtractionSets=128 sharedPrefixCandidates=2/2/1 supplyExtraction=PASS");
+            Debug.Log("SUPPORT_CODES unique=" + codes.Count + " allInputPaths=PASS randomExtractionSets=" + (GameContent.TacticalWeapons.Length * 16) + " sharedPrefixCandidates=2/2/1 supplyExtraction=PASS");
+            }
+            finally { equipped.Clear(); equipped.AddRange(previousSupports); }
         }
 
         private static void ValidateSupplyThrow(PlayerController player)
@@ -1007,9 +1054,10 @@ namespace MiniHelldivers.Editor
             foreach (NestObjective target in NestObjective.Active)
                 if ((bool)targetVisible.Invoke(null, new object[] { target })) goals++;
             Require(goals == game.CurrentDifficulty.ObjectiveCount, "Factory/nest minimap markers are incomplete");
-            Rect actualRect = (Rect)type.GetMethod("GetMiniMapRect", flags).Invoke(null, null);
-            Require(actualRect.x > Screen.width * 0.5f && actualRect.y >= 58f
-                && actualRect.yMax + 38f + 112f < Screen.height - 98f, "Minimap overlaps the objective or bottom HUD");
+            Rect actualRect = (Rect)type.GetMethod("GetMiniMapRect", Private).Invoke(game.Hud, null);
+            float uiScale = (float)type.GetField("uiScale", Private).GetValue(game.Hud);
+            Require(actualRect.x > Screen.width / uiScale * 0.5f && actualRect.y >= 58f
+                && actualRect.yMax + 38f + 112f < Screen.height / uiScale - 98f, "Minimap overlaps the objective or bottom HUD");
             MethodInfo localVisible = type.GetMethod("ShowEnemyOnMiniMap", flags);
             int nearby = 0;
             foreach (EnemyController enemy in live)

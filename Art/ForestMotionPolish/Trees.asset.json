@@ -1,0 +1,50 @@
+{
+  "Broadleaf": {
+    "Wood_LOD0": 1044,
+    "Foliage_LOD0": 1200,
+    "Wood_LOD1": 446,
+    "Foliage_LOD1": 960,
+    "Wood_LOD2": 216,
+    "Foliage_LOD2": 240
+  },
+  "Pine": {
+    "Wood_LOD0": 1588,
+    "Foliage_LOD0": 2560,
+    "Wood_LOD1": 606,
+    "Foliage_LOD1": 2048,
+    "Wood_LOD2": 336,
+    "Foliage_LOD2": 512
+  },
+  "Birch": {
+    "Wood_LOD0": 1044,
+    "Foliage_LOD0": 1200,
+    "Wood_LOD1": 446,
+    "Foliage_LOD1": 960,
+    "Wood_LOD2": 216,
+    "Foliage_LOD2": 240
+  },
+  "GiantBroadleaf": {
+    "Wood_LOD0": 2032,
+    "Foliage_LOD0": 1520,
+    "Wood_LOD1": 486,
+    "Foliage_LOD1": 1216,
+    "Wood_LOD2": 256,
+    "Foliage_LOD2": 304
+  },
+  "GiantConifer": {
+    "Wood_LOD0": 2760,
+    "Foliage_LOD0": 2560,
+    "Wood_LOD1": 606,
+    "Foliage_LOD1": 2048,
+    "Wood_LOD2": 336,
+    "Foliage_LOD2": 512
+  },
+  "UnderstoryTree": {
+    "Wood_LOD0": 1044,
+    "Foliage_LOD0": 1200,
+    "Wood_LOD1": 446,
+    "Foliage_LOD1": 960,
+    "Wood_LOD2": 216,
+    "Foliage_LOD2": 240
+  }
+}

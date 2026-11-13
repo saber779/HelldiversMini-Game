@@ -1,0 +1,11 @@
+﻿{
+    "status":  "command_accepted",
+    "scheduledAt":  "2026-11-10T20:09:49.5393065+08:00",
+    "shutdownAt":  "2026-11-10T20:10:49.5393065+08:00",
+    "delaySeconds":  60,
+    "processId":  40644,
+    "mode":  "normal",
+    "forceCloseApplications":  false,
+    "authorization":  "User requested shutdown after task completion.",
+    "exitCode":  0
+}

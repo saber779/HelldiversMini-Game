@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "seconds": 15.7,
+  "output": "DISPLAY_WINDOW_PASS size=960x640 actualClient=VERIFIED\nDISPLAY_BORDERLESS_PASS actualClient=(1920, 1080)\nDISPLAY_PERSISTENCE_PASS restart=1280x720 logs=NO_EXCEPTIONS\n",
+  "error": ""
+}

@@ -1,0 +1,66 @@
+{
+  "IndustrialFactory": {
+    "parts": 445,
+    "lod_triangles": [
+      47792,
+      21027,
+      7627
+    ]
+  },
+  "TerminidNest": {
+    "parts": 172,
+    "lod_triangles": [
+      17612,
+      7749,
+      2814
+    ]
+  },
+  "Charger": {
+    "added_parts": 4,
+    "preserved_bones": 21,
+    "lod_triangles": [
+      16844,
+      5052
+    ]
+  },
+  "BroodCommander": {
+    "added_parts": 6,
+    "preserved_bones": 31,
+    "lod_triangles": [
+      19152,
+      5744
+    ]
+  },
+  "BileSpewer": {
+    "added_parts": 6,
+    "preserved_bones": 27,
+    "lod_triangles": [
+      12904,
+      3870
+    ]
+  },
+  "Titan": {
+    "added_parts": 4,
+    "preserved_bones": 21,
+    "lod_triangles": [
+      11984,
+      3594
+    ]
+  },
+  "Hulk": {
+    "added_parts": 16,
+    "preserved_bones": 15,
+    "lod_triangles": [
+      14364,
+      4308
+    ]
+  },
+  "Devastator": {
+    "added_parts": 16,
+    "preserved_bones": 15,
+    "lod_triangles": [
+      11484,
+      3445
+    ]
+  }
+}

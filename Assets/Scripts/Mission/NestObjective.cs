@@ -11,6 +11,20 @@ namespace MiniHelldivers
 
         public int Ordinal { get; private set; }
         public bool IsDestroyed { get; private set; }
+        public bool SpawnDisabled { get; private set; }
+        public bool CanSpawnEnemies { get { return !IsDestroyed && !SpawnDisabled; } }
+        internal void DisableSpawn()
+        {
+            if(SpawnDisabled)return;
+            SpawnDisabled=true;
+            foreach(var light in GetComponentsInChildren<Light>())light.enabled=false;
+            foreach(var smoke in GetComponentsInChildren<ParticleSystem>())smoke.Stop(true,ParticleSystemStopBehavior.StopEmitting);
+            if(glowCore!=null)
+            {
+                var renderer=glowCore.GetComponent<Renderer>();
+                if(renderer!=null)renderer.sharedMaterial=RuntimeAssets.GetMaterial("disabled_source_core",new Color(.06f,.08f,.07f),0,.2f);
+            }
+        }
         public Vector3 Position { get { return transform.position; } }
         public MissionFaction Faction { get; private set; }
         public Vector3 InteractionPosition { get { return Faction == MissionFaction.Automatons
@@ -79,7 +93,7 @@ namespace MiniHelldivers
 
         private void Update()
         {
-            if (IsDestroyed)
+            if (IsDestroyed || SpawnDisabled)
             {
                 return;
             }

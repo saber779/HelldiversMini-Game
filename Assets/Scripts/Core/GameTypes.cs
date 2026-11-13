@@ -11,7 +11,9 @@ namespace MiniHelldivers
         Paused,
         Victory,
         Defeat,
-        Deploying
+        Deploying,
+        MissionSelection,
+        Evacuated
     }
 
     public enum MissionFaction
@@ -40,7 +42,17 @@ namespace MiniHelldivers
         TacticalAntiMaterielRifle,
         TacticalHeavyMachineGun,
         TacticalRecoillessRifle,
-        TacticalCommando
+        TacticalCommando,
+        PrimaryBreaker,
+        PrimarySlugger,
+        PrimaryAdjudicator,
+        PrimarySickle,
+        PrimaryEruptor,
+        TacticalStalwart,
+        TacticalExpendableAT,
+        TacticalSpear,
+        TacticalQuasar,
+        TacticalAirburstLauncher
     }
 
     public enum WeaponSlot
@@ -68,7 +80,12 @@ namespace MiniHelldivers
         EagleStrafingRun,
         EagleNapalm,
         OrbitalPrecision,
-        OrbitalBarrage
+        OrbitalBarrage,
+        EagleClusterBomb,
+        EagleRocketPods,
+        OrbitalAirburst,
+        OrbitalGasStrike,
+        OrbitalWalkingBarrage
     }
 
     public enum EnemyKind
@@ -110,7 +127,7 @@ namespace MiniHelldivers
         FieldOperations
     }
 
-    public enum MissionType { Demolition, DataRecovery, UplinkDefense, SampleRecovery, DroneEscort }
+    public enum MissionType { Demolition, DataRecovery, UplinkDefense, SampleRecovery, DroneEscort, FrontierOperation }
 
     public struct WeaponSpec
     {
@@ -215,6 +232,11 @@ namespace MiniHelldivers
                 case WeaponType.TacticalHeavyMachineGun: code = "SAWSSD"; break;
                 case WeaponType.TacticalRecoillessRifle: code = "SADDA"; break;
                 case WeaponType.TacticalCommando: code = "SASDS"; break;
+                case WeaponType.TacticalStalwart: code = "SAWWA"; break;
+                case WeaponType.TacticalExpendableAT: code = "SSAWD"; break;
+                case WeaponType.TacticalSpear: code = "SSWSS"; break;
+                case WeaponType.TacticalQuasar: code = "SSWAD"; break;
+                case WeaponType.TacticalAirburstLauncher: code = "SWWAD"; break;
                 default: code = "SAWSD"; break;
             }
             KeyCode[] keys = new KeyCode[code.Length];
@@ -279,7 +301,9 @@ namespace MiniHelldivers
             WeaponType.PrimaryLiberator,
             WeaponType.PrimaryPunisher,
             WeaponType.PrimaryDiligence,
-            WeaponType.PrimaryScorcher
+            WeaponType.PrimaryScorcher,
+            WeaponType.PrimaryBreaker, WeaponType.PrimarySlugger, WeaponType.PrimaryAdjudicator,
+            WeaponType.PrimarySickle, WeaponType.PrimaryEruptor
         };
 
         public static readonly WeaponType[] SecondaryWeapons =
@@ -302,7 +326,9 @@ namespace MiniHelldivers
             WeaponType.TacticalAntiMaterielRifle,
             WeaponType.TacticalHeavyMachineGun,
             WeaponType.TacticalRecoillessRifle,
-            WeaponType.TacticalCommando
+            WeaponType.TacticalCommando,
+            WeaponType.TacticalStalwart, WeaponType.TacticalExpendableAT, WeaponType.TacticalSpear,
+            WeaponType.TacticalQuasar, WeaponType.TacticalAirburstLauncher
         };
 
         public static WeaponType[] GetWeaponChoices(WeaponSlot slot)
@@ -320,6 +346,7 @@ namespace MiniHelldivers
 
         public static WeaponSlot GetWeaponSlot(WeaponType type)
         {
+            if(type>=WeaponType.PrimaryBreaker && type<=WeaponType.PrimaryEruptor)return WeaponSlot.Primary;
             int index = (int)type;
             if (index < 4)
             {
@@ -330,6 +357,8 @@ namespace MiniHelldivers
 
         public static WeaponSpec GetWeapon(WeaponType type)
         {
+            WeaponSpec expanded;
+            if(ArsenalExpansion.TryGet(type,out expanded))return expanded;
             switch (type)
             {
                 case WeaponType.TacticalHeavyMachineGun:
@@ -354,14 +383,14 @@ namespace MiniHelldivers
                         95f, 0.48f, 10, 60, 1, 0.019f, 85f, 3f, 0.029f, 0.91f,
                         ArmorClass.Medium, new Color(0.65f, 0.78f, 0.3f));
                 case WeaponType.TacticalAntiMaterielRifle:
-                    return Weapon("APW-1 Anti-Materiel Rifle", "ANTI-MATERIEL", "高精度反器材步枪，停步瞄准可降低散布。", false,
+                    return Weapon("APW-1 Anti-Materiel Rifle", "ANTI-MATERIEL", "远距离精确点杀，蹲伏或匍匐可进一步降低后坐。", false,
                         290f, 0.72f, 7, 49, 1, 0.0035f, 240f, 2.8f, 0.045f, 0.91f,
                         ArmorClass.Medium, new Color(0.56f, 0.67f, 0.62f));
                 case WeaponType.PrimaryPunisher:
                     return Weapon(
                         "SG-8 Punisher",
                         "PUNISHER",
-                        "泵动霰弹枪。近距离爆发极高。",
+                        "近距离爆发极高，远距离伤害明显衰减。",
                         false, 19f, 0.82f, 8, 56, 9, 0.072f, 72f, 2.3f, 0.075f, 1f,
                         ArmorClass.Light, new Color(1f, 0.62f, 0.12f));
                 case WeaponType.PrimaryDiligence:

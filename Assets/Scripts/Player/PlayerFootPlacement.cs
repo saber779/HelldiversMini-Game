@@ -39,6 +39,7 @@ namespace MiniHelldivers
         private readonly PlayerController player;
         private float previousRootHeight;
         private bool wasStanding = true;
+        private float standingTime = .3f;
         private Vector3 previousDirection = Vector3.forward;
         private float transitionTime;
         private float lateralPhaseOffset;
@@ -158,6 +159,7 @@ namespace MiniHelldivers
             if (preservePose) { RememberPose(Left); RememberPose(Right); }
             IkWeight = 0f;
             wasStanding = true; transitionTime = 0f;
+            standingTime = .3f;
             previousRootHeight = player.transform.position.y;
             Left.Weight = Right.Weight = 0f;
             Left.ToeOffPhase = Right.ToeOffPhase = -1f;
@@ -176,7 +178,15 @@ namespace MiniHelldivers
             // Choose the leading leg while stopped or starting. During a stride
             // keep that choice until braking, so opposite input cannot exchange
             // a support phase with a swing phase in the middle of a step.
-            if (standing || wasStanding) lateralPhaseOffset = direction.x > .35f ? .5f : 0f;
+            // Passing through zero speed during a reversal is still the same
+            // stride. Exchange the leading leg only after a settled idle.
+            if (standing) standingTime += dt;
+            else
+            {
+                if (wasStanding && standingTime >= .3f)
+                    lateralPhaseOffset = direction.x > .35f ? .5f : 0f;
+                standingTime = 0f;
+            }
             if (standing != wasStanding || changedDirection)
             {
                 transitionTime = .28f;
@@ -207,15 +217,15 @@ namespace MiniHelldivers
             float rightPhase = Mathf.Repeat(leftPhase + .5f, 1f);
             Prepare(Left, leftPhase, movement, run, direction, dt);
             Prepare(Right, rightPhase, movement, run, direction, dt);
-            if (!standing && Mathf.Abs(direction.x) > .55f)
+            if (!standing && (Mathf.Abs(direction.x) > .35f || transitionTime > 0f))
             {
                 // Keep the swing foot on its own side of the support foot. World
                 // anchors stay fixed; only the airborne target is corrected.
                 float gap = Vector3.Dot(Right.Target - Left.Target, player.transform.right);
-                if (gap < .20f)
+                if (gap < .25f)
                 {
-                    if (!Left.Planted) Left.Target -= player.transform.right * (.20f - gap);
-                    else if (!Right.Planted) Right.Target += player.transform.right * (.20f - gap);
+                    if (!Left.Planted) Left.Target -= player.transform.right * (.25f - gap);
+                    else if (!Right.Planted) Right.Target += player.transform.right * (.25f - gap);
                 }
             }
             if (transitionTime > 0f)
@@ -241,9 +251,10 @@ namespace MiniHelldivers
 
         private void Prepare(Foot foot, float phase, float movement, float run, Vector3 direction, float dt)
         {
+            // Same contact fractions as the authored Blender walk/run clips.
             float stance = Mathf.Lerp(.46f, .32f, run);
             float lateral = Mathf.Abs(direction.x);
-            stance = Mathf.Lerp(stance, Mathf.Lerp(.24f, .18f, run), lateral);
+            stance = Mathf.Lerp(stance, Mathf.Lerp(.42f, .24f, run), lateral);
             bool standing = movement < .06f;
             Vector3 strideDirection = direction.sqrMagnitude > .1f ? direction.normalized : Vector3.forward;
             Vector3 restSole = foot.RestSolePosition + Vector3.right * (foot == Left ? -1f : 1f) * lateral * .18f;
@@ -252,16 +263,21 @@ namespace MiniHelldivers
             if (standing || phase < foot.PreviousPhase) foot.ToeOffPhase = -1f;
             if (!standing && foot.Planted && foot.ToeOffPhase < 0f)
             {
-                float trailing = Vector3.Dot(foot.Anchor - player.transform.TransformPoint(restSole), player.transform.TransformDirection(strideDirection));
+                Vector3 supportOffset=foot.Anchor-player.transform.TransformPoint(restSole);supportOffset.y=0f;
+                float trailing = Vector3.Dot(supportOffset, player.transform.TransformDirection(strideDirection));
                 // Braking/reversing can leave the old support behind the hip.
                 // Lift it before full extension instead of dragging its locked sole.
-                if (trailing < -(cycleDistance * stance * .5f + .10f)) foot.ToeOffPhase = Mathf.Max(.01f, phase);
+                // Turning also carries the hip sideways away from a fixed foot.
+                // Release that support before the leg reaches full extension.
+                if (trailing < -(cycleDistance * stance * .5f + .10f)
+                    || supportOffset.magnitude>Mathf.Lerp(.50f,.56f,run))foot.ToeOffPhase = Mathf.Max(.01f, phase);
             }
             if (foot.ToeOffPhase >= 0f) stance = Mathf.Min(stance, foot.ToeOffPhase);
             bool contact = standing || phase < stance;
             bool landingOnStep = Mathf.Abs(foot.SwingStep) > .03f;
+            bool settlingContact = foot.Planted && foot.Weight > 0f && foot.Weight < .98f;
             foot.Weight = standing ? Mathf.MoveTowards(foot.Weight, 1f, dt * 10f)
-                : contact ? (landingOnStep ? Mathf.MoveTowards(foot.Weight, 1f, dt * 16f) : 1f) : 0f;
+                : contact ? (landingOnStep || settlingContact ? Mathf.MoveTowards(foot.Weight, 1f, dt * 16f) : 1f) : 0f;
             float halfStance = cycleDistance * stance * .5f;
             float swing = Mathf.Clamp01((phase - stance) / (1f - stance));
             // Ease the swing toward root-cancelling endpoint tangents without
@@ -365,7 +381,10 @@ namespace MiniHelldivers
             Quaternion footFrame = Quaternion.Euler(0f, contactYaw, 0f);
             Quaternion rest = footFrame * foot.RestRotation;
             Quaternion aligned = Quaternion.FromToRotation(rest * foot.Up, foot.Normal) * rest;
-            float roll = (standing ? 0f : contact ? Mathf.Lerp(-7f, 11f, phase / stance) : Mathf.Lerp(11f, -7f, swing))
+            // Flat mid-stance gives a stable sole, followed by a short toe-off.
+            float supportRoll = phase / stance < .22f ? Mathf.Lerp(-5f, 0f, Mathf.SmoothStep(0f, 1f, phase / stance / .22f))
+                : Mathf.Lerp(0f, 10f, Mathf.SmoothStep(0f, 1f, (phase / stance - .72f) / .28f));
+            float roll = (standing ? 0f : contact ? supportRoll : Mathf.Lerp(10f, -5f, Mathf.SmoothStep(0f, 1f, swing)))
                 * Mathf.Lerp(1f, .25f, lateral);
             foot.Rotation = Quaternion.AngleAxis(roll, footFrame * Vector3.right) * aligned;
             Vector3 center = foot.Rotation * Vector3.Scale((foot.Heel + foot.Toe) * .5f, foot.Ankle.lossyScale);
@@ -447,12 +466,15 @@ namespace MiniHelldivers
                 // The correction can still be catching up when target blending
                 // ends. Keep the final IK bounded until it converges, rather
                 // than releasing a residual correction in one frame.
-                float degrees = dt * (transitionTime > 0f ? 1000f : 1250f);
+                float degrees = dt * (transitionTime > 0f ? 1000f : 1300f);
                 foot.Thigh.localRotation = Quaternion.RotateTowards(foot.PreviousThigh, foot.Thigh.localRotation, degrees);
                 foot.Knee.localRotation = Quaternion.RotateTowards(foot.PreviousKnee, foot.Knee.localRotation, degrees);
             }
             foot.Ankle.rotation = rotation;
-            if (foot.HasFinalPose)
+            // A planted ankle must preserve the world-space sole orientation.
+            // Limiting its local counter-rotation after the shin moves slides the
+            // shoe pads away from their anchor during a quick input reversal.
+            if (foot.HasFinalPose && !foot.Planted)
                 foot.Ankle.localRotation = Quaternion.RotateTowards(foot.PreviousAnkle, foot.Ankle.localRotation, dt * 1250f);
             RememberPose(foot);
             foot.HasFinalPose = true;

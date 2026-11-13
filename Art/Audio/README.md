@@ -1,5 +1,7 @@
 # 原创战斗声音与材质反馈
 
+2026.10.15 更新：目前共有 65 个单声道效果及 3 条同步的 20 秒立体声行动音乐。新增 10 把武器的原创合成声音由 `Tools/Audio/create_arsenal_audio.py` 生成；`create_operation_audio.py` 生成探索、交战、撤离音乐并精修步枪、手枪与机枪音效。ESC 设置分别调整总音量、战斗音效、环境与音乐。以下为此前基础音效的制作记录。
+
 `Tools/Audio/create_combat_audio.py` 使用 NumPy 分层合成并输出 55 个原创单声道 PCM 音效，运行资源在 `Assets/Resources/Audio/Combat/`。未使用商业游戏录音。生成时固定随机种子，检查所有声音非静音、无削波，统计在 `CombatAudioManifest.json`。
 
 19 种武器各有音效，另外有换弹三个阶段、四种脚下材质的双变体、土/石/木/金属/甲壳命中、呼援、死亡、落地、爆炸和两种阵营环境底声。短声音采用 22.05kHz；Importer 设置 PCM、DecompressOnLoad 和 preload，部署异步预载，避免第一枪临时解码。

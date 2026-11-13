@@ -368,8 +368,7 @@ namespace MiniHelldivers
         private float radius;
         private float lifetime;
         private float tickTimer;
-        private Material material;
-        private Transform visual;
+        private static Material cloudMaterial;
 
         public static void Spawn(
             Transform parent,
@@ -386,31 +385,26 @@ namespace MiniHelldivers
             Color color = type == AreaHazardType.Gas
                 ? new Color(0.42f, 0.95f, 0.12f)
                 : new Color(1f, 0.38f, 0.03f);
-            Material material = RuntimeAssets.GetMaterial(
-                type == AreaHazardType.Gas ? "gas_hazard" : "fire_hazard",
-                color,
-                0f,
-                0.32f,
-                1.4f);
-            GameObject visual = RuntimeAssets.Primitive(
-                type == AreaHazardType.Gas ? "Gas Disc" : "Fire Disc",
-                PrimitiveType.Cylinder,
-                root.transform,
-                Vector3.zero,
-                new Vector3(radius * 2f, 0.035f, radius * 2f),
-                material);
-            Collider collider = visual.GetComponent<Collider>();
-            if (collider != null)
-            {
-                Object.Destroy(collider);
-            }
+            if(cloudMaterial==null)cloudMaterial=new Material(Shader.Find("MiniHelldivers/IndustrialSmoke"));
+            var particles=root.AddComponent<ParticleSystem>();particles.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=particles.main;main.startLifetime=type==AreaHazardType.Gas ? 3f : 1.1f;
+            main.startSpeed=type==AreaHazardType.Gas ? .45f : 1.1f;
+            main.startSize=type==AreaHazardType.Gas ? 2.8f : 1.1f;main.maxParticles=160;
+            main.simulationSpace=ParticleSystemSimulationSpace.World;
+            main.startColor=new Color(color.r*.55f,color.g*.55f,color.b*.55f,type==AreaHazardType.Gas ? .22f : .65f);
+            var shape=particles.shape;shape.shapeType=ParticleSystemShapeType.Circle;shape.radius=radius*.85f;shape.rotation=new Vector3(90,0,0);
+            var emission=particles.emission;emission.rateOverTime=type==AreaHazardType.Gas ? 28f : 48f;
+            var velocity=particles.velocityOverLifetime;velocity.enabled=true;velocity.space=ParticleSystemSimulationSpace.World;velocity.y=type==AreaHazardType.Gas ? .3f : .7f;
+            var fade=particles.colorOverLifetime;fade.enabled=true;
+            var gradient=new Gradient();gradient.SetKeys(new[]{new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},new[]{new GradientAlphaKey(0,0),new GradientAlphaKey(1,.2f),new GradientAlphaKey(0,1)});fade.color=gradient;
+            var renderer=particles.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=cloudMaterial;
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;
+            particles.Play();
 
             AreaHazard hazard = root.AddComponent<AreaHazard>();
             hazard.hazardType = type;
             hazard.radius = radius;
             hazard.lifetime = lifetime;
-            hazard.material = material;
-            hazard.visual = visual.transform;
         }
 
         private void Update()
@@ -422,11 +416,6 @@ namespace MiniHelldivers
                 return;
             }
 
-            float pulse = 1f + Mathf.Sin(Time.time * 5f) * 0.035f;
-            visual.localScale = new Vector3(
-                radius * 2f * pulse,
-                0.035f,
-                radius * 2f * pulse);
             tickTimer -= Time.deltaTime;
             if (tickTimer > 0f)
             {

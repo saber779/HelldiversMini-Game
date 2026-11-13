@@ -3,13 +3,12 @@ using UnityEngine;
 
 namespace MiniHelldivers
 {
-    public sealed class HudController : MonoBehaviour
+    public sealed partial class HudController : MonoBehaviour
     {
-        private int tacticalPage;
         internal const float MiniMapRange = 95f;
         internal const float EnemyHealthBarRange = 35f;
-        internal const float ObjectivePanelHeight = 136f;
-        internal const float StratagemPanelTop = 222f;
+        internal const float ObjectivePanelHeight = 104f;
+        internal const float StratagemPanelTop = 186f;
         private GameManager game;
         private Font font;
         private Texture2D whiteTexture;
@@ -32,6 +31,8 @@ namespace MiniHelldivers
         internal int CachedStyleCount { get { return styleVariants.Count; } }
         private float damageFlash;
         private float hitMarker;
+        private float hitMarkerDuration;
+        internal CombatHitFeedback HitFeedback { get; private set; }
         private float bannerTimer;
         private string bannerText;
         private string interactionText;
@@ -43,7 +44,6 @@ namespace MiniHelldivers
         private bool drowningActive;
         private bool tacticalMapOpen;
         private string deploymentMapMessage;
-        private Vector2 loadoutScroll;
 
         public void Initialize(GameManager manager)
         {
@@ -60,7 +60,15 @@ namespace MiniHelldivers
 
         public void ShowHitMarker()
         {
-            hitMarker = 0.16f;
+            ShowHitMarker(CombatHitFeedback.Hit);
+        }
+        internal void ShowHitMarker(CombatHitFeedback feedback)
+        {
+            // A later pellet must not replace a kill/break in this short display window.
+            if(hitMarker>0f && (int)feedback<(int)HitFeedback) return;
+            HitFeedback=feedback;
+            hitMarkerDuration=feedback==CombatHitFeedback.Kill ? .3f : feedback==CombatHitFeedback.ArmorBreak ? .24f : .16f;
+            hitMarker=hitMarkerDuration;
         }
 
         public void FlashDamage()
@@ -70,13 +78,13 @@ namespace MiniHelldivers
 
         public void ShowBanner(string text, float duration = 2.8f)
         {
-            bannerText = text;
+            bannerText = GameSettings.FormatHints(text);
             bannerTimer = duration;
         }
 
         public void SetInteraction(string text, float progress)
         {
-            interactionText = text;
+            interactionText = GameSettings.FormatHints(text);
             interactionProgress = Mathf.Clamp01(progress);
         }
 
@@ -108,9 +116,10 @@ namespace MiniHelldivers
             }
             if (game != null
                 && game.State == GameState.Playing
-                && Input.GetKeyDown(KeyCode.M))
+                && GameSettings.Down(GameAction.Map))
             {
                 tacticalMapOpen = !tacticalMapOpen;
+                if(tacticalMapOpen)game.Mission?.Expedition?.CloseWorkbench();
             }
         }
 
@@ -122,6 +131,7 @@ namespace MiniHelldivers
             }
             if (mapDotTexture != null) Destroy(mapDotTexture);
             if (mapArrowTexture != null) Destroy(mapArrowTexture);
+            foreach (Texture2D texture in terrainMapTextures) if (texture != null) Destroy(texture);
             foreach (Texture2D texture in waterMapTextures)
             {
                 if (texture != null)
@@ -140,11 +150,18 @@ namespace MiniHelldivers
 
             EnsureStyles();
             GUI.skin.font = font;
-
+            uiScale = ScaleFor(new Vector2(Screen.width, Screen.height), InterfaceScale);
+            Matrix4x4 originalMatrix = GUI.matrix;
+            GUI.matrix = originalMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
+            try
+            {
             switch (game.State)
             {
                 case GameState.MainMenu:
-                    DrawMainMenu();
+                    if(settingsOpen)DrawPauseNavigation();else DrawMainMenu();
+                    break;
+                case GameState.MissionSelection:
+                    DrawMissionSelection();
                     break;
                 case GameState.LoadoutMenu:
                     DrawLoadoutMenu();
@@ -161,6 +178,7 @@ namespace MiniHelldivers
                     {
                         DrawTacticalMapOverlay();
                     }
+                    else DrawWorkbench();
                     break;
                 case GameState.Paused:
                     DrawGameplayHud();
@@ -168,10 +186,13 @@ namespace MiniHelldivers
                     break;
                 case GameState.Victory:
                 case GameState.Defeat:
+                case GameState.Evacuated:
                     DrawGameplayHud();
                     DrawEndScreen();
                     break;
             }
+            }
+            finally { GUI.matrix = originalMatrix; }
         }
 
         private void EnsureStyles()
@@ -289,11 +310,11 @@ namespace MiniHelldivers
 
         private void DrawMainMenu()
         {
-            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.025f, 0.034f, 0.032f, 0.72f));
+            DrawRect(new Rect(0f, 0f, UiWidth, UiHeight), new Color(0.025f, 0.034f, 0.032f, 0.72f));
 
-            float width = Mathf.Min(Screen.width - 48f, 1120f);
-            float left = (Screen.width - width) * 0.5f;
-            float top = Mathf.Max(18f, Screen.height * 0.055f);
+            float width = Mathf.Min(UiWidth - 48f, 1120f);
+            float left = (UiWidth - width) * 0.5f;
+            float top = Mathf.Max(18f, UiHeight * 0.055f);
 
             GUI.Label(new Rect(left, top, width, 58f), "MINI HELLDIVERS", titleStyle);
             GUI.Label(
@@ -302,6 +323,8 @@ namespace MiniHelldivers
                 subtitleStyle);
 
             float contentTop = top + 102f;
+            GUI.Label(new Rect(left,top+82f,width,18f),"资源仓库 · "+Archive.Materials.Summary,
+                CachedStyle(349,smallStyle,fontSize:12));
             GUI.Label(
                 new Rect(left, contentTop, 280f, 36f),
                 "选择地图 / 战线",
@@ -337,7 +360,7 @@ namespace MiniHelldivers
                     : new Color(0.055f, 0.068f, 0.064f, 0.95f));
                 DrawBorder(cardRect, game.SelectedDifficulty == i ? spec.Accent : new Color(0.24f, 0.27f, 0.24f), 2f);
 
-                GUIStyle cardTitle = game.SelectedDifficulty == i ? selectedButtonStyle : buttonStyle;
+                GUIStyle cardTitle = CachedStyle(75,bodyStyle,fontStyle:FontStyle.Bold,color:game.SelectedDifficulty==i ? spec.Accent : new Color(.85f,.9f,.85f));
                 if (GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
                 {
                     game.SelectedDifficulty = i;
@@ -358,22 +381,29 @@ namespace MiniHelldivers
             float controlsTop = difficultyTop + 174f;
             GUI.Label(
                 new Rect(left, controlsTop, width - 310f, 70f),
-                "选择地图与难度后，进入装备配置界面选择主武器、副武器和战术武器。",
+                "行动流程：选择任务 → 选择落地点 → 配装 → 确认部署。",
                 smallStyle);
 
             GUIStyle startStyle = startButtonStyle;
             GUI.backgroundColor = new Color(0.94f, 0.7f, 0.12f);
             if (GUI.Button(
                 new Rect(left + width - 285f, controlsTop - 2f, 285f, 58f),
-                "下一步：选择武器",
+                "下一步：选择任务",
                 startStyle))
             {
-                game.OpenLoadoutMenu();
+                game.OpenMissionSelection();
             }
             GUI.backgroundColor = Color.white;
 
+            GUI.backgroundColor=new Color(.15f,.22f,.17f);
+            if(GUI.Button(new Rect(left,controlsTop+78f,Mathf.Min(width,510f),44f),
+                "推荐试玩：边境清剿 · 虫族 · 预计 10–15 分钟",buttonStyle))game.SelectFrontierPreset();
+            GUI.backgroundColor=Color.white;
+
+            if(GUI.Button(new Rect(left+width-180f,controlsTop+78f,180f,44f),"设置",buttonStyle))OpenSettings();
+
             GUI.Label(
-                new Rect(left, Screen.height - 50f, width, 28f),
+                new Rect(left, UiHeight - 50f, width, 28f),
                 "本作为原创小型原型，不包含原作模型、贴图、音频或其他素材。",
                 smallStyle);
         }
@@ -419,108 +449,7 @@ namespace MiniHelldivers
 
         private void DrawLoadoutMenu()
         {
-            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.018f, 0.026f, 0.024f, 0.94f));
-            float width = Mathf.Min(Screen.width - 40f, 1480f);
-            float left = (Screen.width - width) * 0.5f;
-            float top = 24f;
-            bool narrowHeader=width<680f;
-            GUIStyle detailStyle=CachedStyle(7,subtitleStyle,fontSize:Screen.width<1000 ? 17 : 20,wordWrap:true);
-            string detail=GameContent.GetFactionName(game.SelectedFaction)+"  ·  "
-                +GameContent.GetDifficulty(game.SelectedDifficulty).Name+"  ·  投掷物全部携带";
-            float detailWidth=narrowHeader ? width : width-326f;
-            float detailHeight=Mathf.Max(48f,detailStyle.CalcHeight(new GUIContent(detail),detailWidth));
-            float buttonTop=narrowHeader ? top+48f+detailHeight+6f : top+48f;
-            float statsTop=narrowHeader ? buttonTop+52f : Mathf.Max(top+99f,top+44f+detailHeight+6f);
-            string stats="卡牌显示：杀伤力、射速、穿甲、弹容量、后坐力；后坐力条越长，单发抖动越大。";
-            float statsHeight=Mathf.Max(34f,smallStyle.CalcHeight(new GUIContent(stats),width));
-
-            GUI.Label(
-                new Rect(left, top, width, 46f),
-                "配置武器",
-                CachedStyle(6, titleStyle, fontSize: 34));
-            GUI.Label(
-                new Rect(left,top+44f,detailWidth,detailHeight),detail,detailStyle);
-
-            GUI.Label(
-                new Rect(left,statsTop,width,statsHeight),stats,
-                smallStyle);
-
-            if (GUI.Button(
-                new Rect(narrowHeader ? left : left+width-310f,buttonTop,narrowHeader ? (width-12f)*.5f : 140f,44f),
-                "返回",
-                buttonStyle))
-            {
-                game.BackToMainMenu();
-            }
-
-            GUIStyle deployStyle = GUI.skin.button;
-            GUI.backgroundColor = new Color(0.94f, 0.7f, 0.12f);
-            if (GUI.Button(
-                new Rect(narrowHeader ? left+(width+12f)*.5f : left+width-158f,buttonTop,narrowHeader ? (width-12f)*.5f : 158f,44f),
-                "选择落地点",
-                deployStyle))
-            {
-                game.OpenDeploymentMap();
-            }
-            GUI.backgroundColor = Color.white;
-
-            float viewportTop=statsTop+statsHeight+9f;
-            Rect viewport = new Rect(left,viewportTop,width,Mathf.Max(40f,Screen.height-viewportTop-16f));
-            float contentWidth = viewport.width - 22f;
-            int columns = GetLoadoutColumns(contentWidth);
-            float rowHeight = 48f + Mathf.Ceil(4f / columns) * (WeaponCardHeight + 12f);
-            float supportHeight=54f+Mathf.Ceil(SupportCatalog.Offensive.Length/(float)columns)*144f;
-            float missionHeight=MissionSelectorHeight(contentWidth);
-            float settingsHeight=contentWidth<300f ? 132f : 84f;
-            float rowsTop=missionHeight+settingsHeight+8f;
-            loadoutScroll = GUI.BeginScrollView(viewport, loadoutScroll, new Rect(0f, 0f, contentWidth, rowHeight * 3f+supportHeight+rowsTop));
-            DrawMissionSelector(contentWidth);
-            DrawStanceSetting(contentWidth,missionHeight,"C 蹲姿",true);
-            DrawStanceSetting(contentWidth,missionHeight+settingsHeight*.5f,"X 匍匐",false);
-            DrawWeaponSlotRow(
-                0f,
-                rowsTop,
-                contentWidth,
-                WeaponSlot.Primary,
-                "主武器  [1]",
-                WeaponCardHeight);
-            DrawWeaponSlotRow(
-                0f,
-                rowsTop + rowHeight,
-                contentWidth,
-                WeaponSlot.Secondary,
-                "副武器  [2]",
-                WeaponCardHeight);
-            DrawWeaponSlotRow(
-                0f,
-                rowsTop + rowHeight * 2f,
-                contentWidth,
-                WeaponSlot.Tactical,
-                "战术武器  [3]",
-                WeaponCardHeight);
-            DrawSupportLoadout(rowsTop+rowHeight*3f,contentWidth,columns);
-            GUI.EndScrollView();
-        }
-
-        private float MissionSelectorHeight(float width)
-        {
-            int columns=width<600f?1:3;
-            return 34f+Mathf.Ceil(MissionOperation.TypeCount/(float)columns)*42f
-                +Mathf.Max(40f,smallStyle.CalcHeight(new GUIContent(MissionOperation.Description(game.SelectedMissionType)),width))+12f;
-        }
-        private void DrawMissionSelector(float width)
-        {
-            GUI.Label(new Rect(0f,0f,width,28f),"行动类型",subtitleStyle);
-            bool narrow=width<600f;float gap=8f,cardWidth=narrow ? width : (width-gap*2f)/3f;
-            int columns=narrow?1:3;
-            for(int i=0;i<MissionOperation.TypeCount;i++)
-            {
-                MissionType type=(MissionType)i;
-                if(GUI.Button(new Rect((i%columns)*(cardWidth+gap),34f+(i/columns)*42f,cardWidth,38f),MissionOperation.Name(type),
-                    game.SelectedMissionType==type ? selectedButtonStyle : buttonStyle))game.SelectedMissionType=type;
-            }
-            float descriptionTop=34f+Mathf.Ceil(MissionOperation.TypeCount/(float)columns)*42f;
-            GUI.Label(new Rect(0f,descriptionTop,width,MissionSelectorHeight(width)-descriptionTop-12f),MissionOperation.Description(game.SelectedMissionType),smallStyle);
+            DrawPagedLoadoutMenu();
         }
 
         private void DrawStanceSetting(float width,float y,string label,bool crouch)
@@ -536,135 +465,12 @@ namespace MiniHelldivers
             if(crouch)PlayerStanceSettings.CrouchHold=hold;else PlayerStanceSettings.ProneHold=hold;
         }
 
-        private void DrawSupportLoadout(float top,float width,int columns)
-        {
-            GUI.Label(new Rect(0f,top,width,38f),"拆巢战备 · 选择最多 4 项（"+game.SelectedSupports.Count+" / 4）",subtitleStyle);
-            float cardWidth=(width-12f*(columns-1))/columns;
-            for(int i=0;i<SupportCatalog.Offensive.Length;i++)
-            {
-                StratagemType type=SupportCatalog.Offensive[i];bool selected=game.SelectedSupports.Contains(type);
-                Rect card=new Rect(i%columns*(cardWidth+12f),top+44f+i/columns*144f,cardWidth,132f);
-                DrawRect(card,selected ? new Color(.15f,.2f,.12f) : new Color(.04f,.06f,.05f));
-                DrawBorder(card,selected ? new Color(.95f,.72f,.18f) : new Color(.25f,.3f,.25f),2f);
-                if(GUI.Button(card,GUIContent.none,GUIStyle.none))
-                {
-                    if(selected && game.SelectedSupports.Count>1) game.SelectedSupports.Remove(type);
-                    else if(!selected && game.SelectedSupports.Count<4) game.SelectedSupports.Add(type);
-                }
-                GUI.Label(new Rect(card.x+12f,card.y+9f,card.width-24f,27f),(selected ? "✓ " : "")+SupportCatalog.Name(type),bodyStyle);
-                GUI.Label(new Rect(card.x+12f,card.y+43f,card.width-24f,42f),SupportCatalog.Description(type),smallStyle);
-                GUI.Label(new Rect(card.x+12f,card.y+90f,card.width-24f,30f),"Ctrl + "+StratagemSystem.SequenceText(type)
-                    +" · 冷却 "+SupportCatalog.Cooldown(type)+"s",smallStyle);
-            }
-        }
-
-        private void DrawDeploymentMap()
-        {
-            DrawRect(
-                new Rect(0f, 0f, Screen.width, Screen.height),
-                new Color(0.012f, 0.02f, 0.019f, 0.98f));
-
-            GUI.Label(
-                new Rect(28f, 22f, Screen.width - 56f, 44f),
-                "选择落地位置",
-                CachedStyle(8, titleStyle, fontSize: 34));
-            GUI.Label(
-                new Rect(30f, 64f, Screen.width - 60f, 26f),
-                GameContent.GetFactionName(game.SelectedFaction)
-                    + "  ·  "
-                    + GameContent.GetDifficulty(game.SelectedDifficulty).Name
-                    + "  ·  点击地图上的干燥区域",
-                subtitleStyle);
-
-            Rect mapRect = GetMapRect();
-            DrawTacticalMap(
-                mapRect,
-                true,
-                game.SelectedFaction,
-                game.SelectedDifficulty);
-
-            Event currentEvent = Event.current;
-            if (currentEvent.type == EventType.MouseDown
-                && currentEvent.button == 0
-                && mapRect.Contains(currentEvent.mousePosition))
-            {
-                Vector2 worldPoint = MapScreenToWorld(
-                    mapRect,
-                    currentEvent.mousePosition);
-                deploymentMapMessage = game.SetSelectedLandingPoint(worldPoint)
-                    ? "落地点已确认"
-                    : "该位置在水域、陡坡或目标区域内";
-                currentEvent.Use();
-            }
-
-            float buttonWidth = 220f;
-            float buttonY = mapRect.yMax + 18f;
-            float buttonsWidth = buttonWidth * 3f + 24f;
-            float buttonsLeft = (Screen.width - buttonsWidth) * 0.5f;
-            if (GUI.Button(
-                new Rect(buttonsLeft, buttonY, buttonWidth, 48f),
-                "返回武器配置",
-                buttonStyle))
-            {
-                game.BackToLoadoutMenu();
-            }
-            if (GUI.Button(
-                new Rect(
-                    buttonsLeft + buttonWidth + 12f,
-                    buttonY,
-                    buttonWidth,
-                    48f),
-                "随机安全点",
-                buttonStyle))
-            {
-                game.SelectRandomLandingPoint();
-                deploymentMapMessage = "已生成随机安全落地点";
-            }
-            GUI.enabled = game.HasSelectedLandingPoint;
-            if (GUI.Button(
-                new Rect(
-                    buttonsLeft + (buttonWidth + 12f) * 2f,
-                    buttonY,
-                    buttonWidth,
-                    48f),
-                "确认部署",
-                buttonStyle))
-            {
-                game.ConfirmDeployment();
-            }
-            GUI.enabled = true;
-
-            string selectionText = game.HasSelectedLandingPoint
-                ? "落点  X "
-                    + Mathf.RoundToInt(game.SelectedLandingPoint.x)
-                    + "  /  Z "
-                    + Mathf.RoundToInt(game.SelectedLandingPoint.y)
-                : "尚未选择落地点";
-            GUI.Label(
-                new Rect(
-                    buttonsLeft,
-                    buttonY + 54f,
-                    buttonsWidth,
-                    28f),
-                selectionText,
-                centerStyle);
-            if (!string.IsNullOrEmpty(deploymentMapMessage))
-            {
-                GUI.Label(
-                    new Rect(
-                        buttonsLeft,
-                        buttonY + 80f,
-                        buttonsWidth,
-                        28f),
-                    deploymentMapMessage,
-                    CachedStyle(9, centerStyle, color: new Color(0.95f, 0.7f, 0.16f)));
-            }
-        }
+        private void DrawDeploymentMap() { DrawDeploymentPresentation(); }
 
         private void DrawTacticalMapOverlay()
         {
             DrawRect(
-                new Rect(0f, 0f, Screen.width, Screen.height),
+                new Rect(0f, 0f, UiWidth, UiHeight),
                 new Color(0.005f, 0.012f, 0.012f, 0.78f));
             Rect mapRect = GetMapRect();
             DrawTacticalMap(
@@ -678,18 +484,19 @@ namespace MiniHelldivers
                     mapRect.yMax + 14f,
                     mapRect.width,
                     30f),
-                "战术地图  ·  按 M 关闭",
+                "战术地图  ·  按 " + GameSettings.Hint(GameAction.Map) + " 关闭",
                 centerStyle);
+            DrawReconPanel(mapRect);
         }
 
         private Rect GetMapRect()
         {
             float size = Mathf.Min(
-                Mathf.Min(Screen.width - 90f, Screen.height - 190f),
+                Mathf.Min(UiWidth - 400f, UiHeight - 190f),
                 920f);
             size = Mathf.Max(420f, size);
             return new Rect(
-                (Screen.width - size) * 0.5f,
+                (UiWidth - size - 302f) * 0.5f,
                 105f,
                 size,
                 size);
@@ -705,6 +512,7 @@ namespace MiniHelldivers
                 ? new Color(1f, 0.28f, 0.08f)
                 : new Color(0.65f, 0.86f, 0.16f);
             DrawRect(mapRect, new Color(0.035f, 0.05f, 0.045f, 0.98f));
+            DrawMapTerrain(mapRect, faction);
             DrawBorder(mapRect, accent, 2f);
 
             for (int i = 1; i < 10; i++)
@@ -727,17 +535,27 @@ namespace MiniHelldivers
             }
 
             DrawMapWater(mapRect, faction);
+            if(game.SelectedMissionType==MissionType.FrontierOperation)
+            {
+                FrontierOperation route=game.Mission!=null ? game.Mission.Frontier : null;
+                Vector2 a=route!=null ? new Vector2(route.Intelligence.Position.x,route.Intelligence.Position.z) : FrontierOperation.PlannedStation(0);
+                Vector2 b=MissionBuilder.GetObjectiveCoordinate(2),c=MissionBuilder.GetObjectiveCoordinate(0);
+                Vector2 d=route!=null ? new Vector2(route.Uplink.Position.x,route.Uplink.Position.z) : FrontierOperation.PlannedStation(1);
+                DrawRouteSegment(mapRect,a,b);DrawRouteSegment(mapRect,b,c);DrawRouteSegment(mapRect,c,d);
+            }
 
             if (deployment)
             {
                 int objectiveCount = GameContent.GetDifficulty(difficultyLevel).ObjectiveCount;
                 for (int i = 0; i < objectiveCount; i++)
                     DrawMapMarker(MapWorldToScreen(mapRect, MissionBuilder.GetObjectiveCoordinate(i)),
-                        accent, 13f, faction==MissionFaction.Automatons ? "厂" : "巢");
+                        accent, 13f,game.SelectedMissionType==MissionType.FrontierOperation && (i==0 || i==2)
+                            ? "目" : faction==MissionFaction.Automatons ? "厂" : "巢");
                 int operations=MissionOperation.TargetCount(game.SelectedMissionType,difficultyLevel);
                 for(int i=0;i<operations;i++)DrawMapMarker(
                     MapWorldToScreen(mapRect,MissionOperation.PlannedCoordinate(game.SelectedMissionType,i)),
-                    new Color(.1f,.85f,.95f),15f,MissionOperation.Marker(game.SelectedMissionType));
+                    new Color(.1f,.85f,.95f),15f,game.SelectedMissionType==MissionType.FrontierOperation
+                        ? i==0 ? "情" : i==1 ? "传" : "雷" : MissionOperation.Marker(game.SelectedMissionType));
             }
             else
             {
@@ -791,10 +609,10 @@ namespace MiniHelldivers
             return texture;
         }
 
-        private static Rect GetMiniMapRect()
+        private Rect GetMiniMapRect()
         {
-            float size = Mathf.Clamp(Mathf.Min(Screen.width, Screen.height) * 0.29f, 142f, 224f);
-            return new Rect(Screen.width - size - 18f, 72f, size, size);
+            float size = Mathf.Clamp(Mathf.Min(UiWidth, UiHeight) * 0.29f, 142f, 224f);
+            return new Rect(UiWidth - size - 18f, 72f, size, size);
         }
 
         internal static bool ShowEnemyOnMap(EnemyController enemy)
@@ -805,6 +623,11 @@ namespace MiniHelldivers
         internal static bool ShowObjectiveOnMap(NestObjective objective)
         {
             return objective != null && !objective.IsDestroyed && objective.gameObject.activeInHierarchy;
+        }
+
+        internal static bool ShowTacticalPodOnMap(TacticalWeaponPod pod)
+        {
+            return pod != null && pod.IsLanded && !pod.IsCollected && pod.gameObject.activeInHierarchy;
         }
 
         internal static float MapHeading(Vector3 forward)
@@ -837,14 +660,20 @@ namespace MiniHelldivers
             if (!ShowEnemyOnMap(enemy)) return false;
             Vector3 offset = enemy.Position - playerPosition;
             offset.y = 0f;
-            return offset.sqrMagnitude <= MiniMapRange * MiniMapRange;
+            float range=RadarRange(GameManager.Instance!=null?GameManager.Instance.Mission:null);
+            return offset.sqrMagnitude <= range * range;
         }
 
         private Rect MiniMapWorldBounds()
         {
             Vector3 point = game.Player.transform.position;
-            return new Rect(point.x - MiniMapRange, point.z - MiniMapRange, MiniMapRange * 2f, MiniMapRange * 2f);
+            float range=RadarRange(game.Mission);
+            return new Rect(point.x - range, point.z - range, range * 2f, range * 2f);
         }
+        internal static float RadarRange(MissionManager mission)
+        {return MiniMapRange+(mission!=null && mission.Frontier!=null && mission.Frontier.RadarOnline?30f:0f)
+            +(mission!=null && mission.Events!=null?mission.Events.RadarBonus:0f)
+            +(mission!=null && mission.Expedition!=null?mission.Expedition.RadarBonus:0f);}
 
         private static Vector2 LocalMapWorldToScreen(Rect screen, Rect bounds, Vector3 point)
         {
@@ -854,25 +683,38 @@ namespace MiniHelldivers
 
         private void DrawLiveMapMarkers(Rect rect, float enemySize, float objectiveSize, bool local)
         {
+            DrawExpeditionMap(rect,local);
             Rect bounds = local ? MiniMapWorldBounds() : new Rect();
+            var fieldEvent=game.Mission!=null && game.Mission.Events!=null?game.Mission.Events.Current:null;
+            if(fieldEvent!=null && fieldEvent.gameObject.activeInHierarchy && !fieldEvent.IsComplete
+                && (!local || bounds.Contains(new Vector2(fieldEvent.transform.position.x,fieldEvent.transform.position.z))))
+                DrawMapMarker(local?LocalMapWorldToScreen(rect,bounds,fieldEvent.transform.position)
+                    :MapWorldToScreen(rect,new Vector2(fieldEvent.transform.position.x,fieldEvent.transform.position.z)),new Color(.3f,.95f,.85f),objectiveSize,fieldEvent.Marker);
             foreach (EnemyController enemy in EnemyController.Active)
                 if (local ? ShowEnemyOnMiniMap(enemy, game.Player.transform.position) : ShowEnemyOnMap(enemy))
                     DrawMapDot(local ? LocalMapWorldToScreen(rect, bounds, enemy.Position)
                         : MapWorldToScreen(rect, new Vector2(enemy.Position.x, enemy.Position.z)),
                         new Color(1f, 0.12f, 0.1f), enemySize * EnemyMapMarkerScale(enemy.Kind));
+            foreach (TacticalWeaponPod pod in TacticalWeaponPod.Active)
+                if (ShowTacticalPodOnMap(pod)
+                    && (!local || bounds.Contains(new Vector2(pod.transform.position.x, pod.transform.position.z))))
+                    DrawMapMarker(local ? LocalMapWorldToScreen(rect, bounds, pod.transform.position)
+                        : MapWorldToScreen(rect, new Vector2(pod.transform.position.x, pod.transform.position.z)),
+                        new Color(.25f, .65f, 1f), objectiveSize + 2f, "武");
             foreach (NestObjective objective in NestObjective.Active)
                 if (ShowObjectiveOnMap(objective)
                     && (!local || bounds.Contains(new Vector2(objective.Position.x, objective.Position.z))))
                     DrawMapMarker(local ? LocalMapWorldToScreen(rect, bounds, objective.Position)
                         : MapWorldToScreen(rect, new Vector2(objective.Position.x, objective.Position.z)),
                         new Color(1f, 0.73f, 0.14f), objectiveSize,
-                        objective.Faction == MissionFaction.Automatons ? "\u5382" : "\u5de2");
+                        game.Mission!=null && game.Mission.Frontier!=null && game.Mission.Frontier.IsPrimaryTarget(objective)
+                            ? "目" : objective.Faction == MissionFaction.Automatons ? "\u5382" : "\u5de2");
             foreach(MissionOperation objective in MissionOperation.Active)
                 if(objective!=null && objective.gameObject.activeInHierarchy && !objective.IsComplete
                     && (!local || bounds.Contains(new Vector2(objective.MapPosition.x,objective.MapPosition.z))))
                     DrawMapMarker(local ? LocalMapWorldToScreen(rect,bounds,objective.MapPosition)
                         : MapWorldToScreen(rect,new Vector2(objective.MapPosition.x,objective.MapPosition.z)),
-                        new Color(.1f,.85f,.95f),objectiveSize,MissionOperation.Marker(objective.Type));
+                        objective.IsAvailable ? new Color(.1f,.85f,.95f) : new Color(.45f,.5f,.55f),objectiveSize,objective.MapMarker);
             foreach(MissionOperation objective in MissionOperation.Active)
                 if(objective!=null && !objective.IsComplete && objective.Type==MissionType.DroneEscort
                     && (!local || bounds.Contains(new Vector2(objective.Destination.x,objective.Destination.z))))
@@ -905,11 +747,23 @@ namespace MiniHelldivers
             DrawPlayerMapMarker(rect.center, player.transform.forward);
             DrawBorder(rect, new Color(0.35f, 0.68f, 0.57f), 2f);
             GUI.Label(new Rect(rect.x + 4f, rect.y + 2f, 40f, 20f), "N \u2191", smallStyle);
-            GUI.Label(new Rect(rect.xMax - 88f, rect.y + 2f, 82f, 20f), "95m  [M]", smallStyle);
+            GUI.Label(new Rect(rect.xMax - 88f, rect.y + 2f, 82f, 20f), Mathf.RoundToInt(bounds.width*.5f)+"m  [" + GameSettings.Hint(GameAction.Map) + "]", smallStyle);
             DrawRect(new Rect(rect.x, rect.yMax, rect.width, 30f), new Color(0.02f, 0.03f, 0.028f, 0.92f));
             GUI.Label(new Rect(rect.x + 6f, rect.yMax + 2f, rect.width - 12f, 26f),
-                "<color=#35FFFF>▲ 自身</color>  <color=#FF3028>● 怪物</color>  <color=#FFBD24>□ 目标</color>",
-                CachedStyle(10, smallStyle, fontSize: 11, richText: true));
+                "<color=#35FFFF>▲ 自身</color> <color=#FF3028>● 敌人</color> <color=#FFBD24>□ 目标</color> <color=#408FFF>武</color>",
+                CachedStyle(10, smallStyle, fontSize: 10, richText: true));
+        }
+
+        private static void DrawRouteSegment(Rect rect,Vector2 start,Vector2 end)
+        {
+            Vector2 a=MapWorldToScreen(rect,start),b=MapWorldToScreen(rect,end);
+            Vector2 delta=b-a;float length=delta.magnitude;
+            if(length<1f)return;
+            Matrix4x4 saved=GUI.matrix;Color color=GUI.color;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg,a);
+            GUI.color=new Color(.5f,.85f,.7f,.42f);
+            for(float x=0;x<length;x+=12f)GUI.DrawTexture(new Rect(a.x+x,a.y-1f,Mathf.Min(6f,length-x),2f),Texture2D.whiteTexture);
+            GUI.matrix=saved;GUI.color=color;
         }
 
         private static Vector2 MapWorldToScreen(
@@ -1017,51 +871,12 @@ namespace MiniHelldivers
                 CachedStyle(11, centerStyle, fontSize: 11, fontStyle: FontStyle.Bold, color: color));
         }
 
-        private void DrawWeaponSlotRow(
-            float left,
-            float top,
-            float width,
-            WeaponSlot slot,
-            string label,
-            float cardHeight)
-        {
-            GUIStyle rowLabel = CachedStyle(12, subtitleStyle, fontSize: 18);
-            GUI.Label(new Rect(left, top, 180f, 24f), label, rowLabel);
-            float gap = 12f;
-            int columns = GetLoadoutColumns(width);
-            float cardWidth = (width - gap * (columns - 1)) / columns;
-            WeaponType[] choices = GameContent.GetWeaponChoices(slot);
-            int first = 0;
-            if (slot == WeaponSlot.Tactical)
-            {
-                int pages = Mathf.CeilToInt(choices.Length / 4f);
-                tacticalPage = Mathf.Clamp(tacticalPage, 0, pages - 1);
-                GUIStyle arrows = CachedStyle(13, buttonStyle, alignment: TextAnchor.MiddleCenter, padding: arrowButtonPadding, fontSize: 23);
-                if (GUI.Button(new Rect(left + width - 158f, top, 40f, 34f), "‹", arrows))
-                    tacticalPage = (tacticalPage + pages - 1) % pages;
-                GUI.Label(new Rect(left + width - 112f, top, 66f, 34f),
-                    (tacticalPage + 1) + " / " + pages, smallStyle);
-                if (GUI.Button(new Rect(left + width - 40f, top, 40f, 34f), "›", arrows))
-                    tacticalPage = (tacticalPage + 1) % pages;
-                first = tacticalPage * 4;
-                GUI.Label(new Rect(left + 185f, top, width - 350f, 34f),
-                    "召唤 Ctrl + " + GameContent.GetTacticalSequenceDisplay(game.SelectedTactical), smallStyle);
-            }
-            for (int i = 0; i < Mathf.Min(4, choices.Length - first); i++)
-            {
-                DrawWeaponCard(
-                    new Rect(
-                        left + i % columns * (cardWidth + gap),
-                        top + 44f + i / columns * (cardHeight + gap),
-                        cardWidth,
-                        cardHeight),
-                    slot,
-                    choices[first + i]);
-            }
-        }
-
         private void DrawWeaponCard(Rect rect, WeaponSlot slot, WeaponType type)
         {
+            if (rect.height < WeaponCardHeight)
+            {
+                DrawCompactWeaponCard(rect, slot, type); return;
+            }
             WeaponSpec spec = GameContent.GetWeapon(type);
             bool selected = game.GetSelectedWeapon(slot) == type;
             bool hovered = rect.Contains(Event.current.mousePosition);
@@ -1105,7 +920,7 @@ namespace MiniHelldivers
                 new Rect(rect.x + 14f, rect.y + 68f, rect.width - 28f, 72f),
                 "杀伤力：" + burstDamage
                     + "\n射速：" + rate + " RPM"
-                    + "\n穿甲能力：" + GameContent.GetArmorName(spec.Penetration),
+                    + "\n穿甲：" + GameContent.GetArmorName(spec.Penetration)+" · 有效 "+WeaponBallistics.EffectiveRange(type)+"m",
                 CachedStyle(15, smallStyle, fontSize: 15, alignment: TextAnchor.UpperLeft));
             GUI.Label(new Rect(rect.x + 14f, rect.y + 142f, rect.width - 28f, 38f), spec.Description,
                 CachedStyle(16, smallStyle, fontSize: 13, wordWrap: true, alignment: TextAnchor.UpperLeft));
@@ -1133,25 +948,26 @@ namespace MiniHelldivers
             if (damageFlash > 0f)
             {
                 DrawRect(
-                    new Rect(0f, 0f, Screen.width, Screen.height),
+                    new Rect(0f, 0f, UiWidth, UiHeight),
                     new Color(0.65f, 0.02f, 0.01f, damageFlash * 0.22f));
             }
 
             if (drowningProgress > 0.001f)
             {
                 DrawRect(
-                    new Rect(0f, 0f, Screen.width, Screen.height),
+                    new Rect(0f, 0f, UiWidth, UiHeight),
                     new Color(0f, 0.015f, 0.025f, drowningProgress * 0.72f));
             }
 
-            DrawRect(new Rect(0f, 0f, Screen.width, 58f), new Color(0.02f, 0.027f, 0.025f, 0.76f));
+            DrawRect(new Rect(0f, 0f, UiWidth, 58f), new Color(0.02f, 0.027f, 0.025f, 0.76f));
             if (bannerTimer <= 0f)
                 GUI.Label(new Rect(18f, 8f, 380f, 42f),
                     game.CurrentDifficulty.Name + "  " + game.CurrentDifficulty.CodeName, subtitleStyle);
             DrawStratagemPanel(player);
 
             DrawMiniMap(player);
-            float objectiveWidth = Mathf.Min(470f, Screen.width * 0.44f);
+            DrawExpeditionStatus();
+            float objectiveWidth = Mathf.Min(350f, UiWidth * 0.40f);
             Rect objectiveRect = new Rect(
                 18f,
                 72f,
@@ -1169,19 +985,19 @@ namespace MiniHelldivers
                 "行动目标",
                 CachedStyle(19, smallStyle, fontSize: 13, fontStyle: FontStyle.Bold, color: game.SelectedFaction == MissionFaction.Automatons ? new Color(1f, 0.38f, 0.12f) : new Color(0.74f, 0.88f, 0.2f)));
             GUI.Label(
-                new Rect(objectiveRect.x + 14f, objectiveRect.y + 34f, objectiveRect.width - 28f, 31f),
+                new Rect(objectiveRect.x + 14f, objectiveRect.y + 29f, objectiveRect.width - 28f, 36f),
                 game.ObjectiveText,
-                CachedStyle(20, objectiveStyle, alignment: TextAnchor.UpperLeft, fontSize: 17));
+                CachedStyle(20, objectiveStyle, alignment: TextAnchor.UpperLeft, fontSize: 15));
             GUI.Label(
-                new Rect(objectiveRect.x + 14f, objectiveRect.y + 72f, objectiveRect.width - 28f, 28f),
+                new Rect(objectiveRect.x + 14f, objectiveRect.y + 66f, objectiveRect.width - 28f, 18f),
                 "战区  " + GameContent.GetFactionName(game.SelectedFaction),
                 smallStyle);
             GUI.Label(
-                new Rect(objectiveRect.x + 14f, objectiveRect.y + 102f, objectiveRect.width - 28f, 28f),
+                new Rect(objectiveRect.x + 14f, objectiveRect.y + 83f, objectiveRect.width - 28f, 18f),
                 game.Mission != null ? game.Mission.PacingText : string.Empty,
                 CachedStyle(36, smallStyle, fontSize: 13, color: new Color(.78f, .84f, .78f)));
 
-            float bottomY = Screen.height - 98f;
+            float bottomY = UiHeight - 98f;
             DrawRect(new Rect(18f, bottomY, 310f, 78f), new Color(0.02f, 0.027f, 0.025f, 0.82f));
             GUI.Label(new Rect(34f, bottomY + 9f, 180f, 28f), "生命 " + Mathf.CeilToInt(player.Health), bodyStyle);
             GUI.Label(
@@ -1197,7 +1013,7 @@ namespace MiniHelldivers
                 player.Armor / player.MaxArmor,
                 new Color(0.35f, 0.68f, 0.95f));
 
-            DrawRect(new Rect(Screen.width - 330f, bottomY, 312f, 78f), new Color(0.02f, 0.027f, 0.025f, 0.82f));
+            DrawRect(new Rect(UiWidth - 330f, bottomY, 312f, 78f), new Color(0.02f, 0.027f, 0.025f, 0.82f));
             WeaponSpec weapon = player.Weapon.CurrentSpec;
             bool grenadeEquipped = player.Weapon.GrenadeEquipped;
             string throwableName = WeaponSystem.GetThrowableDisplayName(player.Weapon.SelectedThrowable);
@@ -1208,37 +1024,54 @@ namespace MiniHelldivers
                 ? WeaponSystem.GetThrowableColor(player.Weapon.SelectedThrowable)
                 : weapon.Accent;
             GUIStyle ammoStyle = CachedStyle(21, bodyStyle, fontSize: 24, fontStyle: FontStyle.Bold, alignment: TextAnchor.MiddleRight, color: weaponAccent);
-            GUI.Label(new Rect(Screen.width - 316f, bottomY + 8f, 284f, 34f), ammoText, ammoStyle);
+            GUI.Label(new Rect(UiWidth - 316f, bottomY + 8f, 284f, 34f), ammoText, ammoStyle);
             GUI.Label(
-                new Rect(Screen.width - 316f, bottomY + 43f, 284f, 26f),
+                new Rect(UiWidth - 316f, bottomY + 43f, 284f, 26f),
                 grenadeEquipped
-                    ? throwableName + "  [按 4 切换]"
-                    : "[" + ((int)player.Weapon.CurrentSlot + 1) + "] "
+                    ? throwableName + "  [" + GameSettings.Hint(GameAction.Grenade) + " 切换]"
+                    : "[" + GameSettings.Hint(player.Weapon.CurrentSlot == WeaponSlot.Primary ? GameAction.Primary : player.Weapon.CurrentSlot == WeaponSlot.Secondary ? GameAction.Secondary : GameAction.Tactical) + "] "
                         + weapon.ShortName
                         + "  [" + GameContent.GetArmorName(weapon.Penetration) + "]"
                         + (player.Weapon.IsReloading ? "  [换弹中]" : string.Empty),
                 CachedStyle(22, smallStyle, alignment: TextAnchor.MiddleRight));
 
             DrawBar(
-                new Rect(18f, Screen.height - 15f, 310f, 6f),
+                new Rect(18f, UiHeight - 15f, 310f, 6f),
                 player.Stamina / player.MaxStamina,
                 new Color(0.9f, 0.7f, 0.16f));
 
             DrawEnemyHealthBars(player.Camera);
             DrawCrosshair();
+            if(player.Weapon.GuidedAimVisible)
+                GUI.Label(new Rect(UiWidth*.5f-180f,UiHeight*.5f+30f,360f,26f),player.Weapon.HasGuidedLock ? "制导已锁定 · 可以开火" : "瞄准中甲或重甲目标以锁定",centerStyle);
+            if(player.Weapon.ChargeProgress>0f)
+            {
+                GUI.Label(new Rect(UiWidth*.5f-90f,UiHeight*.5f+30f,180f,26f),"能量蓄积 "+Mathf.RoundToInt(player.Weapon.ChargeProgress*100f)+"%",centerStyle);
+                DrawBar(new Rect(UiWidth*.5f-70f,UiHeight*.5f+58f,140f,5f),player.Weapon.ChargeProgress,weapon.Accent);
+            }
 
             if (hitMarker > 0f)
             {
                 Color previous = GUI.color;
-                GUI.color = new Color(1f, 0.88f, 0.35f, hitMarker / 0.16f);
-                DrawRect(new Rect(Screen.width * 0.5f - 12f, Screen.height * 0.5f, 24f, 2f), Color.white);
-                DrawRect(new Rect(Screen.width * 0.5f, Screen.height * 0.5f - 12f, 2f, 24f), Color.white);
+                Color tint=HitFeedback==CombatHitFeedback.Kill ? new Color(1f,.3f,.19f)
+                    : HitFeedback==CombatHitFeedback.ArmorBreak ? new Color(.3f,.87f,1f)
+                    : HitFeedback==CombatHitFeedback.ArmorResisted ? new Color(.65f,.72f,.77f) : new Color(1f,.88f,.35f);
+                tint.a=hitMarker/hitMarkerDuration; GUI.color=tint;
+                Vector2 center=new Vector2(UiWidth*.5f,UiHeight*.5f);
+                Matrix4x4 matrix=GUI.matrix;
+                GUIUtility.RotateAroundPivot(HitFeedback==CombatHitFeedback.ArmorResisted ? 0f : 45f,center);
+                float extent=HitFeedback==CombatHitFeedback.Kill ? 16f : 12f;
+                DrawRect(new Rect(center.x-extent,center.y-1f,extent-6f,2f),Color.white);
+                DrawRect(new Rect(center.x+6f,center.y-1f,extent-6f,2f),Color.white);
+                DrawRect(new Rect(center.x-1f,center.y-extent,2f,extent-6f),Color.white);
+                DrawRect(new Rect(center.x-1f,center.y+6f,2f,extent-6f),Color.white);
+                GUI.matrix=matrix;
                 GUI.color = previous;
             }
 
             if (!string.IsNullOrEmpty(interactionText))
             {
-                Rect promptRect = new Rect(Screen.width * 0.5f - 230f, Screen.height * 0.67f, 460f, 80f);
+                Rect promptRect = new Rect(UiWidth * 0.5f - 230f, UiHeight * 0.67f, 460f, 80f);
                 DrawRect(promptRect, new Color(0.02f, 0.027f, 0.025f, 0.85f));
                 GUI.Label(new Rect(promptRect.x + 12f, promptRect.y + 6f, promptRect.width - 24f, 30f), interactionText, centerStyle);
                 DrawBar(
@@ -1249,7 +1082,7 @@ namespace MiniHelldivers
 
             if (extractionActive)
             {
-                Rect extractionRect = new Rect(Screen.width * 0.5f - 220f, Screen.height * 0.76f, 440f, 58f);
+                Rect extractionRect = new Rect(UiWidth * 0.5f - 220f, UiHeight * 0.76f, 440f, 58f);
                 DrawRect(extractionRect, new Color(0.02f, 0.027f, 0.025f, 0.82f));
                 GUI.Label(new Rect(extractionRect.x, extractionRect.y + 3f, extractionRect.width, 25f), "撤离中，按住 E 并保持在信标范围内", centerStyle);
                 DrawBar(
@@ -1261,13 +1094,13 @@ namespace MiniHelldivers
             if (bannerTimer > 0f)
             {
                 float alpha = Mathf.Clamp01(bannerTimer);
-                float bannerWidth = Mathf.Min(660f, Screen.width - 36f);
+                float bannerWidth = Mathf.Min(660f, UiWidth - 36f);
                 float bannerY = 7f;
                 DrawRect(
-                    new Rect((Screen.width - bannerWidth) * .5f, bannerY, bannerWidth, 44f),
+                    new Rect((UiWidth - bannerWidth) * .5f, bannerY, bannerWidth, 44f),
                     new Color(0.02f, 0.027f, 0.025f, 0.82f * alpha));
                 GUI.Label(
-                    new Rect((Screen.width - bannerWidth) * .5f + 10f, bannerY + 2f, bannerWidth - 20f, 40f),
+                    new Rect((UiWidth - bannerWidth) * .5f + 10f, bannerY + 2f, bannerWidth - 20f, 40f),
                     bannerText,
                     CachedStyle(23, objectiveStyle, fontSize: 22));
             }
@@ -1278,8 +1111,8 @@ namespace MiniHelldivers
                 float pulse = 0.75f + Mathf.Sin(Time.unscaledTime * 7f) * 0.2f;
                 GUI.color = new Color(1f, 1f, 1f, pulse);
                 Rect hazardRect = new Rect(
-                    Screen.width * 0.5f - 260f,
-                    Screen.height * 0.60f,
+                    UiWidth * 0.5f - 260f,
+                    UiHeight * 0.60f,
                     520f,
                     38f);
                 DrawRect(hazardRect, new Color(0.42f, 0.015f, 0.01f, 0.78f));
@@ -1293,8 +1126,8 @@ namespace MiniHelldivers
             if (drowningActive || drowningProgress > 0.01f)
             {
                 Rect drowningRect = new Rect(
-                    Screen.width * 0.5f - 250f,
-                    Screen.height * 0.82f,
+                    UiWidth * 0.5f - 250f,
+                    UiHeight * 0.82f,
                     500f,
                     54f);
                 DrawRect(drowningRect, new Color(0.01f, 0.025f, 0.04f, 0.9f));
@@ -1314,12 +1147,12 @@ namespace MiniHelldivers
 
         private void DrawCrosshair()
         {
-            float centerX = Screen.width * 0.5f;
-            float centerY = Screen.height * 0.5f;
+            float centerX = UiWidth * 0.5f;
+            float centerY = UiHeight * 0.5f;
             Color color = new Color(0.9f, 0.9f, 0.82f, 0.85f);
             float gap = 5f;
             if (game.Player != null && game.Player.Weapon != null && game.Player.Camera != null)
-                gap += Mathf.Clamp(game.Player.Weapon.CurrentSpread * Screen.height
+                gap += Mathf.Clamp(game.Player.Weapon.CurrentSpread * UiHeight
                     / (2f * Mathf.Tan(game.Player.Camera.fieldOfView * Mathf.Deg2Rad * 0.5f)), 0f, 32f);
             DrawRect(new Rect(centerX - gap - 7f, centerY - 1f, 7f, 2f), color);
             DrawRect(new Rect(centerX + gap, centerY - 1f, 7f, 2f), color);
@@ -1346,12 +1179,12 @@ namespace MiniHelldivers
 
                 Vector3 worldPosition = enemy.transform.position
                     + Vector3.up * enemy.HeadWorldOffset;
-                Vector3 screenPosition = camera.WorldToScreenPoint(worldPosition);
+                Vector3 screenPosition = ProjectToUi(camera, worldPosition);
                 if (screenPosition.z <= 0f
                     || screenPosition.x < 8f
-                    || screenPosition.x > Screen.width - 8f
+                    || screenPosition.x > UiWidth - 8f
                     || screenPosition.y < 8f
-                    || screenPosition.y > Screen.height - 8f)
+                    || screenPosition.y > UiHeight - 8f)
                 {
                     continue;
                 }
@@ -1361,9 +1194,16 @@ namespace MiniHelldivers
                 float height = Mathf.Lerp(7f, 4f, Mathf.Clamp01(distance / EnemyHealthBarRange));
                 Rect bar = new Rect(
                     screenPosition.x - width * 0.5f,
-                    Screen.height - screenPosition.y - 18f,
+                    UiHeight - screenPosition.y - 18f,
                     width,
                     height);
+                if(!enemy.IsInCombat && distance<24f && enemy.AwarenessState!=EnemyAwarenessState.Patrol)
+                {
+                    Color before=GUI.color;GUI.color=new Color(1f,.78f,.25f,.9f);
+                    GUI.Label(new Rect(bar.center.x-10f,bar.y-27f,20f,24f),"?",centerStyle);
+                    GUI.color=before;
+                    if(enemy.AlertProgress>.08f)DrawBar(new Rect(bar.x,bar.y-4f,bar.width,2f),enemy.AlertProgress,new Color(1f,.78f,.25f));
+                }
                 DrawRect(
                     new Rect(bar.x - 2f, bar.y - 2f, bar.width + 4f, bar.height + 4f),
                     new Color(0.01f, 0.014f, 0.012f, 0.88f));
@@ -1435,7 +1275,7 @@ namespace MiniHelldivers
                 return;
             }
 
-            Rect panel = new Rect(18f, StratagemPanelTop, Mathf.Min(520f,Screen.width-36f), 94f);
+            Rect panel = new Rect(18f, StratagemPanelTop, Mathf.Min(370f,UiWidth-36f), 78f);
             bool alert = stratagem.IsEnteringSequence
                 || stratagem.BeaconEquipped
                 || stratagem.ExtractionBeaconAvailable;
@@ -1456,11 +1296,11 @@ namespace MiniHelldivers
             string stratagemName=SupportCatalog.Name(stratagem.CurrentStratagem);
             if (stratagem.BeaconEquipped)
             {
-                instruction = stratagemName + "已就绪 · 按住右键瞄准，左键投掷";
+                instruction = stratagemName + "已就绪 · " + GameSettings.Hint(GameAction.Aim) + "瞄准，" + GameSettings.Hint(GameAction.Fire) + "投掷";
             }
             else if (stratagem.ExtractionBeaconAvailable)
             {
-                instruction = "撤离指令  Ctrl + " + stratagem.ExtractionSequenceDisplay;
+                instruction = "撤离指令  " + GameSettings.Hint(GameAction.Stratagem) + " + " + stratagem.ExtractionSequenceDisplay;
             }
             else if (stratagem.ActiveCountdown > 0f)
             {
@@ -1475,16 +1315,16 @@ namespace MiniHelldivers
             GUI.Label(
                 new Rect(panel.x + 14f, panel.y + 31f, panel.width - 28f, 38f),
                 instruction,
-                CachedStyle(27, bodyStyle, fontSize: 17, fontStyle: FontStyle.Bold, color: new Color(0.9f, 0.94f, 0.9f)));
+                CachedStyle(27, bodyStyle, fontSize: 14, fontStyle: FontStyle.Bold, color: new Color(0.9f, 0.94f, 0.9f)));
         }
 
         private void DrawMatchingStratagems(StratagemSystem stratagem)
         {
             int count = stratagem.MatchingStratagems.Count;
-            float panelWidth = Mathf.Min(570f, Screen.width - 36f);
-            float rowHeight = panelWidth < 430f ? 68f : 42f;
+            float panelWidth = Mathf.Min(370f, UiWidth - 36f);
+            float rowHeight = 34f;
             float fullHeight = 60f + count * rowHeight;
-            float visibleHeight = Mathf.Min(fullHeight, Mathf.Max(112f, Screen.height - StratagemPanelTop - 112f));
+            float visibleHeight = Mathf.Min(fullHeight, Mathf.Max(112f, UiHeight - StratagemPanelTop - 112f));
             Rect panel = new Rect(18f, StratagemPanelTop, panelWidth, visibleHeight);
             DrawRect(panel, new Color(0.015f, 0.026f, 0.032f, 0.92f));
             DrawBorder(panel, new Color(0.25f, 0.78f, 1f), 2f);
@@ -1498,16 +1338,15 @@ namespace MiniHelldivers
             {
                 StratagemType type = stratagem.MatchingStratagems[row];
                 float y = row * rowHeight;
-                GUI.Label(new Rect(6f, y + 1f, rowHeight > 42f ? rowsWidth - 12f : 175f, 36f),
+                GUI.Label(new Rect(6f, y + 4f, 128f, 26f),
                     StratagemSystem.GetDisplayName(type), smallStyle);
-                Rect arrowsRect = rowHeight > 42f ? new Rect(6f, y + 28f, rowsWidth - 12f, 32f)
-                    : new Rect(184f, y, rowsWidth - 190f, 32f);
+                Rect arrowsRect = new Rect(140f, y, rowsWidth - 146f, 29f);
                 DrawStratagemArrowRow(arrowsRect,
                     stratagem.GetSequenceDisplay(type), stratagem.SequenceIndex);
             }
             GUI.EndScrollView();
             GUI.Label(new Rect(panel.x + 14f, panel.yMax - 22f, panel.width - 28f, 20f),
-                "按住 Ctrl · W 上 / A 左 / S 下 / D 右", smallStyle);
+                "按住 " + GameSettings.Hint(GameAction.Stratagem) + " · " + GameSettings.Hint(GameAction.Forward) + "↑ / " + GameSettings.Hint(GameAction.Left) + "← / " + GameSettings.Hint(GameAction.Backward) + "↓ / " + GameSettings.Hint(GameAction.Right) + "→", smallStyle);
         }
 
         private void DrawStratagemArrowRow(
@@ -1516,7 +1355,7 @@ namespace MiniHelldivers
             int completedCount)
         {
             string[] arrows = sequence.Split(' ');
-            const float gap = 7f;
+            const float gap = 4f;
             float tokenWidth = (rect.width - gap * (arrows.Length - 1)) / arrows.Length;
             for (int i = 0; i < arrows.Length; i++)
             {
@@ -1557,99 +1396,75 @@ namespace MiniHelldivers
             game.NormalSensitivity = .55f;
             game.AimSensitivity = .35f;
             CombatAudio.MasterVolume = .72f;
+            CombatAudio.EffectsVolume=1f;CombatAudio.AmbienceVolume=1f;OperationMusic.MusicVolume=.6f;
             PlayerStanceSettings.CrouchHold=false;PlayerStanceSettings.ProneHold=false;
+            GameSettings.ResetBindings(); GameSettings.Save();
         }
 
         private void DrawPauseMenu()
         {
-            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.015f, .02f, .018f, .78f));
-            Rect panel = GetPausePanelRect(new Vector2(Screen.width, Screen.height));
-            DrawRect(panel, new Color(.05f, .062f, .058f, .98f));
-            DrawBorder(panel, new Color(.95f, .68f, .15f), 2f);
-            Rect viewport = new Rect(panel.x + 10f, panel.y + 10f, panel.width - 20f, panel.height - 20f);
-            float width = viewport.width - 20f;
-            const string controls="WASD 移动  Shift 奔跑  Z 飞扑  G 肘击\nC 蹲姿  X 匍匐  飞扑后 Shift + W 起身\n鼠标左键射击 / 右键瞄准  R 换弹\n1 / 2 / 3 武器  4 切换投掷物";
-            float controlsHeight=Mathf.Max(105f,bodyStyle.CalcHeight(new GUIContent(controls),width-32f));
-            float settingsTop=68f+controlsHeight+2f;
-            float stanceTop=settingsTop+187f;
-            float stanceStep=width<300f ? 68f : 46f;
-            float restoreTop=stanceTop+stanceStep*2f+6f;
-            pauseScroll = GUI.BeginScrollView(viewport, pauseScroll, new Rect(0f, 0f, width, restoreTop+214f));
-            GUI.Label(new Rect(16f, 14f, width - 32f, 42f), "行动暂停", CachedStyle(29, titleStyle, fontSize: 32));
-            GUI.Label(new Rect(16f,68f,width-32f,controlsHeight),controls,bodyStyle);
-            GUI.Label(new Rect(16f,settingsTop,width-32f,28f),"设置",subtitleStyle);
-            game.NormalSensitivity = DrawPauseSlider(width, settingsTop+43f, "正常灵敏度", game.NormalSensitivity, false, 30);
-            game.AimSensitivity = DrawPauseSlider(width, settingsTop+89f, "瞄准灵敏度", game.AimSensitivity, false, 31);
-            float previousVolume = CombatAudio.MasterVolume;
-            float nextVolume = DrawPauseSlider(width, settingsTop+135f, "战斗音量", previousVolume, true, 37);
-            if (!Mathf.Approximately(previousVolume, nextVolume)) CombatAudio.MasterVolume = nextVolume;
-            DrawStanceSetting(width,stanceTop,"C 蹲姿",true);
-            DrawStanceSetting(width,stanceTop+stanceStep,"X 匍匐",false);
-            if (GUI.Button(new Rect(Mathf.Max(16f, width - 138f), restoreTop, 120f, 34f), "恢复默认", buttonStyle))
-                RestoreSettingsDefaults();
-            if (GUI.Button(new Rect(18f, restoreTop+80f, width - 36f, 46f), "继续行动", buttonStyle)) game.ResumeGame();
-            if (GUI.Button(new Rect(18f, restoreTop+142f, width - 36f, 42f), "返回任务菜单", buttonStyle)) game.ReturnToMenu();
-            GUI.EndScrollView();
-        }
-
-        private float DrawPauseSlider(float width, float y, string label, float value, bool percent, int styleKey)
-        {
-            float labelWidth = Mathf.Min(170f, (width - 32f) * .34f);
-            GUI.Label(new Rect(16f, y, labelWidth, 26f), label, bodyStyle);
-            float updated = GUI.HorizontalSlider(new Rect(16f + labelWidth, y + 4f,
-                Mathf.Max(30f, width - 32f - labelWidth - 76f), 20f), value, 0f, 1f);
-            GUI.Label(new Rect(width - 88f, y - 2f, 72f, 28f),
-                percent ? Mathf.RoundToInt(updated * 100f) + "%" : updated.ToString("F2"),
-                CachedStyle(styleKey, bodyStyle, alignment: TextAnchor.MiddleRight));
-            return updated;
+            DrawPauseNavigation();
         }
 
         private void DrawEndScreen()
         {
-            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.015f, 0.02f, 0.018f, 0.78f));
+            Color oldBackground=GUI.backgroundColor;GUI.backgroundColor=new Color(.15f,.22f,.18f);
+            DrawRect(new Rect(0f, 0f, UiWidth, UiHeight), new Color(0.015f, 0.02f, 0.018f, 0.78f));
             float width = 620f;
-            float left = (Screen.width - width) * 0.5f;
-            float top = (Screen.height - 300f) * 0.5f;
-            DrawRect(new Rect(left, top, width, 300f), new Color(0.05f, 0.062f, 0.058f, 0.98f));
+            float left = (UiWidth - width) * 0.5f;
+            float top = (UiHeight - 440f) * 0.5f;
+            DrawRect(new Rect(left, top, width, 440f), new Color(0.05f, 0.062f, 0.058f, 0.98f));
             Color accent = game.State == GameState.Victory
                 ? new Color(0.36f, 0.88f, 0.4f)
                 : new Color(0.94f, 0.2f, 0.12f);
-            DrawBorder(new Rect(left, top, width, 300f), accent, 2f);
+            if(game.State==GameState.Evacuated)accent=EquipmentGold;
+            DrawBorder(new Rect(left, top, width, 440f), accent, 2f);
 
             GUI.Label(
                 new Rect(left + 30f, top + 30f, width - 60f, 58f),
-                game.State == GameState.Victory ? "任务完成" : "潜兵阵亡",
-                CachedStyle(32, titleStyle, fontSize: 38, alignment: TextAnchor.MiddleCenter, color: accent));
+                game.State == GameState.Victory ? "任务完成" : game.State == GameState.Evacuated ? "提前撤离 · 主线未完成" : "潜兵阵亡",
+                CachedStyle(32, titleStyle, fontSize: 30, alignment: TextAnchor.MiddleCenter, color: accent));
 
             string result = game.State == GameState.Victory
                 ? "主要任务目标已完成，撤离信标确认回收。"
-                : "潜兵阵亡，请重新部署。已完成的任务进度会保留。";
+                : game.State == GameState.Evacuated ? "已安全撤离，带回60%携带材料；此次行动未完成。"
+                : "已掉落一半携带物资，可按地图「遗」标记取回。任务、侦察与改装进度保留。";
             GUI.Label(
                 new Rect(left + 56f, top + 105f, width - 112f, 56f),
                 result,
                 CachedStyle(33, centerStyle, fontSize: 19));
 
-            if (GUI.Button(new Rect(left + 48f, top + 198f, (width - 116f) * 0.5f, 50f), "再次部署", buttonStyle))
+            var expedition=game.Mission!=null?game.Mission.Expedition:null;
+            if(expedition!=null)
+            {
+                string resources=game.State==GameState.Defeat ? "仍携带："+expedition.Carried.Summary
+                    : "带回仓库："+expedition.Banked.Summary+"\n未带回："+expedition.LeftBehind.Summary;
+                GUI.Label(new Rect(left+40,top+182,width-80,90),resources,CachedStyle(350,bodyStyle,fontSize:16,wordWrap:true));
+                if(game.State!=GameState.Defeat)GUI.Label(new Rect(left+40,top+286,width-80,48),"仓库累计："+Archive.Materials.Summary,
+                    CachedStyle(351,smallStyle,fontSize:14,wordWrap:true));
+            }
+            if (GUI.Button(new Rect(left + 48f, top + 358f, (width - 116f) * 0.5f, 50f), "再次部署", buttonStyle))
             {
                 if (game.State == GameState.Defeat) game.RedeployPlayer();
                 else game.StartMissionAsync(game.SelectedDifficulty, game.SelectedPrimary, game.SelectedSecondary,
                     game.SelectedTactical, game.SelectedFaction, game.SelectedLandingPoint);
             }
 
-            if (GUI.Button(new Rect(left + 68f + (width - 116f) * 0.5f, top + 198f, (width - 116f) * 0.5f, 50f), "返回菜单", buttonStyle))
+            if (GUI.Button(new Rect(left + 68f + (width - 116f) * 0.5f, top + 358f, (width - 116f) * 0.5f, 50f), "返回菜单", buttonStyle))
             {
                 game.ReturnToMenu();
             }
+            GUI.backgroundColor=oldBackground;
         }
 
         private void DrawDeploymentLoading()
         {
-            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.025f, .04f, .045f));
-            float width = Mathf.Min(760f, Screen.width - 80f), left = (Screen.width - width) * .5f;
-            float top = Screen.height * .36f;
+            DrawRect(new Rect(0f, 0f, UiWidth, UiHeight), new Color(.025f, .04f, .045f));
+            float width = Mathf.Min(760f, UiWidth - 80f), left = (UiWidth - width) * .5f;
+            float top = UiHeight * .36f;
             GUI.Label(new Rect(left, top - 38f, width, 28f), "操作提示", CachedStyle(34, centerStyle, color: new Color(.5f, .83f, .62f)));
             GUI.Label(new Rect(left, top, width, 134f), game.DeploymentTip,
-                CachedStyle(35, centerStyle, fontSize: Screen.width < 1000 ? 22 : 27, wordWrap: true));
+                CachedStyle(35, centerStyle, fontSize: UiWidth < 1000 ? 22 : 27, wordWrap: true));
             DrawBar(new Rect(left, top + 162f, width, 14f), game.DeploymentProgress, new Color(.5f, .83f, .62f));
             GUI.Label(new Rect(left, top + 194f, width, 32f), Mathf.RoundToInt(game.DeploymentProgress * 100f) + "%", centerStyle);
         }

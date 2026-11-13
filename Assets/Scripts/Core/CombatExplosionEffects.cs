@@ -10,6 +10,8 @@ namespace MiniHelldivers
         private Material glow,smoke;
         private readonly Light[] lights=new Light[2];
         private readonly float[] life=new float[2];
+        internal const int ParticlesPerFrame=240;
+        private int budgetFrame=-1,particlesRemaining;
         internal int BurstCount {get;private set;}
         internal int LiveParticles {get {return fire.particleCount+dust.particleCount+debris.particleCount;}}
         internal static CombatExplosionEffects Get(Transform root)
@@ -41,8 +43,8 @@ namespace MiniHelldivers
             var renderer=particles.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=material;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
             particles.Play();return particles;
         }
-        private static void Emit(ParticleSystem system,Vector3 point,Vector3 velocity,Color color,float size,float duration)
-        {system.Emit(new ParticleSystem.EmitParams{position=point,velocity=velocity,startColor=color,startSize=size,startLifetime=duration},1);}
+        private void Emit(ParticleSystem system,Vector3 point,Vector3 velocity,Color color,float size,float duration)
+        {if(particlesRemaining<=0)return;particlesRemaining--;system.Emit(new ParticleSystem.EmitParams{position=point,velocity=velocity,startColor=color,startSize=size,startLifetime=duration},1);}
         internal void Burst(Vector3 point,Color color,float radius)
         {
             BurstCount++;
@@ -50,6 +52,8 @@ namespace MiniHelldivers
             float distance=player!=null ? Vector3.Distance(point,player.transform.position) : 0;
             CombatAudio.Play(transform,"explosion",point,Mathf.Clamp(radius*.085f,.35f,1f),3,Mathf.Clamp(1.12f-radius*.012f,.8f,1.1f));
             if(distance>155f) return;
+            if(budgetFrame!=Time.frameCount) {budgetFrame=Time.frameCount;particlesRemaining=ParticlesPerFrame;}
+            if(particlesRemaining<=0) return;
             float scale=Mathf.Clamp(radius,.3f,24f),quality=distance>75f ? .45f : 1f;
             Color hot=Color.Lerp(new Color(1f,.52f,.15f,1),color,.25f);hot.a=.9f;
             for(int i=0;i<Mathf.CeilToInt(12*quality);i++)

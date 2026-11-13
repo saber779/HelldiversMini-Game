@@ -25,14 +25,17 @@ namespace MiniHelldivers
         internal string CurrentStanceAction { get; private set; }
         private AnimationMixerPlayable upper;
         private AnimationLayerMixerPlayable layers;
-        private readonly AnimationClipPlayable[] actions = new AnimationClipPlayable[5];
-        private readonly AnimationClip[] clips = new AnimationClip[5];
-        private readonly float[] actionWeights = new float[5];
+        private readonly AnimationClipPlayable[] actions = new AnimationClipPlayable[11];
+        private readonly AnimationClip[] clips = new AnimationClip[11];
+        private readonly float[] actionWeights = new float[11];
+        private readonly float[] actionVelocities = new float[11];
         private RigBuilder builder;
         private TwoBoneIKConstraint rightArm, leftArm;
         private Transform rightTarget, leftTarget, rightHint, leftHint;
         private Transform targetsRoot;
         private float overlayBlend;
+        private float overlayVelocity;
+        private Vector3 gaitDirection = Vector3.forward;
         private AvatarMask standingUpperMask, proneUpperMask;
         private bool usingProneMask;
         internal static readonly string[] MotionNames = { "MoveStart", "MoveStop", "TurnLeft", "TurnRight",
@@ -40,6 +43,7 @@ namespace MiniHelldivers
         private readonly AnimationClipPlayable[] motions = new AnimationClipPlayable[9];
         private readonly AnimationClip[] motionClips = new AnimationClip[9];
         private readonly float[] motionWeights = new float[9];
+        private readonly float[] motionSamples = new float[9];
         private int selectedMotion = -1;
         private float motionTime, motionBlend, landingTime, turnAngle, turnCooldown;
         private bool wasMoving, wasAirborne, wasDiving;
@@ -62,7 +66,8 @@ namespace MiniHelldivers
             AvatarMask mask = DeploymentAssets.Load<AvatarMask>(Folder + "UpperBody");
             standingUpperMask = mask;
             proneUpperMask = DeploymentAssets.Load<AvatarMask>(Folder + "ProneUpperBody");
-            string[] names = { "AimPose", "Reload", "ThrowableHold", "ThrowReady", "Throw" };
+            string[] names = { "AimPose", "Reload", "ThrowableHold", "ThrowReady", "Throw",
+                "AimPistol","ReloadPistol","AimHeavy","ReloadHeavy","CarryPistol","CarryHeavy" };
             for (int i = 0; i < names.Length; i++)
             {
                 clips[i] = DeploymentAssets.Load<AnimationClip>(Folder + names[i]);
@@ -162,18 +167,23 @@ namespace MiniHelldivers
         internal void Sample(float speed, float phase, bool airborne, bool diving, bool aiming, bool gun,
             bool reloading, float reloadProgress, bool throwAim, float throwProgress, float dt,
             Vector3 direction, float yawDelta, float verticalSpeed, bool diveLanding, float recoveryProgress,
-            PlayerStance stance = PlayerStance.Standing)
+            PlayerStance stance = PlayerStance.Standing, WeaponType weaponType = WeaponType.PrimaryLiberator)
         {
-            if (!IsValid) return;
+            if (!IsValid || dt <= 0f) return;
             Active = true;
             direction.y = 0f;
             direction = direction.sqrMagnitude > .01f ? direction.normalized : Vector3.forward;
             locomotion.SetFloat("Speed", speed);
-            locomotion.SetFloat("MoveX", direction.x); locomotion.SetFloat("MoveZ", direction.z);
+            gaitDirection = Vector3.Lerp(gaitDirection, direction, 1f - Mathf.Exp(-dt * 16f));
+            locomotion.SetFloat("MoveX", gaitDirection.x); locomotion.SetFloat("MoveZ", gaitDirection.z);
             locomotion.Play("Locomotion", 0, phase);
             SampleMotion(speed, airborne, diving, yawDelta, verticalSpeed, diveLanding, recoveryProgress, dt);
             SampleStance(stance, speed, phase, direction, aiming, diving, dt);
             int action = throwProgress >= 0f ? 4 : reloading ? 1 : !gun ? throwAim ? 3 : 2 : 0;
+            WeaponPoseFamily family=WeaponPose.Family(weaponType);
+            if(gun && throwProgress<0f && stance==PlayerStance.Standing && !diving)
+                action=family==WeaponPoseFamily.Pistol ? reloading?6:aiming?5:9
+                    :family==WeaponPoseFamily.Heavy ? reloading?8:aiming?7:10 :action;
             bool proneMask = (stance == PlayerStance.Prone || proneWeight > .1f) && !diving;
             if (proneMask != usingProneMask)
             { usingProneMask = proneMask; layers.SetLayerMaskFromAvatarMask(1, proneMask ? proneUpperMask : standingUpperMask); }
@@ -184,18 +194,29 @@ namespace MiniHelldivers
             // ProneAim is authored with raised neck and grounded shoulders. The
             // upright AimPose would overwrite that full-body brace while crawling.
             if (action == 0) desired *= 1f - proneWeight;
-            overlayBlend = Mathf.MoveTowards(overlayBlend, desired, dt * 9f);
+            overlayBlend = Mathf.SmoothDamp(overlayBlend, desired, ref overlayVelocity,
+                desired > overlayBlend ? .085f : .13f, Mathf.Infinity, Mathf.Min(dt, .1f));
             layers.SetInputWeight(1, overlayBlend);
+            float actionTotal = 0f;
             for (int i = 0; i < actions.Length; i++)
             {
-                actionWeights[i] = Mathf.Lerp(actionWeights[i], i == action ? 1f : 0f, 1f - Mathf.Exp(-dt * 18f));
-                upper.SetInputWeight(i, actionWeights[i]);
-                // Freeze an outgoing one-shot at its last sampled frame while it fades.
-                // Resetting Throw to time zero made the torso jump back into the windup.
-                if (i == 1 && !reloading || i == 4 && throwProgress < 0f) continue;
-                float time = i == 1 ? reloadProgress : i == 4 ? throwProgress : phase;
+                // Keep both pose and blending velocity continuous when an aim,
+                // reload or weapon change interrupts a previous transition.
+                actionWeights[i] = Mathf.SmoothDamp(actionWeights[i], i == action ? 1f : 0f,
+                    ref actionVelocities[i], action == 4 ? .055f : .105f, Mathf.Infinity, Mathf.Min(dt, .1f));
+                actionTotal += actionWeights[i];
+                // Continue the outgoing follow-through at its authored rate. Both
+                // the pose and its velocity settle instead of freezing at cancellation.
+                bool reloadClip=i==1 || i==6 || i==8;
+                if (reloadClip && !reloading || i == 4 && throwProgress < 0f)
+                {
+                    if (actionWeights[i] > .001f) actions[i].SetTime(System.Math.Min(actions[i].GetTime() + dt, clips[i].length));
+                    continue;
+                }
+                float time = reloadClip ? reloadProgress : i == 4 ? throwProgress : phase;
                 actions[i].SetTime(Mathf.Clamp01(time) * clips[i].length);
             }
+            for (int i = 0; i < actions.Length; i++) upper.SetInputWeight(i, actionWeights[i] / Mathf.Max(.001f, actionTotal));
             string gait = speed > .8f ? "Run" : "Walk";
             string travel = Mathf.Abs(direction.x) > Mathf.Abs(direction.z) ? direction.x < 0f ? "Left" : "Right"
                 : direction.z < 0f ? "Backward" : "Carry";
@@ -277,13 +298,18 @@ namespace MiniHelldivers
             motionTime += dt;
             if (selectedMotion >= 0)
             {
-                if (sampledProgress >= 0f) motions[selectedMotion].SetTime(sampledProgress * motionClips[selectedMotion].length);
-                else motions[selectedMotion].SetTime(Mathf.Min(motionTime, motionClips[selectedMotion].length));
-                // Outgoing clips retain their last time while their weight fades.
-                // A cancelled jump/dive must not return to the first keyframe.
+                motionSamples[selectedMotion] = sampledProgress >= 0f
+                    ? sampledProgress * motionClips[selectedMotion].length : Mathf.Min(motionTime, motionClips[selectedMotion].length);
+                // A departing jump, turn or landing keeps moving through its
+                // follow-through during the crossfade, without restarting its clip.
                 float total = 0f, blend = 1f - Mathf.Exp(-dt * 16f);
                 for (int i = 0; i < motions.Length; i++)
-                { motionWeights[i] = Mathf.Lerp(motionWeights[i], i == selectedMotion ? 1f : 0f, blend); total += motionWeights[i]; }
+                {
+                    if (i != selectedMotion && motionWeights[i] > .001f)
+                        motionSamples[i] = Mathf.Min(motionSamples[i] + dt, motionClips[i].length);
+                    motions[i].SetTime(motionSamples[i]);
+                    motionWeights[i] = Mathf.Lerp(motionWeights[i], i == selectedMotion ? 1f : 0f, blend); total += motionWeights[i];
+                }
                 for (int i = 0; i < motions.Length; i++) transitions.SetInputWeight(i, motionWeights[i] / Mathf.Max(.001f, total));
             }
             motionBlend = Mathf.Lerp(motionBlend, desired, 1f - Mathf.Exp(-dt * 18f));

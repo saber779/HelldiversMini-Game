@@ -1,0 +1,135 @@
+{
+  "Warrior": {
+    "sculptedParts": 20,
+    "attachedDetails": 12,
+    "nearTriangles": 17612,
+    "farTriangles": 4579,
+    "bonesPreserved": 31
+  },
+  "Charger": {
+    "sculptedParts": 24,
+    "attachedDetails": 12,
+    "nearTriangles": 19700,
+    "farTriangles": 5119,
+    "bonesPreserved": 21
+  },
+  "Hunter": {
+    "sculptedParts": 20,
+    "attachedDetails": 12,
+    "nearTriangles": 17264,
+    "farTriangles": 4487,
+    "bonesPreserved": 29
+  },
+  "BileSpewer": {
+    "sculptedParts": 8,
+    "attachedDetails": 0,
+    "nearTriangles": 15304,
+    "farTriangles": 3979,
+    "bonesPreserved": 27
+  },
+  "Titan": {
+    "sculptedParts": 14,
+    "attachedDetails": 12,
+    "nearTriangles": 14840,
+    "farTriangles": 3857,
+    "bonesPreserved": 21
+  },
+  "HiveGuard": {
+    "sculptedParts": 20,
+    "attachedDetails": 12,
+    "nearTriangles": 17212,
+    "farTriangles": 4475,
+    "bonesPreserved": 31
+  },
+  "BroodCommander": {
+    "sculptedParts": 24,
+    "attachedDetails": 12,
+    "nearTriangles": 22272,
+    "farTriangles": 5789,
+    "bonesPreserved": 31
+  },
+  "Stalker": {
+    "sculptedParts": 20,
+    "attachedDetails": 12,
+    "nearTriangles": 15544,
+    "farTriangles": 4040,
+    "bonesPreserved": 29
+  },
+  "Shrieker": {
+    "sculptedParts": 20,
+    "attachedDetails": 12,
+    "nearTriangles": 15544,
+    "farTriangles": 4041,
+    "bonesPreserved": 29
+  },
+  "PheromoneCaller": {
+    "sculptedParts": 8,
+    "attachedDetails": 0,
+    "nearTriangles": 20512,
+    "farTriangles": 5331,
+    "bonesPreserved": 27
+  },
+  "Trooper": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 10612,
+    "farTriangles": 2750,
+    "bonesPreserved": 15
+  },
+  "Berserker": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 14920,
+    "farTriangles": 3879,
+    "bonesPreserved": 15
+  },
+  "Devastator": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 13804,
+    "farTriangles": 3571,
+    "bonesPreserved": 15
+  },
+  "ScoutStrider": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 5540,
+    "farTriangles": 1434,
+    "bonesPreserved": 11
+  },
+  "Hulk": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 14812,
+    "farTriangles": 3844,
+    "bonesPreserved": 15
+  },
+  "RocketTrooper": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 8744,
+    "farTriangles": 2265,
+    "bonesPreserved": 15
+  },
+  "RocketDevastator": {
+    "sculptedParts": 8,
+    "attachedDetails": 16,
+    "nearTriangles": 7108,
+    "farTriangles": 1831,
+    "bonesPreserved": 15
+  },
+  "AnnihilatorTank": {
+    "sculptedParts": 0,
+    "attachedDetails": 0,
+    "nearTriangles": 10940,
+    "farTriangles": 2844,
+    "bonesPreserved": 17
+  },
+  "Gunship": {
+    "sculptedParts": 0,
+    "attachedDetails": 0,
+    "nearTriangles": 1768,
+    "farTriangles": 459,
+    "bonesPreserved": 5
+  }
+}

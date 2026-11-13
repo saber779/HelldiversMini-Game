@@ -41,7 +41,7 @@ namespace MiniHelldivers.Editor
                 Bounds bounds=EnvironmentArt.Mesh(model,"Wood",0).bounds;
                 Require(bounds.size.y>6f && bounds.size.y<13f && bounds.min.y>-.3f,"FBX axis/scale/root error: "+model+" "+bounds);
             }
-            foreach(string surface in new[] {"Bark","Rock","Foliage","TerrainTerminid","TerrainAutomaton"})
+            foreach(string surface in new[] {"Bark","Rock","Foliage","Canopy","TerrainTerminid","TerrainAutomaton"})
             {
                 Material material=EnvironmentArt.Surface(surface);
                 Require(material!=null && !ShaderUtil.ShaderHasError(material.shader),"Invalid surface shader: "+surface);
@@ -73,26 +73,28 @@ namespace MiniHelldivers.Editor
             }
             foreach (Vector2 point in new[] {new Vector2(-206.294357f,340.713318f),new Vector2(-208.674240f,341.334351f)})
                 Require(!float.IsNaN(MissionBuilder.GetPreviewSurfaceHeight(point,game.SelectedFaction)), "Fractional ridge exponent produced invalid terrain height");
+            foreach(Transform child in mission.GetComponentsInChildren<Transform>())
+                if(child.name.StartsWith("Woodland Grove",StringComparison.Ordinal)) groves++;
+            foreach(CapsuleCollider trunk in mission.GetComponentsInChildren<CapsuleCollider>())
+            {
+                if(trunk.name!="Tree Trunk Collider")continue;
+                colliders++;
+                Vector3 position=trunk.transform.position;
+                float ground=terrain.SampleHeight(position)+terrain.transform.position.y;
+                Require(Mathf.Abs(position.y-ground+.03f)<.02f,"Tree trunk floats above terrain");
+                Require(MissionBuilder.GetWaterDepth(position)<.03f,"Tree trunk planted in deep water");
+                foreach(Vector2 site in MissionBuilder.GetObjectiveCoordinates())
+                    Require(Vector2.Distance(site,new Vector2(position.x,position.z))>=20f,"Tree blocks an objective entrance");
+                Vector3 center=trunk.transform.TransformPoint(trunk.center);
+                Require(trunk.Raycast(new Ray(center+Vector3.right*2f,Vector3.left),out RaycastHit hit,4f),"Visible trunk has no working physical collision");
+            }
             foreach(LODGroup group in mission.GetComponentsInChildren<LODGroup>())
             {
-                if(!group.name.StartsWith("Woodland Grove",StringComparison.Ordinal))continue;
-                groves++; LOD[] levels=group.GetLODs();
+                if(!group.name.StartsWith("Woodland Cell",StringComparison.Ordinal))continue;
+                LOD[] levels=group.GetLODs();
                 Require(levels.Length==3 && levels[2].screenRelativeTransitionHeight==0f,"Distant woods cull or have no LOD");
                 foreach(Renderer renderer in levels[0].renderers) near+=renderer.GetComponent<MeshFilter>().sharedMesh.triangles.Length/3;
                 foreach(Renderer renderer in levels[2].renderers) far+=renderer.GetComponent<MeshFilter>().sharedMesh.triangles.Length/3;
-                foreach(CapsuleCollider trunk in group.GetComponentsInChildren<CapsuleCollider>())
-                {
-                    colliders++;
-                    Vector3 position=trunk.transform.position;
-                    float ground=terrain.SampleHeight(position)+terrain.transform.position.y;
-                    Require(Mathf.Abs(position.y-ground+.03f)<.02f,"Tree trunk floats above terrain");
-                    Require(MissionBuilder.GetWaterDepth(position)<.03f,"Tree trunk planted in deep water");
-                    foreach(Vector2 site in MissionBuilder.GetObjectiveCoordinates())
-                        Require(Vector2.Distance(site,new Vector2(position.x,position.z))>=20f,"Tree blocks an objective entrance");
-                    Vector3 center=trunk.transform.TransformPoint(trunk.center);
-                    Ray ray=new Ray(center+Vector3.right*2f,Vector3.left);
-                    Require(trunk.Raycast(ray,out RaycastHit hit,4f),"Visible trunk has no working physical collision");
-                }
             }
             Require(groves==12 && colliders>=220 && far<near*.38f,"Woodland density/performance regression");
             Transform groundSurface=mission.Find(game.SelectedFaction==MissionFaction.Automatons ? "Automaton Ground Surface" : "Terminid Ground Surface");

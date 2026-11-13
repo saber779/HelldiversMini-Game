@@ -1,0 +1,274 @@
+{
+  "FieldPrecisionValidation.Prepare": {
+    "passed": true,
+    "seconds": 21.8,
+    "log": "UnityFieldPrecision_FieldPrecisionValidation_Prepare_20261030.log",
+    "evidence": [
+      "ENEMY_QUALITY_SAMPLE_IMPORT_PASS models=2 maps=10 uniqueUV=YES",
+      "PLAYER_ACTION_SOURCE_PASS clips=40 rawSampling=PASS loopMaxGap=0.000 sourceMaxDegreesPer60Hz=21.56 actualSkinDeformation=PASS airKneeDirectionAndAnkles=PASS",
+      "FIELD_PRECISION_ASSETS_PASS clips=40 sculptBakes=2 detailTextures=3 native2K=PASS normalImport=PASS shaders=PASS"
+    ]
+  },
+  "DeploymentFlowValidation.Run": {
+    "passed": true,
+    "seconds": 13.5,
+    "log": "UnityFieldPrecision_DeploymentFlowValidation_Run_20261030.log",
+    "evidence": [
+      "DEPLOYMENT_FLOW_PASS taskLandingLoadout=PASS actualWheelAndLastWeapon=PASS tacticalAndSupportWheel=PASS backPreservesChoices=PASS menuDisplaySettings=PASS safeResolutionPresets=PASS guiErrors=0"
+    ]
+  },
+  "UiMaterialValidation.Run": {
+    "passed": true,
+    "seconds": 39.0,
+    "log": "UnityFieldPrecision_UiMaterialValidation_Run_20261030.log",
+    "evidence": [
+      "SURFACE_ATLAS_PASS uvDirection=PASS metalChannels=PASS emissionIsolation=PASS",
+      "ENEMY_QUALITY_SAMPLE_PASS models=2 dedicatedMaps=10 uv0=PASS emissionIsolation=PASS",
+      "UI_RESOLUTION_PASS 960x640 scale=1 names=PASS pages=PASS landingRoundtrip=PASS invalidLandingRejected=PASS",
+      "UI_RESOLUTION_PASS 1280x720 scale=1 names=PASS pages=PASS landingRoundtrip=PASS invalidLandingRejected=PASS",
+      "UI_RESOLUTION_PASS 1920x1080 scale=1.2 names=PASS pages=PASS landingRoundtrip=PASS invalidLandingRejected=PASS",
+      "UI_RESOLUTION_PASS 2560x1440 scale=1.6 names=PASS pages=PASS landingRoundtrip=PASS invalidLandingRejected=PASS",
+      "UI_RESOLUTION_PASS 3840x2160 scale=2.4 names=PASS pages=PASS landingRoundtrip=PASS invalidLandingRejected=PASS",
+      "UI_MATERIAL_PASS resolutions=5 fullscreenUpTo4K=PASS dedicatedSurfaces=PASS shaders=PASS errors=0"
+    ]
+  },
+  "FieldPrecisionValidation.Run": {
+    "passed": true,
+    "seconds": 32.6,
+    "log": "UnityFieldPrecision_FieldPrecisionValidation_Run_20261030.log",
+    "evidence": [
+      "WEAPON_FAMILY_LIVE_PASS family=Rifle carry=WalkCarry aim=AimPose reload=Reload completedAmmo=45",
+      "WEAPON_FAMILY_LIVE_PASS family=Pistol carry=CarryPistol aim=AimPistol reload=ReloadPistol completedAmmo=12",
+      "WEAPON_FAMILY_LIVE_PASS family=Heavy carry=CarryHeavy aim=AimHeavy reload=ReloadHeavy completedAmmo=100",
+      "FIELD_DETAIL_RENDER_PASS faction=Terminids changedPixels=157223 native2K=PASS actualGround=PASS",
+      "FIELD_DETAIL_RENDER_PASS faction=Automatons changedPixels=85683 native2K=PASS actualGround=PASS",
+      "FIELD_PRECISION_LIVE_PASS weaponFamilies=3 actualReloadAmmo=PASS carryAimReload=PASS handContacts=PASS terrainDetailRendered=2 errors=0"
+    ]
+  },
+  "PlayerLiveAnimationValidation.Run": {
+    "passed": true,
+    "seconds": 37.0,
+    "log": "UnityFieldPrecision_PlayerLiveAnimationValidation_Run_20261030.log",
+    "evidence": [
+      "PLAYER_ACTION_SOURCE_PASS clips=40 rawSampling=PASS loopMaxGap=0.000 sourceMaxDegreesPer60Hz=21.56 actualSkinDeformation=PASS airKneeDirectionAndAnkles=PASS",
+      "PLAYER_LIVE_SCENARIO_PASS Run frames=180 grip=0.0001733065 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Aim frames=150 grip=0.003088445 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Walk frames=90 grip=0.000173149 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Strafe frames=90 grip=0.000172644 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Backwards frames=90 grip=0.0001223085 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryLiberator frames=60 grip=0.004683518 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryPunisher frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryDiligence frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryScorcher frames=60 grip=0.004683255 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon SecondaryPeacemaker frames=60 grip=0.0001222044 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon SecondaryRedeemer frames=60 grip=0.0001227983 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon SecondarySenator frames=60 grip=0.0001222044 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon SecondaryVerdict frames=60 grip=0.0001222044 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalMachineGun frames=60 grip=0.01274609 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalLaserCannon frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalArcThrower frames=60 grip=0.004683125 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalFlamethrower frames=60 grip=0.004683125 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalRailgun frames=60 grip=0.004683386 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalAutocannon frames=60 grip=0.01274592 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalGrenadeLauncher frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalAntiMaterielRifle frames=60 grip=0.01278161 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalHeavyMachineGun frames=60 grip=0.01274576 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalRecoillessRifle frames=60 grip=0.01274576 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalCommando frames=60 grip=0.01274576 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryBreaker frames=60 grip=0.004785675 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimarySlugger frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryAdjudicator frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimarySickle frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon PrimaryEruptor frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalStalwart frames=60 grip=0.01267919 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalExpendableAT frames=60 grip=0.01267903 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalSpear frames=60 grip=0.01267903 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalQuasar frames=60 grip=0.004683255 aim=0.09891172",
+      "PLAYER_LIVE_SCENARIO_PASS Weapon TacticalAirburstLauncher frames=60 grip=0.01267903 aim=0.09691329",
+      "PLAYER_LIVE_SCENARIO_PASS Fire frames=90 grip=0.0003013611 aim=0.1153499",
+      "PLAYER_LIVE_SCENARIO_PASS Reload frames=200 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Beacon hold frames=60 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Beacon ready frames=60 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Beacon throw frames=60 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Jump frames=90 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Dive frames=120 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Recovery frames=90 grip=0.000131053 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated start frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated stop frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated start frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated stop frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated start frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated stop frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated start frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS Repeated stop frames=40 grip=0 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS TurnLeft frames=120 grip=0.0001733065 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS TurnRight frames=120 grip=0.0001730124 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS WalkLeft frames=90 grip=0.0001756522 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS WalkRight frames=90 grip=0.0001739038 aim=0",
+      "PLAYER_LIVE_SCENARIO_PASS WalkBackward frames=90 grip=0.000173149 aim=0",
+      "OVERHEAD_DIVE_PASS samples=16 headClearance=0.1592069 supportGripError=0.0001728967",
+      "PLAYER_MOTION_POLISH_PASS motions=9 repeatedStartStop=PASS stationaryTurns=PASS jumpRiseFallLand=PASS diveFlightRecovery=PASS directionalCarry=PASS maxJointStep=21.69915 airKneeForward=0.9811052 airBootMaxAngle=9.997136",
+      "PLAYER_LIVE_ANIMATION_PASS realFrames=3940 legRange=94.57213 footTravel=0.8637318 leftGripError=0.003088051 rightGripError=1.907349E-06 renderedFrames=3939 renderOverwrite=0 skinDeformation=0.4567234 weapons=29 reloadThrowJumpDiveRecovery=PASS movingReload=PASS"
+    ]
+  },
+  "PlayerLocomotionValidation.Run": {
+    "passed": true,
+    "seconds": 39.4,
+    "log": "UnityFieldPrecision_PlayerLocomotionValidation_Run_20261030.log",
+    "evidence": [
+      "PLAYER_ACTION_SOURCE_PASS clips=40 rawSampling=PASS loopMaxGap=0.000 sourceMaxDegreesPer60Hz=21.56 actualSkinDeformation=PASS airKneeDirectionAndAnkles=PASS",
+      "STRAFE_CONTACT_PASS scenario=Strafe minFootSeparation=0.2498779",
+      "STRAFE_CONTACT_PASS scenario=StrafeLeft minFootSeparation=0.2467041",
+      "STRAFE_CONTACT_PASS scenario=StrafeRunRight minFootSeparation=0.2498779",
+      "STRAFE_CONTACT_PASS scenario=StrafeRunLeft minFootSeparation=0.2498779",
+      "STRAFE_CONTACT_PASS scenario=StrafeReversal minFootSeparation=0.2498779",
+      "PLAYER_LOCOMOTION_PASS scenarios=18 actualFrames=5040 originalShoeSkinGround=PASS stanceLock=PASS kneeFlex=PASS carryArmSwing=PASS slopesSteps=PASS wading=DEPTH_BASED"
+    ]
+  },
+  "EnemyLiveAnimationValidation.Run": {
+    "passed": true,
+    "seconds": 28.2,
+    "log": "UnityFieldPrecision_EnemyLiveAnimationValidation_Run_20261030.log",
+    "evidence": [
+      "ENEMY_SKELETAL_SOURCE_PASS types=20 clips=80 blendedVertices=6212 loopGap=0 maxStep60Hz=13.15777 rootAndFootIK=KEPT",
+      "ENEMY_LIVE_ANIMATION_PASS types=20 frames=1280 renderFrames=701 renderOverwrite=0 actualSkins=DEFORMED deathAndGraphCleanup=PASS"
+    ]
+  },
+  "EnemyIntegrityValidation.Run": {
+    "passed": true,
+    "seconds": 27.8,
+    "log": "UnityFieldPrecision_EnemyIntegrityValidation_Run_20261030.log",
+    "evidence": [
+      "ENEMY_SKELETAL_SOURCE_PASS types=20 clips=80 blendedVertices=6212 loopGap=0 maxStep60Hz=13.15777 rootAndFootIK=KEPT",
+      "ENEMY_FINITE_FLANK_PASS fixedWorldPoint=PASS timeoutDirect=PASS nearDirect=PASS",
+      "ENEMY_ACTUAL_PURSUIT_PASS roles=2 reachedAttackRange=PASS closeRadial=PASS angularTravelMax=24.30 continuousStepMax=0.041",
+      "INDEPENDENT_ARMOR_PASS sectors=3 actualRay=PASS neighbourHealth=UNCHANGED protectedTier=UNCHANGED exposedDamage=INCREASED lods=2",
+      "MECHANICAL_LOCAL_ARMOR_PASS kind=Devastator actualSideRay=PASS intactNeighbour=PASS exposedDamage=PASS",
+      "MECHANICAL_LOCAL_ARMOR_PASS kind=Hulk actualSideRay=PASS intactNeighbour=PASS exposedDamage=PASS",
+      "MECHANICAL_LOCAL_ARMOR_PASS kind=AnnihilatorTank actualSideRay=PASS intactNeighbour=PASS exposedDamage=PASS",
+      "ENEMY_PART_DAMAGE_PASS legMeshAndSpeed=PASS weaponAttack=DISABLED localShellArmor=EXPOSED otherPlates=PROTECTED head=LETHAL",
+      "ENEMY_CAPSULE_CONTINUATION_PASS part=Leg.L.0 capsule=Center: (-220.00, 80.86, -162.00), Extents: (0.43, 0.83, 0.43) anatomy=Center: (-220.25, 80.31, -161.90), Extents: (0.14, 0.25, 0.17)",
+      "ENEMY_INTEGRITY_PASS models=20 actions=80 skinFinite=PASS limbLengths=PASS finiteFlank=PASS directNearApproach=PASS actualPartRays=PASS disabledWeapon=PASS reducedLocomotion=PASS exposedArmor=PASS headKill=PASS sharedDamageMeshes=PASS debrisBound=24 cleanup=PASS assaultAdmission=PASS"
+    ]
+  },
+  "EnemySupportValidation.Run": {
+    "passed": true,
+    "seconds": 30.2,
+    "log": "UnityFieldPrecision_EnemySupportValidation_Run_20261030.log",
+    "evidence": [
+      "ENEMY_SUPPORT_LIVE_PASS faction=Terminids callerGuard=PASS twoPerLeader=PASS fixedAnchors=PASS nearAttackPriority=PASS actualMovement=CONTINUOUS deadLeader=RELEASED guardAnimation=BLENDED_AND_RELEASED",
+      "ENEMY_SUPPORT_LIVE_PASS faction=Automatons callerGuard=PASS twoPerLeader=PASS fixedAnchors=PASS nearAttackPriority=PASS actualMovement=CONTINUOUS deadLeader=RELEASED guardAnimation=BLENDED_AND_RELEASED",
+      "ENEMY_SUPPORT_PASS factions=2 boundedRoles=PASS physicalMovement=PASS noOrbitOrTeleport=PASS"
+    ]
+  },
+  "ShootingPresentationValidation.Run": {
+    "passed": true,
+    "seconds": 23.5,
+    "log": "UnityFieldPrecision_ShootingPresentationValidation_Run_20261030.log",
+    "evidence": [
+      "LOADOUT_LAYOUT_PASS resolutions=800/1024/1280/1600/1920 weaponNames=29 descriptions=COMPLETE capacityAndRecoil=SEPARATE scroll=ENABLED",
+      "LOADING_TIPS_PASS randomized=48 unique=14 stableDuringLoad=PASS Z_DIVE=PASS",
+      "KINETIC_TRACER_RENDER_PASS pixels=558 physicalFlight=820mps collision=UNCHANGED",
+      "PLAYER_FLIGHT_PASS speed820=PASS delayedDamage=PASS switchPreservesDamage=PASS thinCover=PASS nonCombatTriggers=IGNORED oneImpact=PASS rangeCap=PASS reuse64=PASS",
+      "MUZZLE_VISUAL_PASS weapon=PrimaryLiberator flamePixels=7612 shader=MiniHelldivers/ShotGlow",
+      "MUZZLE_VISUAL_PASS weapon=TacticalMachineGun flamePixels=10269 shader=MiniHelldivers/ShotGlow",
+      "SHOOTING_LIVE_PASS weapons=29 actualFrames=13021 flashes=FLAME_AND_LIGHT kinetic=TRAVEL beamArcFuel=DISTINCT pooledMissCleanup=PASS",
+      "SHOOTING_PRESENTATION_PASS"
+    ]
+  },
+  "CombatFeedbackValidation.Run": {
+    "passed": true,
+    "seconds": 31.3,
+    "log": "UnityFieldPrecision_CombatFeedbackValidation_Run_20261030.log",
+    "evidence": [
+      "COMBAT_AUDIO_ASSETS_PASS clips=72 channels=MONO decodedPcm=NON_SILENT_FINITE",
+      "FACTION_ATMOSPHERE_PASS faction=Terminids evaluatedStack=PASS exposure=0.25 sunSkyAligned=PASS softCascades=2 sharedFogPalette=PASS",
+      "COMBAT_FOOTSTEP_OBSERVER_PASS physicalDistance=13.05 footsteps=7 actualColliderGround=PASS idleNoSteps=PASS landing=PASS",
+      "COMBAT_VOICE_PRESSURE_PASS maxVoices=24 weakPriorityDrops=160 repeatedHighPriority=160 farDistance=REJECTED stopAll=PASS",
+      "COMBAT_NESTED_ENEMY_POOL_PASS actualMuzzleStyles=5 rocketCannonImpacts=PASS missionPools=1 voices=24 ambienceBeds=1 musicTransports=1 musicLayers=3",
+      "HIT_OUTCOME_PASS faction=Terminids actualArmorRay=PASS resistedBreakExposedKill=PASS killPriority=PASS impactSubmissionCap=192 cosmeticBeamCap=16",
+      "COMBAT_AUDIO_PAUSE_PASS voicesRetained=1 pausedPlayheads=STILL resumed=PASS devicePlayback=VERIFIED",
+      "COMBAT_PROJECTILE_PAUSE_PASS actualFrameUpdates=PASS enemyAndPlayer=RETAINED pausedPositionsAndTravel=STILL resumeFlight=PASS",
+      "COMBAT_EXPLOSION_POOL_PASS bursts=160 emitters=3 lights=2 liveParticles=240 particleCap=2816 farSuppressed=PASS",
+      "COMBAT_FEEDBACK_PREVIEW_PASS faction=Terminids surfacePanels=SoilStoneWoodMetal explosionParticles=54",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=Soil changedPixels=251",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=Stone changedPixels=175",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=Wood changedPixels=267",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=Metal changedPixels=1316",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=Chitin changedPixels=570",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=ResistedMetal changedPixels=1059",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=BrokenMetal changedPixels=1498",
+      "IMPACT_STYLE_RENDER_PASS faction=Terminids style=BrokenChitin changedPixels=2360",
+      "COMBAT_FEEDBACK_FACTION_PASS faction=Terminids realFireAndReload=PASS colliderSurfaces=PASS waterNoMark=PASS reusableMarks=40 voiceCap=24 physicalFootsteps=PASS damageObservation=PASS",
+      "FACTION_ATMOSPHERE_PASS faction=Automatons evaluatedStack=PASS exposure=0.18 sunSkyAligned=PASS softCascades=2 sharedFogPalette=PASS",
+      "COMBAT_FOOTSTEP_OBSERVER_PASS physicalDistance=13.05 footsteps=7 actualColliderGround=PASS idleNoSteps=PASS landing=PASS",
+      "COMBAT_VOICE_PRESSURE_PASS maxVoices=24 weakPriorityDrops=160 repeatedHighPriority=160 farDistance=REJECTED stopAll=PASS",
+      "COMBAT_NESTED_ENEMY_POOL_PASS actualMuzzleStyles=5 rocketCannonImpacts=PASS missionPools=1 voices=24 ambienceBeds=1 musicTransports=1 musicLayers=3",
+      "HIT_OUTCOME_PASS faction=Automatons actualArmorRay=PASS resistedBreakExposedKill=PASS killPriority=PASS impactSubmissionCap=192 cosmeticBeamCap=16",
+      "COMBAT_AUDIO_PAUSE_PASS voicesRetained=1 pausedPlayheads=STILL resumed=PASS devicePlayback=VERIFIED",
+      "COMBAT_PROJECTILE_PAUSE_PASS actualFrameUpdates=PASS enemyAndPlayer=RETAINED pausedPositionsAndTravel=STILL resumeFlight=PASS",
+      "COMBAT_EXPLOSION_POOL_PASS bursts=160 emitters=3 lights=2 liveParticles=240 particleCap=2816 farSuppressed=PASS",
+      "COMBAT_FEEDBACK_PREVIEW_PASS faction=Automatons surfacePanels=SoilStoneWoodMetal explosionParticles=54",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=Soil changedPixels=526",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=Stone changedPixels=419",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=Wood changedPixels=474",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=Metal changedPixels=1461",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=Chitin changedPixels=450",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=ResistedMetal changedPixels=1216",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=BrokenMetal changedPixels=1693",
+      "IMPACT_STYLE_RENDER_PASS faction=Automatons style=BrokenChitin changedPixels=2948",
+      "COMBAT_FEEDBACK_FACTION_PASS faction=Automatons realFireAndReload=PASS colliderSurfaces=PASS waterNoMark=PASS reusableMarks=40 voiceCap=24 physicalFootsteps=PASS damageObservation=PASS",
+      "COMBAT_FEEDBACK_PASS factions=2 monoCues=ALL realFire=PASS realReloadPhases=PASS surfaces=SOIL_METAL_WOOD_STONE_WATER waterMarks=NONE actualMovementFootsteps=PASS voicePriorityDistancePause=PASS pooledMarks=40 blastEmitters=3 blastLights=2 particleCaps=PASS menuCleanup=PASS"
+    ]
+  },
+  "EnemyTacticsPerformanceValidation.Run": {
+    "passed": true,
+    "seconds": 78.7,
+    "log": "UnityFieldPrecision_EnemyTacticsPerformanceValidation_Run_20261030.log",
+    "evidence": [
+      "BOUNDED_FLANK_PASS crowd=18 flankLimit=4 frontline=14 finiteApproach=PASS",
+      "COVER_SPACING_PASS occupied=AVOIDED separate=ACCEPTED release=REUSABLE",
+      "STAGGERED_RANGED_PASS faction=Terminids enemies=12 shots=12 firstShotSeconds=0.733 minShotSpacing=0.167",
+      "RANGED_WARNING_INTERRUPT_PASS faction=Terminids pause=HELD suppression=CANCELLED slot=RELEASED",
+      "REAR_CALLER_PASS allyContact=CALLED stationary=PASS directSight=NOT_GRANTED",
+      "CROWD_RESOURCE_LIMITS_PASS visuals=160 projectiles=96 corpses=24 expiry=PASS",
+      "SUSTAINED_CROWD_PASS faction=Terminids population=168 actualFrames=1800 renders=1800 farPatrols=111/144 farDecisions=8398 farAnimationSamples=13939 fullRateSamples=216000 mainThreadP95Ms=18.75 mainThreadMaxMs=70.13 enemyBrainP95Ms=5.14 enemyAnimationP95Ms=2.13 gcP95Bytes=1608 managedGrowthBytes=4571136 nativeGrowthBytes=1882065",
+      "SUSTAINED_COMBAT_FX_PASS faction=Terminids repeatedExplosions=125 playerShots=375 energyBeams=500 projectilePool=4 expired=PASS",
+      "BOUNDED_FLANK_PASS crowd=18 flankLimit=4 frontline=14 finiteApproach=PASS",
+      "COVER_SPACING_PASS occupied=AVOIDED separate=ACCEPTED release=REUSABLE",
+      "STAGGERED_RANGED_PASS faction=Automatons enemies=12 shots=18 firstShotSeconds=0.650 minShotSpacing=0.167",
+      "RANGED_WARNING_INTERRUPT_PASS faction=Automatons pause=HELD suppression=CANCELLED slot=RELEASED",
+      "CROWD_RESOURCE_LIMITS_PASS visuals=160 projectiles=96 corpses=24 expiry=PASS",
+      "SUSTAINED_CROWD_PASS faction=Automatons population=120 actualFrames=1800 renders=1800 farPatrols=76/96 farDecisions=5567 farAnimationSamples=9171 fullRateSamples=144000 mainThreadP95Ms=22.50 mainThreadMaxMs=70.48 enemyBrainP95Ms=2.98 enemyAnimationP95Ms=1.11 gcP95Bytes=1274 managedGrowthBytes=6422528 nativeGrowthBytes=3297134",
+      "SUSTAINED_COMBAT_FX_PASS faction=Automatons repeatedExplosions=125 playerShots=375 energyBeams=500 projectilePool=4 expired=PASS",
+      "ENEMY_TACTICS_PERFORMANCE_PASS limitedFlanks=PASS staggeredRounds=PASS acidWindup=PASS suppressionPause=PASS rearCaller=PASS boundedPools=PASS sustainedCombatFrames=3600 cleanup=PASS"
+    ]
+  },
+  "FrontierOperationValidation.Run": {
+    "passed": true,
+    "seconds": 31.9,
+    "log": "UnityFieldPrecision_FrontierOperationValidation_Run_20261030.log",
+    "evidence": [
+      "COMBAT_AUDIO_IMPORT_PASS clips=75 spatialCues=MONO music=STEREO pcm=YES preload=YES",
+      "FRONTIER_REAL_FRAME_PASS frames=11015 stationEntry=PASS phaseGate=PASS roles=PASS radar=PASS pause=PASS redeployUploadAndExtraction=PASS extractionRadius=PASS boarding=PASS cleanup=PASS",
+      "FRONTIER_OPERATION_PASS fullChain=PASS originalStereoMusic=PASS realFrameMission=PASS"
+    ]
+  },
+  "DeploymentPerformanceValidation.Run": {
+    "passed": true,
+    "seconds": 59.9,
+    "log": "UnityFieldPrecision_DeploymentPerformanceValidation_Run_20261030.log",
+    "evidence": [
+      "DEPLOYMENT_PLAYER_BATCH_CANCEL_PASS partialAvatar=DESTROYED effectsAndChipAssets=RELEASED loadingCamera=HIDDEN",
+      "DEPLOYMENT_PERFORMANCE_PASS"
+    ]
+  },
+  "ProjectValidator.BuildWindows": {
+    "passed": true,
+    "seconds": 18.7,
+    "log": "UnityFieldPrecision_ProjectValidator_BuildWindows_20261030.log",
+    "evidence": [
+      "DisplayProgressNotification: Build Successful"
+    ]
+  }
+}

@@ -35,7 +35,7 @@ namespace MiniHelldivers.Editor
             Require(surface!=null && surface.GetTexture("_BaseMap")!=null && surface.GetTexture("_BumpMap")!=null
                 && surface.GetTexture("_MetallicGlossMap")!=null,"Missing PBR atlas");
             Require(!ShaderUtil.ShaderHasError(Shader.Find("MiniHelldivers/BattlefieldGroundDetail")),"Ground shader failed");
-            Debug.Log("BATTLEFIELD_ASSETS_PASS models=22 lods=66 editableBlender=22 sharedPBR=2048");
+            Debug.Log("BATTLEFIELD_ASSETS_PASS models="+BattlefieldArt.Models.Length+" lods="+(BattlefieldArt.Models.Length*3)+" sharedPBR=2048");
         }
         [InitializeOnLoadMethod] private static void Resume()
         {
@@ -150,7 +150,7 @@ namespace MiniHelldivers.Editor
                 game.ReturnToMenu();yield return null;yield return null;
                 Debug.Log("BATTLEFIELD_LIFECYCLE_PASS faction="+faction+" randomRedeploy=PASS combinedMeshCleanup=PASS collisionMeshCleanup=PASS");
             }
-            Object.Destroy(camera.gameObject);BattlefieldArtValidation.Finish(true,"BATTLEFIELD_ART_PASS factions=2 sceneThemes=12 models=22 grounding=PASS cover=PASS navigation=PASS randomness=PASS cleanup=PASS");
+            Object.Destroy(camera.gameObject);BattlefieldArtValidation.Finish(true,"BATTLEFIELD_ART_PASS factions=2 sceneThemes=12 models="+BattlefieldArt.Models.Length+" grounding=PASS cover=PASS navigation=PASS randomness=PASS cleanup=PASS");
         }
         private static void ValidateNavigation(GameManager game,EnemySpawner spawner,BattlefieldSite[] sites)
         {

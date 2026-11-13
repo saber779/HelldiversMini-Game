@@ -1,0 +1,20 @@
+{
+  "Soil": {
+    "resolution": 2048,
+    "source": "generated periodic relief; no upscaling",
+    "seamRatio": 0.9911970496177673,
+    "normalDeviation": 0.2312300205230713
+  },
+  "Rock": {
+    "resolution": 2048,
+    "source": "generated periodic relief; no upscaling",
+    "seamRatio": 0.9916133880615234,
+    "normalDeviation": 0.18674686551094055
+  },
+  "Bark": {
+    "resolution": 2048,
+    "source": "generated periodic relief; no upscaling",
+    "seamRatio": 1.0076608657836914,
+    "normalDeviation": 0.27741649746894836
+  }
+}

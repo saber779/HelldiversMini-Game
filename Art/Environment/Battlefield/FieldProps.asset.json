@@ -1,0 +1,74 @@
+{
+  "ReedCluster": {
+    "lodTriangles": [
+      816,
+      309,
+      96
+    ],
+    "editableParts": 60
+  },
+  "DeadwoodRoot": {
+    "lodTriangles": [
+      636,
+      239,
+      75
+    ],
+    "editableParts": 15
+  },
+  "FungalBloom": {
+    "lodTriangles": [
+      2808,
+      1067,
+      335
+    ],
+    "editableParts": 63
+  },
+  "CableSpool": {
+    "lodTriangles": [
+      6232,
+      2368,
+      747
+    ],
+    "editableParts": 29
+  },
+  "ServiceGantry": {
+    "lodTriangles": [
+      2428,
+      922,
+      291
+    ],
+    "editableParts": 25
+  },
+  "PumpStation": {
+    "lodTriangles": [
+      2364,
+      891,
+      238
+    ],
+    "editableParts": 21
+  },
+  "SupplyCrate": {
+    "lodTriangles": [
+      1840,
+      698,
+      220
+    ],
+    "editableParts": 20
+  },
+  "CargoContainer": {
+    "lodTriangles": [
+      6696,
+      2544,
+      802
+    ],
+    "editableParts": 62
+  },
+  "EggClutch": {
+    "lodTriangles": [
+      4608,
+      1751,
+      552
+    ],
+    "editableParts": 39
+  }
+}

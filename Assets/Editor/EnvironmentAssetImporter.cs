@@ -8,7 +8,8 @@ namespace MiniHelldivers.Editor
     internal sealed class EnvironmentAssetImporter : AssetPostprocessor
     {
         internal static readonly string[] Models = { "Broadleaf", "Pine", "Birch", "DeadTree", "Shrub", "Fern", "Grass",
-            "Boulder0", "Boulder1", "Boulder2", "Boulder3", "FallenLog", "Stump" };
+            "Boulder0", "Boulder1", "Boulder2", "Boulder3", "FallenLog", "Stump", "GiantBroadleaf", "GiantConifer", "UnderstoryTree",
+            "LeafLitter","MossCushion","RootTangle","Bracken","HollowLog" };
         private const string Folder = "Assets/Resources/Environment/";
         private void OnPreprocessModel()
         {
@@ -25,9 +26,11 @@ namespace MiniHelldivers.Editor
             TextureImporter texture = (TextureImporter)assetImporter;
             texture.textureType = assetPath.EndsWith("_Normal.png") ? TextureImporterType.NormalMap : TextureImporterType.Default;
             texture.sRGBTexture = assetPath.EndsWith("_BaseColor.png");
-            texture.mipmapEnabled = true; texture.maxTextureSize = 1024; texture.anisoLevel = 8;
+            texture.mipmapEnabled = true;
+            texture.maxTextureSize = assetPath.Contains("Foliage") || assetPath.Contains("SurfaceMask") ? 1024 : 2048;
+            texture.anisoLevel = 16;
             texture.wrapMode = TextureWrapMode.Repeat; texture.textureCompression = TextureImporterCompression.CompressedHQ;
-            if (assetPath.Contains("Foliage_BaseColor"))
+            if (assetPath.Contains("Foliage_BaseColor") || assetPath.Contains("Canopy_BaseColor"))
             {
                 texture.alphaIsTransparency = true; texture.mipMapsPreserveCoverage = true; texture.alphaTestReferenceValue = 0.38f;
             }
@@ -54,9 +57,20 @@ namespace MiniHelldivers.Editor
                     else { EditorUtility.CopySerialized(baked, existing); UnityEngine.Object.DestroyImmediate(baked); EditorUtility.SetDirty(existing); }
                 }
             }
+            PrepareMaterials();
+            Debug.Log("ENVIRONMENT_ASSETS_READY models="+Models.Length+" threeLods=PASS normalizedMetreGeometry=PASS pbrSurfaces=PASS");
+        }
+        public static void PrepareMaterials()
+        {
+            AssetDatabase.Refresh();
             CreateSurface("Bark", "MiniHelldivers/EnvironmentSurface", "Bark", false);
             CreateSurface("Rock", "MiniHelldivers/EnvironmentSurface", "Rock", true);
             CreateSurface("Foliage", "MiniHelldivers/Foliage", "Foliage", false);
+            CreateSurface("Canopy", "MiniHelldivers/Foliage", "Canopy", false);
+            CreateSurface("Litter", "MiniHelldivers/EnvironmentSurface", "Soil", false);
+            CreateSurface("Moss", "MiniHelldivers/EnvironmentSurface", "ForestFloor", false);
+            GetMaterial("Litter","MiniHelldivers/EnvironmentSurface").SetColor("_BaseColor",new Color(1.06f,.82f,.53f));
+            GetMaterial("Moss","MiniHelldivers/EnvironmentSurface").SetColor("_BaseColor",new Color(.65f,.95f,.56f));
             foreach (bool robots in new[] { false, true })
             {
                 Material ground = GetMaterial(robots ? "TerrainAutomaton" : "TerrainTerminid", "MiniHelldivers/NaturalGround");
@@ -66,15 +80,28 @@ namespace MiniHelldivers.Editor
                 SetTexture(ground, "_BaseMap", "Soil_BaseColor"); SetTexture(ground, "_BumpMap", "Soil_Normal");
                 SetTexture(ground, "_RockMap", "Rock_BaseColor"); SetTexture(ground, "_RockNormal", "Rock_Normal");
                 SetTexture(ground, "_ForestMap", "ForestFloor_BaseColor"); SetTexture(ground, "_ForestNormal", "ForestFloor_Normal");
+                SetTexture(ground, "_SurfaceMask", "Soil_SurfaceMask"); SetTexture(ground, "_RockMask", "Rock_SurfaceMask");
+                SetTexture(ground, "_ForestMask", "ForestFloor_SurfaceMask"); ground.SetFloat("_Smoothness", 1f);
+                SetTexture(ground, "_DetailNormal", "DetailSoil_Normal");
+                SetTexture(ground, "_RockDetailNormal", "DetailRock_Normal");
                 EditorUtility.SetDirty(ground);
             }
             AssetDatabase.SaveAssets();
-            Debug.Log("ENVIRONMENT_ASSETS_READY models=13 threeLods=PASS normalizedMetreGeometry=PASS pbrSurfaces=PASS");
+            Debug.Log("ENVIRONMENT_MATERIALS_READY nearDetail=PASS anisotropy=16");
         }
         private static void CreateSurface(string name, string shader, string texture, bool triplanar)
         {
             Material material = GetMaterial(name, shader);
             SetTexture(material, "_BaseMap", texture + "_BaseColor"); SetTexture(material, "_BumpMap", texture + "_Normal");
+            if (name != "Foliage" && name != "Canopy")
+            {
+                SetTexture(material, "_SurfaceMask", texture + "_SurfaceMask");
+                material.SetFloat("_Smoothness", 1f);
+                SetTexture(material, "_DetailNormal", texture == "Bark" ? "DetailBark_Normal" : triplanar ? "DetailRock_Normal" : "DetailSoil_Normal");
+                material.SetFloat("_DetailScale", texture == "Bark" ? 3.4f : triplanar ? .85f : 1.1f);
+                material.SetFloat("_DetailStrength", texture == "Bark" ? .24f : triplanar ? .28f : .24f);
+                material.SetFloat("_Weathering", triplanar ? .32f : texture == "Bark" ? .22f : .08f);
+            }
             material.SetColor("_BaseColor", Color.white); material.SetFloat("_Triplanar", triplanar ? 1f : 0f);
             material.SetFloat("_BumpScale", 0.55f); material.SetFloat("_Cutoff", 0.38f);
             EditorUtility.SetDirty(material);

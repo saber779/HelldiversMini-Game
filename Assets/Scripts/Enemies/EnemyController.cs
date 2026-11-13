@@ -29,6 +29,7 @@ namespace MiniHelldivers
         private float callWindup;
         private float nextCallAttempt;
         public Vector3 PatrolDestination { get { return wanderTarget; } }
+        internal bool HasPatrolRoute { get { return patrolRoute != null && patrolRoute.Length > 1; } }
         public float HealthNormalized
         {
             get { return maxHealth > 0f ? Mathf.Clamp01(health / maxHealth) : 0f; }
@@ -83,6 +84,10 @@ namespace MiniHelldivers
         private float statusTickTimer;
         private float stuckTimer;
         private Vector3 lastStuckPosition;
+        private Vector3 navigationGoal;
+        private float navigationGoalUntil;
+        internal float NavigationRadius { get { return controller != null ? controller.radius : .5f; } }
+        internal float NavigationHeight { get { return controller != null ? controller.height : 2f; } }
         private Vector3 movementIntent;
         private Vector3 detourDirection;
         private float detourTimer;
@@ -95,6 +100,17 @@ namespace MiniHelldivers
         private float preferredMinRange;
         private float preferredMaxRange;
         private float targetAcquireRange;
+        internal float ReconDetectionRange { get { return targetAcquireRange; } }
+        private float nextDefenceCheck, defenceAwareness = 1f;
+        internal float DefenceAwarenessMultiplier
+        {
+            get
+            {
+                if (Time.time >= nextDefenceCheck)
+                { nextDefenceCheck=Time.time+.5f;defenceAwareness=spawner!=null && spawner.DefenceDisrupted(Position) ? .65f : 1f; }
+                return defenceAwareness;
+            }
+        }
         private float targetLoseRange;
         private float nextWaterRippleTime;
         private Vector3 lastWaterRipplePosition;
@@ -104,6 +120,15 @@ namespace MiniHelldivers
         private Vector3 patrolOffset;
         private float investigationTimer;
         private Vector3 investigationPoint;
+        private Vector3 searchCenter;
+        private float nextSearchDecision;
+        private bool searchingContact;
+        private readonly EnemyAwareness awareness=new EnemyAwareness();
+        private Vector3 observedPlayerPosition;
+        internal float AlertProgress {get {return awareness.Progress;} }
+        internal EnemyAwarenessState AwarenessState {get {return hasTarget?EnemyAwarenessState.Engaged:
+            searchingContact&&investigationTimer>0?EnemyAwarenessState.Searching:investigationTimer>0?EnemyAwarenessState.Investigating:
+            awareness.Progress>.04f?EnemyAwarenessState.Suspicious:EnemyAwarenessState.Patrol;} }
         private float nextPatrolNavigation;
         private Vector3 patrolDirection;
         private float lostSightTimer;
@@ -116,9 +141,13 @@ namespace MiniHelldivers
         private int specialState;
         private Vector3 chargeDirection;
         private bool chargeHit;
+        private Vector3 committedAttackDirection, committedAimPoint;
+        private bool hasCommittedAim;
         private bool firingBurst;
         private bool flying;
         private float suppressionTimer;
+        private float rangedWindupProgress = -1f;
+        internal float RangedWindupProgress { get { return rangedWindupProgress; } }
         private Color projectileColor;
         private Coroutine flashRoutine;
         private float flashUntil;
@@ -139,6 +168,7 @@ namespace MiniHelldivers
         private bool hasTacticalCover, tacticalPeek;
         private Collider tacticalCoverObstacle;
         internal bool HasTacticalCover { get { return hasTacticalCover; } }
+        internal bool IsSuppressed { get { return suppressionTimer>0f; } }
         internal Vector3 TacticalCoverPosition { get { return coverPosition; } }
         internal int FlankRole { get { return flankRole; } }
         public EnemyPartDamage PartDamage { get; private set; }
@@ -374,6 +404,7 @@ namespace MiniHelldivers
 
         private void UpdateBrain()
         {
+            AnimationRig?.SetGuarding(false);
             if (IsDead || target == null || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
             {
                 return;
@@ -389,7 +420,7 @@ namespace MiniHelldivers
             visualVelocity = Vector3.zero;
             attackCooldown = Mathf.Max(0f, attackCooldown - Time.deltaTime);
             suppressionTimer = Mathf.Max(0f, suppressionTimer - Time.deltaTime);
-            if (callWindup > 0f && (stunTimer > 0f || !player.IsAlive)) CancelCall();
+            if (callWindup > 0f && (stunTimer > 0f || suppressionTimer>0f || !player.IsAlive)) CancelCall();
             // Distant squads still patrol continuously; only navigation scans run less often.
             if (!hasTarget && callWindup <= 0f && !firingBurst && stunTimer <= 0f && knockbackVelocity.sqrMagnitude < 0.01f
                 && (player.transform.position - transform.position).sqrMagnitude > 110f * 110f)
@@ -410,6 +441,10 @@ namespace MiniHelldivers
             if (stunTimer > 0f)
             {
                 stunTimer -= Time.deltaTime;
+                attackTimer = 0f;
+                if (spawner.Combat != null) spawner.Combat.ReleaseMelee(this);
+                specialState = 0;
+                attackCooldown = Mathf.Max(attackCooldown, .45f);
                 Move(Vector3.zero);
                 return;
             }
@@ -422,11 +457,18 @@ namespace MiniHelldivers
             else if (Time.time >= nextSightTime && (spawner.Combat == null || spawner.Combat.TrySightProbe(this)))
             {
                 cachedSight = HasClearShot(player);
+                if(cachedSight)observedPlayerPosition=player.transform.position;
                 nextSightTime = Time.time + (hasTarget ? Random.Range(.18f, .28f) : Random.Range(.30f, .45f));
             }
             if (hasTarget)
+            {
+                if(cachedSight)awareness.Remember(observedPlayerPosition);
                 lostSightTimer = cachedSight ? 0f : lostSightTimer + Time.deltaTime;
-            if (hasTarget && (distance > targetLoseRange || lostSightTimer > 5f))
+            }
+            bool confirmed=hasTarget || awareness.Observe(cachedSight&&distance<=targetAcquireRange,distance,
+                Vector3.Dot(transform.forward,toTarget.normalized),(player.IsProne?.3f:player.IsCrouching?.55f:player.IsRunning?1.25f:1f)*DefenceAwarenessMultiplier,
+                investigationTimer>0,Faction==MissionFaction.Terminids,observedPlayerPosition,Time.deltaTime);
+            if (hasTarget && (distance > targetLoseRange || lostSightTimer > 1.6f))
             {
                 CancelCall();
                 hasTarget = false;
@@ -434,22 +476,30 @@ namespace MiniHelldivers
                 specialState = 0;
                 hasTacticalCover = false;
                 flankCommitted = flankCompleted = false;
-                if (spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+                if (spawner.Combat != null) { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseMelee(this); }
                 if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this);
-                wanderCenter = transform.position;
-                PickWanderTarget();
+                awareness.Reset(.2f);
+                if(awareness.HasLastSeen)Investigate(awareness.LastSeen);
+                else PickWanderTarget();
             }
-            else if (!hasTarget && distance <= targetAcquireRange
-                && (distance <= 7f || cachedSight))
+            else if (!hasTarget && distance <= targetAcquireRange && confirmed)
             {
                 hasTarget = true;
                 lostSightTimer = 0f;
                 nextContactReport = 0f;
                 flankCommitted = flankCompleted = false;
+                searchingContact=false;
             }
 
             if (!hasTarget)
             {
+                if(awareness.Progress>.08f && cachedSight && distance<=targetAcquireRange)
+                {
+                    FaceDirection(toTarget.normalized,2.5f);
+                    AnimationRig?.SetAlertProgress(awareness.Progress);
+                    Move(Vector3.zero);return;
+                }
+                AnimationRig?.SetAlertProgress(investigationTimer>0?.35f:0f);
                 if (Kind == EnemyKind.PheromoneCaller && investigationTimer > 0f)
                 {
                     // A rear caller reacts to an ally's last-known contact while
@@ -465,6 +515,7 @@ namespace MiniHelldivers
             }
 
             Vector3 direction = distance > 0.01f ? toTarget / distance : transform.forward;
+            AnimationRig?.SetAlertProgress(1f);
             if (cachedSight && Time.time >= nextContactReport && spawner.Combat != null)
             {
                 spawner.Combat.ReportContact(this, player.transform.position);
@@ -537,7 +588,7 @@ namespace MiniHelldivers
             bool signalTrooper = Kind == EnemyKind.Trooper || Kind == EnemyKind.RocketTrooper;
             if (!stationary && !signalTrooper) return false;
             if (callWindup <= 0f && Time.time >= nextCallAttempt && distance < (stationary ? 48f : 40f)
-                && distance > 8f && !firingBurst && spawner.ReserveReinforcementCall(this))
+                && distance > 8f && !firingBurst && suppressionTimer<=0f && spawner.ReserveReinforcementCall(this))
             {
                 callWindup = 2.3f;
                 CombatAudio.Play(transform.parent, stationary ? "bug_call" : "robot_call", Position, .68f, 2);
@@ -596,7 +647,14 @@ namespace MiniHelldivers
         private Vector3 ChooseWalkDirection(Vector3 wanted, bool escape)
         {
             if (spawner == null || spawner.Terrain == null || flying) return wanted;
+            Vector3 goal=navigationGoalUntil>Time.time ? navigationGoal : Position+wanted*36f;
+            if(navigationGoalUntil<=Time.time && hasTarget && target!=null)
+            {Vector3 approach=target.position-Position;approach.y=0;if(Vector3.Dot(approach.normalized,wanted)>.85f)goal=target.position;}
+            // Retain a computed corridor until its corner is reached. Direct
+            // lookahead alone cannot escape a U-shaped wall or find a dry ford.
+            if(spawner.Navigation!=null && spawner.Navigation.SteerExisting(this,goal,out Vector3 routed))return routed;
             if (!escape && CanWalkDirection(wanted)) return wanted;
+            if(spawner.Navigation!=null && spawner.Navigation.Steer(this,goal,out routed))return routed;
             Vector3 best = Vector3.zero;
             float bestScore = float.MinValue;
             float sideBias = (GetInstanceID() & 1) == 0 ? 1f : -1f;
@@ -689,6 +747,7 @@ namespace MiniHelldivers
 
         public void RebindPlayer(PlayerController player)
         {
+            awareness.Reset();searchingContact=false;
             CancelCall();
             target = player.transform;
             hasTarget = false;
@@ -697,13 +756,14 @@ namespace MiniHelldivers
             attackTimer = 0f;
             specialState = 0;
             firingBurst = false;
+            hasCommittedAim = false;
             hasTacticalCover = false;
             cachedSight = false;
             nextSightTime = 0f;
             nextCombatNavigation = 0f;
             nextManeuverChange = 0f;
             nextCoverSearch = Time.time + Random.Range(.2f, 1.2f);
-            if (spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+            if (spawner.Combat != null) { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseMelee(this); }
             if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this);
             StopAllCoroutines();
             flashRoutine = null;
@@ -730,6 +790,8 @@ namespace MiniHelldivers
         internal void Investigate(Vector3 point)
         {
             if (IsDead || hasTarget) return;
+            if(investigationTimer<=0f || (point-searchCenter).sqrMagnitude>5f*5f)
+            {searchCenter=point;searchingContact=false;nextSearchDecision=0f;}
             investigationPoint = point;
             investigationTimer = 12f;
             nextPatrolNavigation = 0f;
@@ -739,6 +801,7 @@ namespace MiniHelldivers
         internal void OrderObjectiveAssault(Vector3 point)
         {
             if (IsDead || Kind == EnemyKind.PheromoneCaller) return;
+            searchCenter=point;searchingContact=false;nextSearchDecision=0f;
             investigationPoint=point;
             investigationTimer=Mathf.Clamp(Vector3.Distance(Position,point)/Mathf.Max(.5f,speed*.6f)+10f,12f,150f);
             wanderTimer=investigationTimer+1f;
@@ -781,6 +844,12 @@ namespace MiniHelldivers
             offset.y = 0f;
             if (offset.sqrMagnitude < 3f || wanderTimer <= 0f)
             {
+                if(investigationTimer>0f && Time.time>=nextSearchDecision && (Position-searchCenter).sqrMagnitude<12f*12f)
+                {
+                    searchingContact=true;nextSearchDecision=Time.time+Random.Range(1.7f,3f);
+                    Vector2 scan=Random.insideUnitCircle*5f;
+                    investigationPoint=searchCenter+new Vector3(scan.x,0,scan.y);
+                }
                 if (offset.sqrMagnitude < 3f && investigationTimer <= 0f && Random.value < 0.025f)
                     patrolPauseTimer = Random.Range(0.6f, 2.3f);
                 if (investigationTimer <= 0f) PickWanderTarget();
@@ -791,6 +860,7 @@ namespace MiniHelldivers
             if (offset.sqrMagnitude < 0.5f) { patrolDirection = Vector3.zero; MovePatrolStep(Vector3.zero, false, deltaTime); return; }
             if (Time.time >= nextPatrolNavigation)
             {
+                navigationGoal=destination;navigationGoalUntil=Time.time+1f;
                 nextPatrolNavigation = Time.time + (distant ? .45f : .15f);
                 patrolDirection = flying ? offset.normalized : ChooseWalkDirection(offset.normalized, false);
             }
@@ -819,36 +889,49 @@ namespace MiniHelldivers
             if (attackTimer > 0f)
             {
                 Move(Vector3.zero);
-                attackTimer -= Time.deltaTime;
-                FaceDirection(direction, 14f);
-                if (!attackApplied && attackTimer <= 0.20f)
+                attackTimer = Mathf.Max(0f, attackTimer - Time.deltaTime);
+                FaceDirection(committedAttackDirection, 10f);
+                if (!attackApplied && attackTimer <= attackDuration * (1f - EnemyAttackGeometry.MeleeImpactProgress))
                 {
                     attackApplied = true;
-                    if (distance <= attackRange + 0.55f)
+                    if (CanLandAttack(player, Position, Position, committedAttackDirection, attackRange + .35f, .2f))
                     {
-                        DamagePlayer(player, direction);
+                        DamagePlayer(player, committedAttackDirection);
                     }
                 }
+                if (attackTimer <= 0f && spawner.Combat != null) spawner.Combat.ReleaseMelee(this);
                 return;
             }
 
             if (distance <= attackRange && attackCooldown <= 0f)
             {
-                attackTimer = Kind == EnemyKind.Berserker ? 0.68f
-                    : Kind == EnemyKind.Warrior ? 0.52f
-                    : 0.34f;
+                float duration = heavyCharger ? .94f : Kind == EnemyKind.Berserker ? .82f
+                    : Kind == EnemyKind.Warrior || Kind == EnemyKind.BroodCommander ? .68f : .52f;
+                if (spawner.Combat != null && !spawner.Combat.TryReserveMelee(this, duration))
+                {
+                    attackCooldown = Random.Range(.12f, .24f);
+                    FaceDirection(direction, 4f); Move(GetSeparation() * .35f); return;
+                }
+                attackTimer = duration;
+                committedAttackDirection = direction;
                 attackDuration = attackTimer;
                 attackApplied = false;
-                attackCooldown = attackCooldownDuration;
+                attackCooldown = attackCooldownDuration + attackTimer;
                 RuntimeEffects.AttackTelegraph(
                     transform.position,
                     AttackColor,
-                    attackRange + 0.65f,
-                    0.3f);
+                    attackRange + 0.35f,
+                    attackTimer * EnemyAttackGeometry.MeleeImpactProgress);
                 return;
             }
 
             FaceDirection(direction, 7f);
+            if(cachedSight && spawner.Combat!=null && spawner.Combat.TrySupportPosition(this,player.transform.position,out Vector3 support))
+            {
+                AnimationRig?.SetGuarding(true);
+                Vector3 offset=support-Position;offset.y=0f;
+                Move((offset.magnitude>1.1f?offset.normalized*speed*.7f:Vector3.zero)+GetSeparation()*.35f);return;
+            }
             Vector3 approach = PlanInsectApproach(player.transform.position, direction, distance);
             Vector3 separation = GetSeparation() * (distance < 6f ? .32f : 1f);
             Move(approach * speed + separation);
@@ -876,13 +959,21 @@ namespace MiniHelldivers
             if (offset.sqrMagnitude < 1.5f * 1.5f || Time.time >= flankDeadline || targetTravel.sqrMagnitude > 7f * 7f
                 || Vector3.Dot(offset.normalized, direction) < .4f)
             { flankCompleted = true; if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this); return direction; }
+            navigationGoal=flankWaypoint;navigationGoalUntil=Time.time+.5f;
             return offset.normalized;
         }
 
         private void UpdateRanged(PlayerController player, Vector3 direction, float distance)
         {
             Vector3 movement = Vector3.zero;
-            if (Faction == MissionFaction.Automatons && !flying && Kind != EnemyKind.AnnihilatorTank)
+            if(cachedSight && !firingBurst && spawner.Combat!=null
+                && spawner.Combat.TrySupportPosition(this,player.transform.position,out Vector3 support))
+            {
+                AnimationRig?.SetGuarding(true);
+                Vector3 offset=support-Position;offset.y=0f;
+                movement=offset.magnitude>1.1f?offset.normalized*speed*.65f:Vector3.zero;
+            }
+            else if (Faction == MissionFaction.Automatons && !flying && Kind != EnemyKind.AnnihilatorTank)
             {
                 movement = PlanRobotMovement(player, direction, distance);
             }
@@ -901,7 +992,9 @@ namespace MiniHelldivers
                 movement += strafe * speed * 0.55f * sign;
             }
 
-            FaceDirection(direction, 8f);
+            Vector3 facing = firingBurst && hasCommittedAim ? committedAimPoint - Position : direction;
+            facing.y = 0f;
+            FaceDirection(facing, 8f);
             Move(firingBurst ? Vector3.zero : movement + GetSeparation());
 
             if (!firingBurst
@@ -937,12 +1030,17 @@ namespace MiniHelldivers
         private IEnumerator FireAutomatonBurst(PlayerController player)
         {
             firingBurst = true;
+            rangedWindupProgress = 0f;
+            hasCommittedAim = true;
+            committedAimPoint = player.CombatTargetPosition;
             int shotCount = Faction == MissionFaction.Terminids || Kind == EnemyKind.AnnihilatorTank || Kind == EnemyKind.RocketTrooper
                 || Kind == EnemyKind.RocketDevastator ? 1 : Random.Range(2, 4);
             attackCooldown = attackCooldownDuration
                 + shotCount * 0.5f;
-            float nextRound = Time.time + (Kind == EnemyKind.AnnihilatorTank ? 1.1f
-                : Kind == EnemyKind.BileSpewer ? .72f : .65f);
+            float windupDuration = Kind == EnemyKind.AnnihilatorTank ? 1.1f
+                : Kind == EnemyKind.BileSpewer ? .72f : .65f;
+            float windupStarted = Time.time;
+            float nextRound = windupStarted + windupDuration;
             float expires = Time.time + 3.7f;
 
             for (int shot = 0; shot < shotCount; shot++)
@@ -957,6 +1055,9 @@ namespace MiniHelldivers
                         || !CanUseRangedWeapon || suppressionTimer > 0f || Time.time >= expires
                         || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
                         break;
+                    if (shot == 0 && Time.time < nextRound - .24f)
+                        committedAimPoint = Vector3.MoveTowards(committedAimPoint, player.CombatTargetPosition, Time.deltaTime * 3.2f);
+                    if (shot == 0) rangedWindupProgress = Mathf.Clamp01((Time.time - windupStarted) / windupDuration);
                     if (Time.time >= nextRound && (spawner.Combat == null || spawner.Combat.TryReleaseShot(this))) break;
                     yield return null;
                 }
@@ -977,10 +1078,13 @@ namespace MiniHelldivers
                     controller.radius * 1.8f,
                     0.1f);
                 ShootPlayer(player);
+                rangedWindupProgress = -1f;
                 nextRound = Time.time + .5f;
             }
 
             firingBurst = false;
+            rangedWindupProgress = -1f;
+            hasCommittedAim = false;
             if (spawner != null && spawner.Combat != null) spawner.Combat.ReleaseFire(this);
             if (hasTacticalCover)
             {
@@ -1027,12 +1131,21 @@ namespace MiniHelldivers
                 if (suppressionTimer > 0f)
                 {
                     tacticalPeek = false;
+                    spawner.Combat?.EndCoverPeek(this);
                     nextManeuverChange = Time.time + 1f;
                 }
+                else if(tacticalPeek && spawner.Combat!=null && !spawner.Combat.HasCoverPeek(this))
+                {tacticalPeek=false;nextManeuverChange=Time.time+Random.Range(.5f,.9f);}
                 else if (Time.time >= nextManeuverChange)
                 {
-                    tacticalPeek = !tacticalPeek;
-                    nextManeuverChange = Time.time + (tacticalPeek ? Random.Range(1.6f, 2.4f) : Random.Range(.8f, 1.7f));
+                    if(tacticalPeek)
+                    {tacticalPeek=false;spawner.Combat?.EndCoverPeek(this);nextManeuverChange=Time.time+Random.Range(1.2f,2f);}
+                    else
+                    {
+                        float duration=Random.Range(1.6f,2.4f);
+                        tacticalPeek=spawner.Combat==null || spawner.Combat.TryBeginCoverPeek(this,coverPosition,duration);
+                        nextManeuverChange=Time.time+(tacticalPeek?duration:Random.Range(.35f,.65f));
+                    }
                 }
                 return MoveTowardTacticalGoal(tacticalPeek ? peekPosition : coverPosition);
             }
@@ -1049,6 +1162,7 @@ namespace MiniHelldivers
 
         private Vector3 MoveTowardTacticalGoal(Vector3 goal)
         {
+            navigationGoal=goal;navigationGoalUntil=Time.time+.5f;
             Vector3 offset = goal - Position;
             offset.y = 0f;
             float distance = offset.magnitude;
@@ -1103,6 +1217,7 @@ namespace MiniHelldivers
         }
         internal void OnCoverDestroyed(Collider obstacle,Bounds bounds)
         {
+            spawner?.Navigation?.Invalidate(bounds);
             if(tacticalCoverObstacle==obstacle)InvalidateCover();
             // A recently chosen detour must not remain after the blocking geometry is gone.
             if(bounds.SqrDistance(Position)<12f*12f)
@@ -1165,28 +1280,29 @@ namespace MiniHelldivers
             switch (specialState)
             {
                 case 1:
-                    FaceDirection(direction, 12f);
+                    Move(Vector3.zero);
+                    FaceDirection(chargeDirection, 8f);
                     specialTimer -= Time.deltaTime;
                     if (specialTimer <= 0f)
                     {
                         specialState = 2;
                         specialTimer = 0.72f;
-                        chargeDirection = direction;
                         chargeHit = false;
                     }
                     break;
 
                 case 2:
                     FaceDirection(chargeDirection, 18f);
-                    Move(chargeDirection * 8.8f);
+                    Vector3 leapStart = Position;
+                    bool leapBlocked = !MoveRush(chargeDirection * 8.8f);
                     EmitDashTrail(0.72f);
                     specialTimer -= Time.deltaTime;
-                    if (!chargeHit && distance <= 2.15f)
+                    if (!chargeHit && CanLandAttack(player, leapStart, Position, chargeDirection, 1.65f, -.05f))
                     {
                         chargeHit = true;
                         DamagePlayer(player, chargeDirection);
                     }
-                    if (specialTimer <= 0f)
+                    if (specialTimer <= 0f || leapBlocked)
                     {
                         specialState = 3;
                         specialTimer = 0.34f;
@@ -1194,6 +1310,7 @@ namespace MiniHelldivers
                     break;
 
                 case 3:
+                    Move(Vector3.zero);
                     specialTimer -= Time.deltaTime;
                     if (specialTimer <= 0f)
                     {
@@ -1206,12 +1323,14 @@ namespace MiniHelldivers
                     if (distance <= 11f && distance >= 4.2f && attackCooldown <= 0f)
                     {
                         specialState = 1;
-                        specialTimer = 0.48f;
+                        specialTimer = .62f;
+                        chargeDirection = direction;
+                        RuntimeEffects.AttackLane(Position, chargeDirection, 5f, AttackColor, specialTimer, spawner.Terrain);
                         RuntimeEffects.AttackTelegraph(
                             transform.position,
                             AttackColor,
                             2.1f,
-                            0.34f);
+                            specialTimer);
                         return;
                     }
                     UpdateMelee(player, direction, distance);
@@ -1232,28 +1351,29 @@ namespace MiniHelldivers
             switch (specialState)
             {
                 case 1:
-                    FaceDirection(direction, 9f);
+                    Move(Vector3.zero);
+                    FaceDirection(chargeDirection, 6f);
                     specialTimer -= Time.deltaTime;
                     if (specialTimer <= 0f)
                     {
                         specialState = 2;
                         specialTimer = chargeDuration;
-                        chargeDirection = direction;
                         chargeHit = false;
                     }
                     break;
 
                 case 2:
                     FaceDirection(chargeDirection, 18f);
-                    Move(chargeDirection * chargeSpeed);
+                    Vector3 chargeStart = Position;
+                    bool chargeBlocked = !MoveRush(chargeDirection * chargeSpeed);
                     EmitDashTrail(isTitan ? 2.25f : isHulk ? 1.45f : 1.05f);
                     specialTimer -= Time.deltaTime;
-                    if (!chargeHit && distance <= hitDistance)
+                    if (!chargeHit && CanLandAttack(player, chargeStart, Position, chargeDirection, hitDistance, -.05f))
                     {
                         chargeHit = true;
                         DamagePlayer(player, chargeDirection);
                     }
-                    if (specialTimer <= 0f)
+                    if (specialTimer <= 0f || chargeBlocked)
                     {
                         specialState = 3;
                         specialTimer = isHulk ? 1.35f : 1f;
@@ -1261,6 +1381,7 @@ namespace MiniHelldivers
                     break;
 
                 case 3:
+                    Move(Vector3.zero);
                     specialTimer -= Time.deltaTime;
                     if (specialTimer <= 0f)
                     {
@@ -1274,18 +1395,19 @@ namespace MiniHelldivers
                     {
                         specialState = 1;
                         specialTimer = windup;
+                        chargeDirection = direction;
+                        RuntimeEffects.AttackLane(Position, chargeDirection, isTitan ? 9f : 7f, AttackColor, windup, spawner.Terrain);
                         RuntimeEffects.AttackTelegraph(
                             transform.position,
                             AttackColor,
                             isTitan ? 5.2f : isHulk ? 3.4f : 2.8f,
-                            0.48f);
+                            windup);
                         return;
                     }
 
-                    if (distance <= attackRange && attackCooldown <= 0f)
+                    if (attackTimer > 0f || distance <= attackRange)
                     {
-                        DamagePlayer(player, direction, 0.72f);
-                        attackCooldown = attackCooldownDuration;
+                        UpdateMelee(player, direction, distance);
                         return;
                     }
 
@@ -1309,7 +1431,7 @@ namespace MiniHelldivers
             Vector3 origin = muzzle != null ? muzzle.position : transform.position
                 + Vector3.up * (controller.height * 0.72f)
                 + transform.forward * (controller.radius + 0.55f);
-            Vector3 targetPoint = player.CombatTargetPosition;
+            Vector3 targetPoint = hasCommittedAim ? committedAimPoint : player.CombatTargetPosition;
             float distanceFactor = Mathf.Clamp01(Vector3.Distance(origin, targetPoint) / 30f);
             float accuracy = spawner != null
                 ? spawner.RangedAccuracy
@@ -1354,6 +1476,26 @@ namespace MiniHelldivers
             LastRangedShotTime = Time.time;
             EnemyAttackEffects.Get(spawner != null ? spawner.ProjectileRoot : transform.parent)
                 .Muzzle(origin, direction, EnemyAttackEffects.StyleFor(Kind));
+        }
+
+        private bool CanLandAttack(PlayerController player, Vector3 start, Vector3 end,
+            Vector3 heading, float reach, float minimumDot)
+        {
+            if (!EnemyAttackGeometry.Contains(start, end, heading, player.transform.position,
+                reach, Mathf.Max(1.35f, controller.height * .7f), minimumDot)) return false;
+            Vector3 origin = Position + Vector3.up * Mathf.Min(controller.height * .6f, 1.4f);
+            Vector3 delta = player.CombatTargetPosition - origin;
+            int count = Physics.RaycastNonAlloc(origin, delta.normalized, navigationHits, delta.magnitude,
+                ~0, QueryTriggerInteraction.Ignore);
+            if (count == navigationHits.Length) return false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider obstacle = navigationHits[i].collider;
+                if (obstacle.transform.IsChildOf(transform)
+                    || obstacle.GetComponentInParent<PlayerController>() == player) continue;
+                return false;
+            }
+            return true;
         }
 
         private void DamagePlayer(PlayerController player, Vector3 direction, float multiplier = 1f)
@@ -1412,6 +1554,17 @@ namespace MiniHelldivers
         private void Move(Vector3 horizontalVelocity)
         {
             MovePatrolStep(horizontalVelocity, true, Time.deltaTime);
+        }
+
+        private bool MoveRush(Vector3 velocity)
+        {
+            Vector3 before = Position;
+            // A committed rush collides with cover instead of using patrol detours.
+            MovePatrolStep(velocity, false, Time.deltaTime);
+            Vector3 travelled = Position - before; travelled.y = 0f;
+            float requested = velocity.magnitude * Mathf.Min(Time.deltaTime, .05f)
+                * (PartDamage != null ? PartDamage.MovementMultiplier : 1f);
+            return requested < .025f || Vector3.Dot(travelled, velocity.normalized) >= requested * .22f;
         }
 
         private void MovePatrolStep(Vector3 horizontalVelocity, bool navigate, float deltaTime)
@@ -1526,16 +1679,25 @@ namespace MiniHelldivers
             TakeDamageInternal(rawDamage, hitPoint, hitDirection, penetration, ArmorTier, 1f);
         }
 
+        internal CombatHitFeedback LastHitFeedback { get; private set; }
+        internal float SuppressionSeconds {get {return suppressionTimer;}}
+        internal void SuppressFromNearMiss(float seconds)
+        {
+            if(IsDead || Kind==EnemyKind.AnnihilatorTank || Kind==EnemyKind.Titan)return;
+            suppressionTimer=Mathf.Max(suppressionTimer,Mathf.Min(.8f,seconds)*(Kind==EnemyKind.Hulk?.5f:1f));
+        }
         public void TakeHit(float rawDamage, RaycastHit hit, Vector3 hitDirection, ArmorClass penetration)
         {
             if (IsDead) return;
             EnemyPartHitbox part = PartDamage != null ? PartDamage.ResolveHit(hit, hitDirection) : null;
             ArmorClass hitArmor = ArmorTier;
             float damageMultiplier = 1f;
+            int brokenBefore = PartDamage != null ? PartDamage.DestroyedPartCount : 0;
             if (part != null && part.Owner == PartDamage)
                 PartDamage.ApplyHit(part.PartIndex, rawDamage, penetration, hit.point, hitDirection,
                     out hitArmor, out damageMultiplier);
-            TakeDamageInternal(rawDamage, hit.point, hitDirection, penetration, hitArmor, damageMultiplier);
+            TakeDamageInternal(rawDamage, hit.point, hitDirection, penetration, hitArmor, damageMultiplier,
+                PartDamage != null && PartDamage.DestroyedPartCount > brokenBefore);
         }
 
         internal void NotifyPartDestroyed(EnemyPartKind part)
@@ -1553,7 +1715,7 @@ namespace MiniHelldivers
         }
 
         private void TakeDamageInternal(float rawDamage, Vector3 hitPoint, Vector3 hitDirection,
-            ArmorClass penetration, ArmorClass hitArmor, float damageMultiplier)
+            ArmorClass penetration, ArmorClass hitArmor, float damageMultiplier, bool partBroken = false)
         {
             if (IsDead)
             {
@@ -1568,12 +1730,14 @@ namespace MiniHelldivers
                 0.65f,
                 rawDamage * penetrationMultiplier * damageMultiplier - (hitArmor==ArmorClass.Light ? 0f : armor * 0.16f));
             health -= damage;
+            LastHitFeedback = health <= 0f ? CombatHitFeedback.Kill : partBroken ? CombatHitFeedback.ArmorBreak
+                : penetration < hitArmor ? CombatHitFeedback.ArmorResisted : CombatHitFeedback.Hit;
             if (AnimationRig != null) AnimationRig.NotifyHit(hitDirection, damage);
             ApplyKnockback(hitDirection, rawDamage, penetrationMultiplier);
             FlashHit();
             ShootingEffects shotEffects = GetComponentInParent<ShootingEffects>();
-            if (shotEffects != null) shotEffects.HitParticles(hitPoint,-hitDirection,
-                Faction == MissionFaction.Automatons,Faction == MissionFaction.Terminids);
+            if (shotEffects != null) shotEffects.EnemyHit(hitPoint,-hitDirection,
+                Faction == MissionFaction.Automatons,LastHitFeedback);
             else RuntimeEffects.Impact(hitPoint,-hitDirection,Faction == MissionFaction.Automatons
                 ? new Color(1f,.55f,.08f) : new Color(.64f,.86f,.14f));
 
@@ -1676,7 +1840,7 @@ namespace MiniHelldivers
             IsDead = true;
             Active.Remove(this);
             if (spawner != null && spawner.Combat != null)
-            { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseManeuvers(this); }
+            { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseMelee(this); spawner.Combat.ReleaseManeuvers(this); }
             corpses.RemoveAll(corpse => corpse == null);
             if (corpses.Count >= CorpseLimit)
             {
@@ -1703,12 +1867,10 @@ namespace MiniHelldivers
                 || Kind == EnemyKind.Titan
                 || Kind == EnemyKind.Hulk
                 || Kind == EnemyKind.Devastator;
-            RuntimeEffects.Explosion(
+            ShootingEffects deathEffects = GetComponentInParent<ShootingEffects>();
+            if (deathEffects != null) deathEffects.EnemyDeath(
                 transform.position + Vector3.up * (controller.height * 0.48f),
-                Faction == MissionFaction.Automatons
-                    ? new Color(1f, 0.32f, 0.05f)
-                    : new Color(0.55f, 0.78f, 0.12f),
-                heavy ? 1.25f : 0.58f);
+                Faction == MissionFaction.Automatons, heavy);
             StartCoroutine(DeathRoutine(hitDirection));
         }
 
@@ -1779,9 +1941,10 @@ namespace MiniHelldivers
             corpses.Remove(this);
             if (spawner != null)
             {
-                if (spawner.Combat != null) spawner.Combat.ReleaseFire(this);
+                if (spawner.Combat != null) { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseMelee(this); }
                 if (spawner.Combat != null) spawner.Combat.ReleaseManeuvers(this);
                 spawner.InvalidateSpatialCache();
+                spawner.Navigation?.Release(this);
             }
             if (AnimationRig != null) AnimationRig.Dispose();
             foreach (Mesh mesh in modelMeshes)
@@ -1849,12 +2012,22 @@ namespace MiniHelldivers
                 float progress = attackTimer > 0f ? 1f - attackTimer / Mathf.Max(0.01f, attackDuration) : -1f;
                 if (progress >= 0f)
                 {
-                    float impact = Mathf.Clamp01(1f - 0.2f / Mathf.Max(0.01f, attackDuration));
+                    float impact = EnemyAttackGeometry.MeleeImpactProgress;
                     progress = progress < impact ? progress / Mathf.Max(0.01f, impact) * 0.64f
                         : 0.64f + (progress - impact) / Mathf.Max(0.01f, 1f - impact) * 0.36f;
                 }
                 bool near = distanceSquared < 35f * 35f;
                 AnimationRig.SetCallProgress(callWindup > 0f ? 1f-callWindup/2.3f : -1f);
+                AnimationRig.SetCombatFeedback(rangedWindupProgress, suppressionTimer > 0f);
+                if(EliteEnemyAssets.Special(Kind) && specialState>0)
+                {
+                    float windup=Kind==EnemyKind.Titan?1.5f:Kind==EnemyKind.Hulk?1.22f:.95f;
+                    float rush=Kind==EnemyKind.Titan?2.25f:Kind==EnemyKind.Hulk?1.9f:1.65f;
+                    float recover=Kind==EnemyKind.Hulk?1.35f:1f;
+                    AnimationRig.SetSpecialProgress(specialState==1?.32f*Mathf.Clamp01(1-specialTimer/windup)
+                        :specialState==2?.32f+.36f*Mathf.Clamp01(1-specialTimer/rush):.68f+.32f*Mathf.Clamp01(1-specialTimer/recover));
+                }
+                else AnimationRig.SetSpecialProgress(-1f);
                 AnimationRig.Tick(transform.InverseTransformDirection(visualVelocity), animationAccumulator,
                     hasTarget, firingBurst, progress, specialState, IsStunned,
                     spawner != null ? spawner.Terrain : null, near && controller.isGrounded);

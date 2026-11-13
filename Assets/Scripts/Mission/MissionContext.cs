@@ -13,6 +13,9 @@ namespace MiniHelldivers
         public PlayerController Player;
         public MissionManager Mission;
         public EnemySpawner Spawner;
+        public FrontierOperation Frontier;
+        public FieldEventDirector Events;
+        public FieldExpedition Expedition;
         public readonly List<NestObjective> Nests = new List<NestObjective>();
         public readonly List<MissionOperation> Operations = new List<MissionOperation>();
         public Vector3 ExtractionPoint;

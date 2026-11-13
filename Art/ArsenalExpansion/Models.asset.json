@@ -1,0 +1,200 @@
+{
+  "PrimaryAdjudicator": {
+    "new_detail_parts": 59,
+    "near_triangles": 10852,
+    "far_triangles": 3472,
+    "anchors_preserved": true
+  },
+  "PrimaryBreaker": {
+    "new_detail_parts": 59,
+    "near_triangles": 11576,
+    "far_triangles": 3704,
+    "anchors_preserved": true
+  },
+  "PrimaryDiligence": {
+    "new_detail_parts": 59,
+    "near_triangles": 10540,
+    "far_triangles": 3372,
+    "anchors_preserved": true
+  },
+  "PrimaryEruptor": {
+    "new_detail_parts": 59,
+    "near_triangles": 10740,
+    "far_triangles": 3435,
+    "anchors_preserved": true
+  },
+  "PrimaryLiberator": {
+    "new_detail_parts": 59,
+    "near_triangles": 10636,
+    "far_triangles": 3402,
+    "anchors_preserved": true
+  },
+  "PrimaryPunisher": {
+    "new_detail_parts": 59,
+    "near_triangles": 11544,
+    "far_triangles": 3694,
+    "anchors_preserved": true
+  },
+  "PrimaryScorcher": {
+    "new_detail_parts": 76,
+    "near_triangles": 13812,
+    "far_triangles": 4418,
+    "anchors_preserved": true
+  },
+  "PrimarySickle": {
+    "new_detail_parts": 76,
+    "near_triangles": 14812,
+    "far_triangles": 4738,
+    "anchors_preserved": true
+  },
+  "PrimarySlugger": {
+    "new_detail_parts": 59,
+    "near_triangles": 11576,
+    "far_triangles": 3704,
+    "anchors_preserved": true
+  },
+  "SecondaryPeacemaker": {
+    "new_detail_parts": 34,
+    "near_triangles": 4576,
+    "far_triangles": 1463,
+    "anchors_preserved": true
+  },
+  "SecondaryRedeemer": {
+    "new_detail_parts": 34,
+    "near_triangles": 4576,
+    "far_triangles": 1463,
+    "anchors_preserved": true
+  },
+  "SecondarySenator": {
+    "new_detail_parts": 34,
+    "near_triangles": 4576,
+    "far_triangles": 1463,
+    "anchors_preserved": true
+  },
+  "SecondaryVerdict": {
+    "new_detail_parts": 34,
+    "near_triangles": 4576,
+    "far_triangles": 1463,
+    "anchors_preserved": true
+  },
+  "TacticalAirburstLauncher": {
+    "new_detail_parts": 69,
+    "near_triangles": 11916,
+    "far_triangles": 3813,
+    "anchors_preserved": true
+  },
+  "TacticalAntiMaterielRifle": {
+    "new_detail_parts": 59,
+    "near_triangles": 10628,
+    "far_triangles": 3399,
+    "anchors_preserved": true
+  },
+  "TacticalArcThrower": {
+    "new_detail_parts": 76,
+    "near_triangles": 13900,
+    "far_triangles": 4448,
+    "anchors_preserved": true
+  },
+  "TacticalAutocannon": {
+    "new_detail_parts": 59,
+    "near_triangles": 10724,
+    "far_triangles": 3430,
+    "anchors_preserved": true
+  },
+  "TacticalCommando": {
+    "new_detail_parts": 69,
+    "near_triangles": 11904,
+    "far_triangles": 3809,
+    "anchors_preserved": true
+  },
+  "TacticalExpendableAT": {
+    "new_detail_parts": 69,
+    "near_triangles": 11916,
+    "far_triangles": 3813,
+    "anchors_preserved": true
+  },
+  "TacticalFlamethrower": {
+    "new_detail_parts": 59,
+    "near_triangles": 10968,
+    "far_triangles": 3509,
+    "anchors_preserved": true
+  },
+  "TacticalGrenadeLauncher": {
+    "new_detail_parts": 69,
+    "near_triangles": 11188,
+    "far_triangles": 3580,
+    "anchors_preserved": true
+  },
+  "TacticalHeavyMachineGun": {
+    "new_detail_parts": 59,
+    "near_triangles": 11664,
+    "far_triangles": 3731,
+    "anchors_preserved": true
+  },
+  "TacticalLaserCannon": {
+    "new_detail_parts": 76,
+    "near_triangles": 13812,
+    "far_triangles": 4418,
+    "anchors_preserved": true
+  },
+  "TacticalMachineGun": {
+    "new_detail_parts": 59,
+    "near_triangles": 10724,
+    "far_triangles": 3430,
+    "anchors_preserved": true
+  },
+  "TacticalQuasar": {
+    "new_detail_parts": 76,
+    "near_triangles": 14812,
+    "far_triangles": 4738,
+    "anchors_preserved": true
+  },
+  "TacticalRailgun": {
+    "new_detail_parts": 76,
+    "near_triangles": 13812,
+    "far_triangles": 4418,
+    "anchors_preserved": true
+  },
+  "TacticalRecoillessRifle": {
+    "new_detail_parts": 69,
+    "near_triangles": 11756,
+    "far_triangles": 3761,
+    "anchors_preserved": true
+  },
+  "TacticalSpear": {
+    "new_detail_parts": 69,
+    "near_triangles": 12116,
+    "far_triangles": 3877,
+    "anchors_preserved": true
+  },
+  "TacticalStalwart": {
+    "new_detail_parts": 59,
+    "near_triangles": 10996,
+    "far_triangles": 3517,
+    "anchors_preserved": true
+  },
+  "Warrior": {
+    "new_detail_parts": 52,
+    "preserved_bones": 31,
+    "near_triangles": 14492,
+    "far_triangles": 4347
+  },
+  "Hunter": {
+    "new_detail_parts": 52,
+    "preserved_bones": 29,
+    "near_triangles": 14144,
+    "far_triangles": 4243
+  },
+  "Trooper": {
+    "new_detail_parts": 24,
+    "preserved_bones": 15,
+    "near_triangles": 8188,
+    "far_triangles": 2455
+  },
+  "Devastator": {
+    "new_detail_parts": 24,
+    "preserved_bones": 15,
+    "near_triangles": 13356,
+    "far_triangles": 4005
+  }
+}

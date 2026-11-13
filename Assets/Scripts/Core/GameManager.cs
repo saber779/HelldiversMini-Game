@@ -13,16 +13,17 @@ namespace MiniHelldivers
         public DifficultySpec CurrentDifficulty { get; private set; }
         public PlayerController Player { get; private set; }
         public MissionManager Mission { get; private set; }
+        public bool FieldInterfaceOpen { get { return State == GameState.Playing && (hud != null && hud.TacticalMapOpen
+            || Mission != null && Mission.Expedition != null && Mission.Expedition.OpenBench != null); } }
         public int SelectedDifficulty = 1;
         public WeaponType SelectedPrimary = WeaponType.PrimaryLiberator;
         public WeaponType SelectedSecondary = WeaponType.SecondaryPeacemaker;
         public WeaponType SelectedTactical = WeaponType.TacticalMachineGun;
-        public readonly List<StratagemType> SelectedSupports = new List<StratagemType> {
-            StratagemType.EagleAirstrike, StratagemType.Eagle500Kg, StratagemType.OrbitalPrecision, StratagemType.OrbitalBarrage };
+        public readonly List<StratagemType> SelectedSupports = new List<StratagemType>();
         public MissionFaction SelectedFaction = MissionFaction.Terminids;
         public MissionType SelectedMissionType = MissionType.Demolition;
-        public float NormalSensitivity = 0.55f;
-        public float AimSensitivity = 0.35f;
+        public float NormalSensitivity { get { return GameSettings.NormalSensitivity; } set { GameSettings.NormalSensitivity = value; } }
+        public float AimSensitivity { get { return GameSettings.AimSensitivity; } set { GameSettings.AimSensitivity = value; } }
         public Vector2 SelectedLandingPoint { get; private set; }
         public bool HasSelectedLandingPoint { get; private set; }
         public float DeploymentProgress { get; private set; }
@@ -43,7 +44,7 @@ namespace MiniHelldivers
             "按 F 使用急救针\n受伤时及时治疗，补给仓可补充急救针。",
             "按 Space 跳跃\n浅水可以涉渡，深水会逐渐耗尽氧气。",
             "靠近补给仓按住 E\n补满弹药、手雷与急救针，再继续行动。",
-            "按 C 蹲姿 / X 匍匐\n在装备和暂停菜单选择切换或按住；低矮掩体下无法直接起身。",
+            "按 C 蹲姿 / X 匍匐\n在 ESC → 设置中选择切换或按住；低矮掩体下无法直接起身。",
             "瞄准敌人部位射击\n断腿会减速，摧毁机械武器可阻止射击，打破甲壳可暴露弱点。"
         };
         internal double DeploymentLongestStepMilliseconds { get; private set; }
@@ -94,7 +95,7 @@ namespace MiniHelldivers
                     return string.Empty;
                 }
 
-                return Mission.ObjectiveText;
+                return GameSettings.FormatHints(Mission.ObjectiveText);
             }
         }
 
@@ -109,12 +110,17 @@ namespace MiniHelldivers
             Instance = this;
             hud = gameObject.AddComponent<HudController>();
             hud.Initialize(this);
+            DisplaySettings.RestoreSaved();
             ReturnToMenu();
         }
 
         private void Update()
         {
-            if (State == GameState.Playing && Cursor.lockState != CursorLockMode.Locked)
+            if (State == GameState.Playing && FieldInterfaceOpen)
+            {
+                Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            }
+            else if (State == GameState.Playing && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -122,40 +128,58 @@ namespace MiniHelldivers
 
             if (Input.GetKeyDown(KeyCode.Escape))
             {
+                if (State == GameState.Playing && Mission != null && Mission.Expedition != null && Mission.Expedition.OpenBench != null)
+                { Mission.Expedition.CloseWorkbench(); return; }
+                if (State == GameState.Playing && hud.CloseTacticalMap()) return;
+                if(State!=GameState.Paused && hud.HandlePauseEscape())return;
                 if (State == GameState.Playing)
                 {
                     PauseGame();
                 }
                 else if (State == GameState.Paused)
                 {
-                    ResumeGame();
+                    if (!hud.HandlePauseEscape()) ResumeGame();
                 }
                 else if (State == GameState.LoadoutMenu)
                 {
-                    BackToMainMenu();
+                    OpenDeploymentMap();
                 }
                 else if (State == GameState.DeploymentMap)
                 {
-                    BackToLoadoutMenu();
+                    OpenMissionSelection();
                 }
+                else if(State==GameState.MissionSelection)BackToMainMenu();
             }
         }
 
-        public void OpenLoadoutMenu()
+        public void OpenMissionSelection()
         {
-            if (State != GameState.MainMenu)
-            {
-                return;
-            }
-
-            State = GameState.LoadoutMenu;
+            if(State!=GameState.MainMenu && State!=GameState.DeploymentMap)return;
+            State = GameState.MissionSelection;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
 
+        public void OpenLoadoutMenu()
+        {
+            if(State!=GameState.DeploymentMap || !HasSelectedLandingPoint)return;
+            State=GameState.LoadoutMenu;
+            Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+        }
+
+        public void SelectFrontierPreset()
+        {
+            if(State!=GameState.MainMenu)return;
+            SelectedFaction=MissionFaction.Terminids;SelectedDifficulty=3;SelectedMissionType=MissionType.FrontierOperation;
+            SelectedPrimary=WeaponType.PrimaryLiberator;SelectedSecondary=WeaponType.SecondaryPeacemaker;
+            SelectedTactical=WeaponType.TacticalMachineGun;
+            SetSelectedLandingPoint(FrontierOperation.RecommendedLanding);
+            OpenMissionSelection();
+        }
+
         public void BackToMainMenu()
         {
-            if (State != GameState.LoadoutMenu)
+            if (State != GameState.MissionSelection)
             {
                 return;
             }
@@ -167,7 +191,7 @@ namespace MiniHelldivers
 
         public void OpenDeploymentMap()
         {
-            if (State != GameState.LoadoutMenu)
+            if (State != GameState.MissionSelection && State != GameState.LoadoutMenu)
             {
                 return;
             }
@@ -188,14 +212,7 @@ namespace MiniHelldivers
 
         public void BackToLoadoutMenu()
         {
-            if (State != GameState.DeploymentMap)
-            {
-                return;
-            }
-
-            State = GameState.LoadoutMenu;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            OpenLoadoutMenu();
         }
 
         public bool SetSelectedLandingPoint(Vector2 worldPoint)
@@ -228,12 +245,7 @@ namespace MiniHelldivers
 
         public void ConfirmDeployment()
         {
-            if (State != GameState.DeploymentMap) return;
-            if (!HasSelectedLandingPoint)
-            {
-                SelectRandomLandingPoint();
-            }
-
+            if (State != GameState.LoadoutMenu || !HasSelectedLandingPoint) return;
             StartMissionAsync(
                 SelectedDifficulty,
                 SelectedPrimary,
@@ -257,7 +269,7 @@ namespace MiniHelldivers
             int tip = Random.Range(0, DeploymentTips.Length - (previousDeploymentTip >= 0 ? 1 : 0));
             if (previousDeploymentTip >= 0 && tip >= previousDeploymentTip) tip++;
             previousDeploymentTip = tip;
-            DeploymentTip = DeploymentTips[tip];
+            DeploymentTip = GameSettings.FormatHints(DeploymentTips[tip]);
             DeploymentLongestStepMilliseconds = 0d; DeploymentLongestBatchMilliseconds = 0d; DeploymentStepCount = 0;
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             deploymentRoutine = StartCoroutine(GuardDeployment(DeployMission(new WeaponLoadout
@@ -426,6 +438,8 @@ namespace MiniHelldivers
                 return;
             }
 
+            Mission?.Expedition?.CloseWorkbench();
+            hud.ResetPauseMenu();
             State = GameState.Paused;
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
@@ -446,6 +460,7 @@ namespace MiniHelldivers
             if (tacticalUnlocked) Player.Weapon.UnlockTacticalWeapon();
             oldPlayer.Stratagem.TransferDeploymentTo(Player.Stratagem);
             Mission.RestorePlayerCallIns();
+            Mission.Expedition?.RefreshModuleVisual();
             foreach (EnemyController enemy in EnemyController.Active)
                 if (enemy != null && !enemy.IsDead && enemy.gameObject.activeInHierarchy) enemy.RebindPlayer(Player);
             Destroy(oldPlayer.gameObject);
@@ -466,6 +481,8 @@ namespace MiniHelldivers
                 return;
             }
 
+            hud.ResetPauseMenu();
+            GameSettings.Save();
             State = GameState.Playing;
             Time.timeScale = 1f;
             Cursor.lockState = CursorLockMode.Locked;
@@ -479,7 +496,10 @@ namespace MiniHelldivers
                 return;
             }
 
-            State = GameState.Victory;
+            bool completed = Mission == null || Mission.MainObjectiveComplete;
+            Mission?.Expedition?.Settle(completed);
+            hud.RefreshArchive();
+            State = completed ? GameState.Victory : GameState.Evacuated;
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -492,6 +512,7 @@ namespace MiniHelldivers
                 return;
             }
 
+            Mission?.Expedition?.OnDeath(Player != null ? Player.transform.position : Vector3.zero);
             State = GameState.Defeat;
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
@@ -501,6 +522,8 @@ namespace MiniHelldivers
         public void ReturnToMenu()
         {
             CancelDeployment();
+            hud.ResetPauseMenu();
+            GameSettings.Save();
             DestroyWorldRoots();
             Time.timeScale = 1f;
             State = GameState.MainMenu;

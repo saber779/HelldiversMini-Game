@@ -1,0 +1,9 @@
+{
+  "material_maker_graphs": 6,
+  "krita_native_projects": 5,
+  "resolution": 2048,
+  "normal_convention": "Material Maker Unity/URP",
+  "surface_mask": "R metallic, G AO, B unused, A smoothness",
+  "original_player_albedo": "preserved",
+  "atlas_layouts": "preserved"
+}

@@ -14,7 +14,8 @@ namespace MiniHelldivers.Editor
             "WalkLeft", "WalkRight", "WalkBackward", "RunLeft", "RunRight", "RunBackward",
             "MoveStart", "MoveStop", "TurnLeft", "TurnRight", "JumpRise", "JumpFall", "JumpLand", "DiveFlight", "DiveRecover",
             "CrouchIdle", "CrouchWalkCarry", "CrouchWalkLeft", "CrouchWalkRight", "CrouchWalkBackward",
-            "ProneIdle", "ProneCrawlCarry", "ProneCrawlLeft", "ProneCrawlRight", "ProneCrawlBackward", "ProneAim" };
+            "ProneIdle", "ProneCrawlCarry", "ProneCrawlLeft", "ProneCrawlRight", "ProneCrawlBackward", "ProneAim",
+            "AimPistol","ReloadPistol","AimHeavy","ReloadHeavy","CarryPistol","CarryHeavy" };
         [MenuItem("MiniHelldivers/Art/Prepare Player Action Animations")]
         public static void Prepare()
         {
@@ -53,7 +54,7 @@ namespace MiniHelldivers.Editor
                 AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
                 settings.loopTime = name == "IdleCarry" || name.StartsWith("Walk") || name.StartsWith("Run")
                     || name == "AimPose" || name == "ThrowableHold" || name == "ThrowReady"
-                    || name.StartsWith("Crouch") || name.StartsWith("Prone");
+                    || name.StartsWith("Crouch") || name.StartsWith("Prone") || name.StartsWith("Aim") || name.StartsWith("Carry");
                 settings.loopBlend = settings.loopTime;
                 AnimationUtility.SetAnimationClipSettings(clip, settings);
                 EditorUtility.SetDirty(clip); clips[name] = clip;

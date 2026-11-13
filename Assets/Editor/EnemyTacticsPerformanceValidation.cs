@@ -214,7 +214,15 @@ namespace MiniHelldivers.Editor
             Physics.SyncTransforms();
             Require((bool)Invoke(enemy, "HasClearShot", game.Player), "Own body blocks the turn-to-aim sight ray");
             Invoke(enemy, "UpdateRanged", game.Player, Vector3.back, 16f);
+            Transform head = enemy.AnimationRig.HeadTransform;
+            Require(head != null, "Ranged enemy has no head/turret feedback bone");
+            Quaternion unprepared = head.localRotation;
+            Vector3 rootPosition = enemy.Position;
             for (int i = 0; i < 15; i++) yield return null;
+            Require(enemy.RangedWindupProgress > .15f && enemy.RangedWindupProgress < 1f, "Ranged preparation does not follow first-shot timer");
+            Invoke(enemy, "AnimateVisual");
+            Require(Quaternion.Angle(unprepared, head.localRotation) > .5f, "Ranged preparation does not move the rendered skeleton");
+            Require((enemy.Position-rootPosition).sqrMagnitude < .0001f, "Windup changes navigation position");
             Require(enemy.RangedShotCount == 0 && (bool)Field(enemy, "firingBurst"),
                 "Windup was skipped: shots=" + enemy.RangedShotCount + " clear=" + Invoke(enemy, "HasClearShot", game.Player)
                 + " slots=" + owner.Combat.ActiveFiringSlots);
@@ -226,6 +234,12 @@ namespace MiniHelldivers.Editor
             for (int i = 0; i < 3; i++) yield return null;
             Require(enemy.RangedShotCount == 0 && !(bool)Field(enemy, "firingBurst") && owner.Combat.ActiveFiringSlots == 0,
                 "Interrupted windup fired or retained admission");
+            Require(enemy.RangedWindupProgress < 0f, "Cancelled ranged windup remains active");
+            for (int i = 0; i < 20; i++) { Invoke(enemy,"AnimateVisual"); yield return null; }
+            Require(enemy.AnimationRig.SuppressionWeight > .8f, "Suppression lacks a visible defensive pose");
+            Set(enemy,"suppressionTimer",0f);
+            for (int i = 0; i < 45; i++) { Invoke(enemy,"AnimateVisual"); yield return null; }
+            Require(enemy.AnimationRig.SuppressionWeight < .05f, "Suppression pose does not release");
             Debug.Log("RANGED_WARNING_INTERRUPT_PASS faction=" + faction + " pause=HELD suppression=CANCELLED slot=RELEASED");
         }
         private void ValidateRearCaller()
@@ -291,6 +305,9 @@ namespace MiniHelldivers.Editor
             for (int i = 0; i < count; i++) { positions[i] = crowd[i].Position; decisions[i] = crowd[i].PatrolDecisionCount; samples[i] = crowd[i].AnimationRig.AnimationEvaluationCount; }
             var cpu = new List<double>(1500); var brain = new List<double>(1500); var animation = new List<double>(1500);
             var allocations = new List<long>(1500);
+            ShootingEffects shots=ShootingEffects.Get(game.Player.transform.parent);
+            CombatExplosionEffects blasts=CombatExplosionEffects.Get(game.Player.transform.parent);
+            int burstsBefore=blasts.BurstCount;
             using (var mainRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 1))
             using (var brainRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "MiniHelldivers.EnemyBrain", 1))
             using (var animationRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "MiniHelldivers.EnemyAnimation", 1))
@@ -320,6 +337,11 @@ namespace MiniHelldivers.Editor
                     EnemyController struck = crowd[frame % count];
                     struck.TakeDamage(.1f, struck.Position, Vector3.forward, ArmorClass.Light);
                     if (frame % 20 == 0) RuntimeEffects.Impact(origin + Vector3.forward * 18f, Vector3.up, Color.yellow);
+                    if(frame%12==0) RuntimeEffects.Explosion(origin+Vector3.forward*18f,Color.yellow,6f);
+                    if(frame%4==0) shots.Fire(game.Player,GameContent.GetWeapon(WeaponType.PrimaryLiberator),
+                        WeaponType.PrimaryLiberator,origin+Vector3.up*12f,Vector3.up,180f);
+                    if(frame%3==0) shots.BeamShot(origin+Vector3.up,origin+Vector3.forward*18f,WeaponType.TacticalArcThrower);
+                    Require(shots.ImpactParticlesThisFrame<=ShootingEffects.ImpactParticlesPerFrame,"Impact submission exceeded frame budget");
                     if (Application.isBatchMode) game.Player.Camera.Render();
                     if (frame == 300) SavePreview(owner.Faction + "_DenseCombat");
                 }
@@ -346,6 +368,10 @@ namespace MiniHelldivers.Editor
                 + " enemyAnimationP95Ms=" + Percentile(animation, .95).ToString("F2")
                 + " gcP95Bytes=" + (allocations.Count > 0 ? allocations[(int)((allocations.Count - 1) * .95)] : -1)
                 + " managedGrowthBytes=" + managedGrowth + " nativeGrowthBytes=" + nativeGrowth);
+            for(int frame=0;frame<180;frame++) yield return null;
+            Require(shots.ActiveProjectiles==0 && blasts.LiveParticles==0,"Player shots / repeated explosions fail to expire");
+            Debug.Log("SUSTAINED_COMBAT_FX_PASS faction="+owner.Faction+" repeatedExplosions="+(blasts.BurstCount-burstsBefore)
+                +" playerShots=375 energyBeams=500 projectilePool="+shots.ProjectilePoolSize+" expired=PASS");
         }
         private EnemyController SpawnCrowdMember(int index, Vector3 point)
         {

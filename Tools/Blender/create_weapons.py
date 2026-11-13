@@ -10,7 +10,9 @@ names=['PrimaryLiberator','PrimaryPunisher','PrimaryDiligence','PrimaryScorcher'
        'SecondaryPeacemaker','SecondaryRedeemer','SecondarySenator','SecondaryVerdict',
        'TacticalMachineGun','TacticalLaserCannon','TacticalArcThrower','TacticalFlamethrower',
        'TacticalRailgun','TacticalAutocannon','TacticalGrenadeLauncher','TacticalAntiMaterielRifle',
-       'TacticalHeavyMachineGun','TacticalRecoillessRifle','TacticalCommando']
+       'TacticalHeavyMachineGun','TacticalRecoillessRifle','TacticalCommando',
+       'PrimaryBreaker','PrimarySlugger','PrimaryAdjudicator','PrimarySickle','PrimaryEruptor',
+       'TacticalStalwart','TacticalExpendableAT','TacticalSpear','TacticalQuasar','TacticalAirburstLauncher']
 if '--only' in sys.argv:
     requested=sys.argv[sys.argv.index('--only')+1].split(',')
     if any(name not in names for name in requested): raise ValueError('Unknown weapon')
@@ -22,7 +24,7 @@ for name in names:
     m=Model(name,material(images)); pistol=name.startswith('Secondary')
     width=.115 if pistol else .16; length=.28 if pistol else .57
     muzzle=.40 if pistol else .90
-    if name in ['PrimaryDiligence','TacticalRailgun','TacticalAntiMaterielRifle']: muzzle=1.12
+    if name in ['PrimaryDiligence','TacticalRailgun','TacticalAntiMaterielRifle','PrimaryEruptor','TacticalSpear']: muzzle=1.12
     if name in ['TacticalMachineGun','TacticalAutocannon','TacticalLaserCannon']: muzzle=1.04
     m.box('Upper receiver',(0,.045,.045),(width,.13,length),None)
     m.box('Lower receiver',(0,-.045,-.025),(width*.87,.065,length*.64),None)
@@ -53,7 +55,7 @@ for name in names:
     m.tube('Bore recess',[(0,.04,muzzle+.006),(0,.04,muzzle+.008)],[.023,.023],None,'rubber',16)
     m.box('Front sight',(0,.103,muzzle-.1),(.026,.07,.028),None,'steel',.004)
     m.box('Rear sight',(0,.13,-.06),(.065,.045,.035),None,'steel',.005)
-    if name in ['PrimaryDiligence','TacticalAntiMaterielRifle']:
+    if name in ['PrimaryDiligence','TacticalAntiMaterielRifle','PrimaryEruptor']:
         m.box('Scope mount',(0,.15,.04),(.055,.08,.14),None,'rubber')
         m.tube('Long range scope',[(0,.225,-.15),(0,.225,.24)],[.058,.058],None,'rubber',20)
         for z in [-.15,.24]: m.tube('Scope lens rim',[(0,.225,z-.015),(0,.225,z+.015)],[.065,.065],None,'steel',20)
@@ -65,7 +67,7 @@ for name in names:
     mag_parts=[]
     start=len(m.parts)
     mag_center=(0,-.18,.10) if not pistol else (0,-.15,-.095)
-    if name in ['TacticalAutocannon','TacticalGrenadeLauncher','TacticalMachineGun','TacticalHeavyMachineGun']:
+    if name in ['TacticalAutocannon','TacticalGrenadeLauncher','TacticalMachineGun','TacticalHeavyMachineGun','TacticalStalwart','PrimaryBreaker']:
         m.tube('Magazine drum',[(-.095,-.20,.1),(.095,-.20,.1)],[.12,.12],None,'armor',24)
         for x in [-.10,.10]: m.tube('Drum cap',[(x-.005,-.20,.1),(x+.005,-.20,.1)],[.106,.106],None,'steel',20)
     elif name=='SecondarySenator':
@@ -112,6 +114,31 @@ for name in names:
                 m.tube('Rocket launch tube',[(x,y,-.36),(x,y,.89)],[.067,.067],None,'ochre',20)
                 m.tube('Launch tube rim',[(x,y,.87),(x,y,.91)],[.073,.073],None,'steel',20)
         m.box('Four tube brace',(0,.045,.42),(.31,.31,.06),None,'armor')
+    if name in ['PrimaryBreaker','PrimarySlugger']:
+        m.tube('Shotgun lower tube',[(0,-.025,.23),(0,-.025,muzzle-.1)],[.029,.029],None,'steel',20)
+        for i in range(8):m.box('Gripped shotgun fore-end',(0,-.055,.30+i*.028),(.18,.035,.018),None,'rubber',.004)
+    if name=='PrimaryAdjudicator':
+        m.box('Reinforced battle rifle receiver',(0,.06,-.03),(.19,.14,.43),None,'armor')
+        m.box('Adjustable stock comb',(0,.115,-.37),(.14,.065,.24),None,'rubber')
+    if name in ['PrimarySickle','TacticalQuasar']:
+        for side in [-1,1]:
+            m.box('Energy accelerator casing',(side*.105,.04,.52),(.065,.18,.58),None,'green')
+            for i in range(9):m.box('Heat exchanger fin',(side*.15,.04,.27+i*.05),(.028,.17,.015),None,'steel',.003)
+            m.tube('Power cable',[(side*.1,-.04,-.16),(side*.17,-.12,.06),(side*.13,-.10,.35)],[.018]*3,None,'rubber',12)
+        m.box('Removable power cell',(0,-.13,.08),(.15,.16,.2),None,'ochre')
+    if name=='PrimaryEruptor':
+        m.tube('Heavy fluted barrel',[(0,.04,.52),(0,.04,1.04)],[.045,.045],None,'steel',24)
+        m.box('Large ported brake',(0,.04,1.07),(.14,.11,.12),None,'steel')
+    if name=='TacticalStalwart':
+        m.box('Belt feed cover',(0,.15,.02),(.18,.06,.30),None,'armor')
+        for i in range(7):m.tube('Linked cartridge',[(-.16-i*.014,-.03+i*.018,.06),(-.16-i*.014,-.03+i*.018,.16)],[.012,.009],None,'ochre',10)
+    if name in ['TacticalExpendableAT','TacticalSpear','TacticalAirburstLauncher']:
+        m.tube('Shoulder launcher casing',[(0,.065,-.50),(0,.065,muzzle-.025)],[.105,.105],None,'green',32)
+        for z in [-.46,-.13,.34,muzzle-.08]:m.tube('Launch tube machined collar',[(0,.065,z),(0,.065,z+.035)],[.116,.116],None,'steel',32)
+        m.box('Shoulder pad',(0,-.07,-.29),(.23,.07,.26),None,'rubber')
+        if name=='TacticalSpear':
+            m.box('Guidance electronics enclosure',(.13,.19,.08),(.17,.16,.35),None,'armor')
+            m.tube('Guidance seeker optic',[(.13,.19,.23),(.13,.19,.29)],[.057,.057],None,'optic',24)
     static=[p for p in m.parts if p not in mag_parts and p!=bolt]
     main=m.join_export('WeaponBody',static); magazine=m.join_export('Magazine',mag_parts)
     magazine.location=point(mag_center)

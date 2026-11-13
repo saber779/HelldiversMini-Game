@@ -1,0 +1,114 @@
+{
+  "LeafLitter": {
+    "editableParts": 30,
+    "lodTriangles": [
+      480,
+      220,
+      76
+    ]
+  },
+  "MossCushion": {
+    "editableParts": 12,
+    "lodTriangles": [
+      1440,
+      662,
+      230
+    ]
+  },
+  "RootTangle": {
+    "editableParts": 7,
+    "lodTriangles": [
+      462,
+      212,
+      72
+    ]
+  },
+  "Bracken": {
+    "editableParts": 189,
+    "lodTriangles": [
+      3384,
+      1556,
+      541
+    ]
+  },
+  "HollowLog": {
+    "editableParts": 5,
+    "lodTriangles": [
+      240,
+      110,
+      38
+    ]
+  },
+  "FactoryServiceWing": {
+    "editableParts": 40,
+    "lodTriangles": [
+      4320,
+      1986,
+      690
+    ]
+  },
+  "FactoryPipeRack": {
+    "editableParts": 18,
+    "lodTriangles": [
+      1464,
+      672,
+      233
+    ]
+  },
+  "FactoryBarrier": {
+    "editableParts": 8,
+    "lodTriangles": [
+      736,
+      338,
+      116
+    ]
+  },
+  "LoadingCrates": {
+    "editableParts": 9,
+    "lodTriangles": [
+      972,
+      446,
+      154
+    ]
+  },
+  "NestRibArch": {
+    "editableParts": 8,
+    "lodTriangles": [
+      1048,
+      482,
+      167
+    ]
+  },
+  "NestEggBed": {
+    "editableParts": 32,
+    "lodTriangles": [
+      5120,
+      2354,
+      818
+    ]
+  },
+  "NestVeinMat": {
+    "editableParts": 10,
+    "lodTriangles": [
+      380,
+      174,
+      60
+    ]
+  },
+  "FactoryRubble": {
+    "editableParts": 45,
+    "lodTriangles": [
+      4860,
+      2234,
+      776
+    ]
+  },
+  "NestCollapse": {
+    "editableParts": 45,
+    "lodTriangles": [
+      4500,
+      2069,
+      720
+    ]
+  }
+}

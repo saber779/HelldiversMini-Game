@@ -19,6 +19,20 @@ namespace MiniHelldivers
             model.name = "Blender " + type;
             if (surface == null) surface = DeploymentAssets.Load<Material>("Weapons/Surfaces/Roster_PBR");
             foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = surface;
+            var near=new List<Renderer>();var far=new List<Renderer>();
+            foreach(Renderer renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                if(renderer.name=="WeaponBody")near.Add(renderer);
+                else if(renderer.name=="WeaponBody_LOD1")far.Add(renderer);
+                else {near.Add(renderer);far.Add(renderer);}
+            }
+            bool hasReducedBody=false;
+            foreach(Renderer renderer in far)if(renderer.name=="WeaponBody_LOD1")hasReducedBody=true;
+            if(hasReducedBody)
+            {
+                var lod=model.AddComponent<LODGroup>();
+                lod.SetLODs(new[]{new LOD(.08f,near.ToArray()),new LOD(.001f,far.ToArray())});lod.RecalculateBounds();
+            }
             foreach (Transform part in model.GetComponentsInChildren<Transform>())
             {
                 if (part.name == "Magazine") magazine = part;
@@ -26,10 +40,9 @@ namespace MiniHelldivers
                 else if (part.name == "MuzzleAnchor") muzzle = part;
                 else if (part.name == "SupportGrip" && GameContent.GetWeaponSlot(type) != WeaponSlot.Secondary)
                 {
-                    // Hold the rear of the lower handguard rail (.24-.54), rather
-                    // than its middle. This lets this avatar shoulder the rifle
-                    // beside the torso without stretching the left arm past reach.
-                    part.position -= model.transform.TransformVector(Vector3.forward * 0.13f);
+                    // Brace the rear left edge of the handguard. A centred grip
+                    // put this avatar's aiming target 11 cm beyond arm reach.
+                    part.position -= model.transform.TransformVector(Vector3.forward * .24f+Vector3.right*.065f);
                 }
             }
             // FBX's top-level basis can retain a 90-degree conversion. Move the

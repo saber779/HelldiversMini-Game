@@ -1,0 +1,80 @@
+{
+  "Charger": {
+    "nearTriangles": 24524,
+    "farTriangles": 6376,
+    "sculptTriangles": 588576,
+    "bonesPreserved": 21,
+    "sculptedSilhouetteVertices": 2723,
+    "detailParts": 23,
+    "maps": 5,
+    "resolution": 2048,
+    "uniqueUV": true,
+    "authoredActions": [
+      "Attack",
+      "Special"
+    ],
+    "sculptPolygons": 294288
+  },
+  "Titan": {
+    "nearTriangles": 19664,
+    "farTriangles": 5111,
+    "sculptTriangles": 471936,
+    "bonesPreserved": 21,
+    "sculptedSilhouetteVertices": 5540,
+    "detailParts": 23,
+    "maps": 5,
+    "resolution": 2048,
+    "uniqueUV": true,
+    "authoredActions": [
+      "Attack",
+      "Special"
+    ],
+    "sculptPolygons": 235968
+  },
+  "BileSpewer": {
+    "nearTriangles": 21664,
+    "farTriangles": 5632,
+    "sculptTriangles": 519936,
+    "bonesPreserved": 27,
+    "sculptedSilhouetteVertices": 3795,
+    "detailParts": 29,
+    "maps": 5,
+    "resolution": 2048,
+    "uniqueUV": true,
+    "authoredActions": [
+      "Attack"
+    ],
+    "sculptPolygons": 259968
+  },
+  "Hulk": {
+    "nearTriangles": 17036,
+    "farTriangles": 4429,
+    "sculptTriangles": 408864,
+    "bonesPreserved": 15,
+    "sculptedSilhouetteVertices": 232,
+    "detailParts": 10,
+    "maps": 5,
+    "resolution": 2048,
+    "uniqueUV": true,
+    "authoredActions": [
+      "Attack",
+      "Special"
+    ],
+    "sculptPolygons": 204432
+  },
+  "AnnihilatorTank": {
+    "nearTriangles": 13588,
+    "farTriangles": 3531,
+    "sculptTriangles": 326112,
+    "bonesPreserved": 17,
+    "sculptedSilhouetteVertices": 224,
+    "detailParts": 23,
+    "maps": 5,
+    "resolution": 2048,
+    "uniqueUV": true,
+    "authoredActions": [
+      "Attack"
+    ],
+    "sculptPolygons": 163056
+  }
+}

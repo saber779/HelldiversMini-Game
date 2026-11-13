@@ -24,6 +24,7 @@ sysinfo.txt
 Unity*.log
 Blender*.log
 Windows*.log
+/*.log
 /Releases/
 *.blend1
 *.blend2
@@ -34,3 +35,4 @@ GameplayPreview.png
 AutomatonGameplayPreview.png
 TerrainPreview.png
 WaterPreview.png
+/Art/Expedition/ArchiveBeforeRegression.json

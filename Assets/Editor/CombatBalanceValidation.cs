@@ -251,9 +251,9 @@ namespace MiniHelldivers.Editor
                 Require(GameContent.GetWeaponSlot(type)==WeaponSlot.Tactical,"Weapon selection has wrong slot");
                 var models=(GameObject[])Get(weapon,"weaponModels");Require(models[(int)type].name.StartsWith("Blender "),"New weapon lacks Blender geometry");
             }
-            Require(GameContent.TacticalWeapons.Length==11,"Missing support weapons");
+            Require(GameContent.TacticalWeapons.Length==16,"Missing support weapons");
             ArtRosterValidation.Validate(game);
-            Debug.Log("SUPPORT_WEAPONS_PASS tacticalCount=11 allSlot3=PASS AMRAndRailgun=KEPT newHMGRecoillessCommando=BLENDER");
+            Debug.Log("SUPPORT_WEAPONS_PASS tacticalCount="+GameContent.TacticalWeapons.Length+" allSlot3=PASS AMRAndRailgun=KEPT importedModels=PASS");
         }
         private IEnumerator ValidateRocketDemolition(EnemySpawner spawner)
         {

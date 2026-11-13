@@ -1,0 +1,18 @@
+{
+  "Fabric": {
+    "size": 1024,
+    "normalRmsSlope": 0.15168778598308563,
+    "edgeStep": 0.0033705595415085554
+  },
+  "Chitin": {
+    "size": 1024,
+    "normalRmsSlope": 0.05270049721002579,
+    "edgeStep": 0.003089914098381996
+  },
+  "Machined": {
+    "size": 1024,
+    "normalRmsSlope": 0.16055771708488464,
+    "edgeStep": 0.030318815261125565
+  },
+  "playerFabricCoverage": 0.8254585266113281
+}

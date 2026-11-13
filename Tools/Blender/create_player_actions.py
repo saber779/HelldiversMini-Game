@@ -3,7 +3,7 @@ import bpy, math, sys, json
 from pathlib import Path
 from mathutils import Vector, Quaternion, Matrix
 
-root=Path(sys.argv[sys.argv.index('--')+1])
+root=Path(sys.argv[sys.argv.index('--')+1]).resolve()
 out=root/'Assets/Animations/Player/TokaiTeio/Source'; out.mkdir(parents=True,exist_ok=True)
 art=root/'Art/Player'; art.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -98,11 +98,13 @@ def pose(name,t):
     if lateral:
         rotate('Spine',forward,(-1 if name.endswith('Left') else 1)*(4 if run else 2))
     if name in ['MoveStart','MoveStop']:
-        lean=curve([(0,0),(.28,6),(.62,3),(1,0)],t)*(1 if name=='MoveStart' else -1)
-        rotate('Hip',right,lean*.3); rotate('Spine',right,lean); rotate('Neck',right,-lean*.4)
+        lean=curve([(0,0),(.18,4.5),(.42,5.5),(.74,1.5),(1,0)],t) if name=='MoveStart' else \
+            -curve([(0,0),(.16,5),(.38,4),(.68,1),(1,0)],t)
+        rotate('Hip',right,lean*.25); rotate('Spine',right,lean*.75); rotate('Neck',right,-lean*.4)
+        rotate('Chest',up,curve([(0,0),(.24,-2.5),(.56,1),(1,0)],t))
     if name in ['TurnLeft','TurnRight']:
-        turn=(-1 if name=='TurnLeft' else 1)*curve([(0,0),(.25,9),(.62,6),(1,0)],t)
-        rotate('Hip',up,turn); rotate('Chest',up,-turn*.45); rotate('Head',up,-turn*.25)
+        turn=(-1 if name=='TurnLeft' else 1)*curve([(0,0),(.18,5),(.42,8),(.75,2),(1,0)],t)
+        rotate('Hip',up,turn); rotate('Chest',up,-turn*.55); rotate('Head',up,-turn*.3)
         rotate('Waist',forward,-turn*.15)
     if air:
         lean=curve([(0,1),(.30,4),(.70,2),(1,0)],t) if name=='JumpLand' else 2
@@ -113,9 +115,9 @@ def pose(name,t):
             rotate('Chest',right,curve([(0,4),(.35,-8),(.72,-4),(1,0)],t))
             rotate('Neck',right,curve([(0,-18),(.60,-6),(1,0)],t))
     if name=='Reload':
-        rotate('Chest',up,curve([(0,0),(.25,-7),(.44,4),(.66,-4),(.88,0),(1,0)],t))
-        rotate('Chest',right,curve([(0,0),(.18,3),(.52,2),(.82,1),(1,0)],t))
-        rotate('Head',right,curve([(0,0),(.22,8),(.52,5),(.82,3),(1,0)],t))
+        rotate('Chest',up,curve([(0,0),(.20,-4),(.38,-2),(.56,3),(.70,-2),(.90,0),(1,0)],t))
+        rotate('Chest',right,curve([(0,0),(.22,2.5),(.54,3),(.74,1.5),(1,0)],t))
+        rotate('Head',right,curve([(0,0),(.18,5),(.44,7),(.68,3),(.90,0),(1,0)],t))
     if name=='ThrowReady':
         rotate('Chest',up,-8)
         rotate('Spine',right,-2)
@@ -157,13 +159,16 @@ def pose(name,t):
             side_step=motion.dot(right)*.055*math.sin(crawl_phase) if stance_moving else 0
             foot+=vec(side*.07+side_step,.12+knee_advance,.255+(.025*math.sin(crawl_phase) if stance_moving else 0))
         elif moving:
-            stance=.60 if walk else .38
-            stride=(.22 if walk else .34)*(.45 if lateral else .75 if backward else 1)
+            # Match PlayerFootPlacement's contact timing; the IK pass should
+            # refine an authored step rather than fight a different gait.
+            stance=.46 if walk else .32
+            if lateral: stance=.42 if walk else .24
+            stride=(.22 if walk else .34)*(.62 if lateral else .75 if backward else 1)
             if p<stance:
                 z=stride*(1-2*p/stance); lift=0
             else:
                 swing=(p-stance)/(1-stance); z=stride*(-1+2*smooth(swing))
-                lift=math.sin(math.pi*swing)*(.14 if walk else .32)
+                lift=math.sin(math.pi*swing)*((.10 if walk else .21) if lateral else (.14 if walk else .32))
             # Slightly flexed contact avoids straight-knee locking.
             foot+=vec(0,(.025 if walk else .045)+lift,0)+motion*(z*unit)
         elif air:
@@ -188,7 +193,7 @@ def pose(name,t):
             foot+=vec(0,.014+math.sin(math.pi*t)*(.04 if side<0 else .025),0)
         else: foot+=vec(0,.014,0)
         solve('Thigh_'+suffix,'Knee_'+suffix,'Foot_'+suffix,foot,forward)
-        if air or crouch:
+        if air or crouch or moving:
             # A child ankle inherits the solved shin rotation. Leaving that
             # unchanged curls the whole boot upwards as the knee flexes.
             # Author the boot orientation independently, keeping toes forward.
@@ -198,6 +203,12 @@ def pose(name,t):
                 curve([(0,4),(.6,0),(1,-4)],t) if name=='JumpFall' else \
                 curve([(0,-4),(.24,3),(1,0)],t) if name=='JumpLand' else \
                 10 if name=='DiveFlight' else curve([(0,10),(.45,5),(1,0)],t)
+            if moving:
+                # Heel contact, flat support, toe-off, then a relaxed swing.
+                # Orient boots independently of the shin rather than inheriting its twist.
+                pitch=curve([(0,-5),(.22,0),(.72,0),(1,10)],p/stance) if p<stance else \
+                    curve([(0,10),(.35,-8),(1,-5)],(p-stance)/(1-stance))
+                if lateral: pitch*=.45
             rotate('Foot_'+suffix,right,-pitch)
         else:
             rotate('Foot_'+suffix,right,(-12*math.sin(p*math.pi*2) if moving and not lateral else 0))

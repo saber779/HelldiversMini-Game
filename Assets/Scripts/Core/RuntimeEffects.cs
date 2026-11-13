@@ -162,6 +162,30 @@ namespace MiniHelldivers
                 new Vector3(radius * 1.9f, .025f, radius * 1.9f), true);
         }
 
+        internal static void AttackLane(Vector3 point, Vector3 direction, float reach,
+            Color color, float duration, Terrain terrain)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < .01f) return;
+            direction.Normalize();
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 mark = point + direction * (1f + i * reach / 3f);
+                Vector3 normal = Vector3.up;
+                if (terrain != null)
+                {
+                    mark.y = MissionBuilder.GetSurfaceHeight(terrain, mark.x, mark.z);
+                    Vector3 local = mark - terrain.transform.position;
+                    normal = terrain.terrainData.GetInterpolatedNormal(local.x / terrain.terrainData.size.x,
+                        local.z / terrain.terrainData.size.z);
+                }
+                Vector3 along = Vector3.ProjectOnPlane(direction, normal).normalized;
+                Vector3 size = new Vector3(.22f, .025f, Mathf.Min(1.5f, reach / 4f));
+                Visual(PrimitiveType.Cube, mark + normal * .04f, Quaternion.LookRotation(along, normal),
+                    color, duration, size * .7f, size, true);
+            }
+        }
+
         public static void AttackSlash(Vector3 point, Vector3 direction, Color color, float size)
         {
             if (direction.sqrMagnitude < .001f) direction = Vector3.forward;

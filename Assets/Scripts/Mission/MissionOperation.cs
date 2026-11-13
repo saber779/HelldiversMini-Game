@@ -6,11 +6,15 @@ namespace MiniHelldivers
     // Mission-owned progress survives player death/redeployment.
     public sealed class MissionOperation : MonoBehaviour
     {
-        internal const int TypeCount=5;
+        internal const int TypeCount=6;
         public static readonly List<MissionOperation> Active=new List<MissionOperation>();
         public MissionType Type { get; private set; }
         public bool IsComplete { get; private set; }
         public bool IsActivated { get; private set; }
+        public bool IsAvailable { get; private set; } = true;
+        public bool IsOptional { get; private set; }
+        public string DisplayName { get; private set; }
+        public string MapMarker { get; private set; }
         public float Progress { get { return IsComplete ? 1f : !IsActivated ? activation/3f
             : Type==MissionType.SampleRecovery ? (collectedSamples*2f+work)/11f
             : Type==MissionType.DroneEscort ? (escortTravel+work*.6f)/(escortDistance+3f) : work/duration; } }
@@ -38,26 +42,27 @@ namespace MiniHelldivers
         private Transform drone;
         private Vector3 DroneGroundPosition { get { Vector3 p=drone.position; p.y=MissionBuilder.GetSurfaceHeight(context.Terrain,p.x,p.z); return p; } }
         public static string Name(MissionType type)
-        {return type==MissionType.DataRecovery ? "战地数据回收" : type==MissionType.UplinkDefense ? "通讯上传防守"
+        {return type==MissionType.FrontierOperation ? "边境清剿行动" : type==MissionType.DataRecovery ? "战地数据回收" : type==MissionType.UplinkDefense ? "通讯上传防守"
             : type==MissionType.SampleRecovery ? "区域样本调查" : type==MissionType.DroneEscort ? "物资无人机护送" : "摧毁敌方据点";}
         internal static string Marker(MissionType type)
         {return type==MissionType.UplinkDefense?"传":type==MissionType.SampleRecovery?"样":type==MissionType.DroneEscort?"护":"数";}
         public static string Description(MissionType type)
-        {return type==MissionType.DataRecovery ? "前往多个终端，按住 E 解锁并回收数据，再召唤撤离。"
+        {return type==MissionType.FrontierOperation ? "预计 10–15 分钟 · 情报 → 清剿 → 上传 → 撤离；可选雷达站提供支援。" : type==MissionType.DataRecovery ? "前往多个终端，按住 E 解锁并回收数据，再召唤撤离。"
             : type==MissionType.UplinkDefense ? "按住 E 启动通讯站，在 16 米内防守至上传完成，再撤离。"
             : type==MissionType.SampleRecovery ? "启动调查站，前往三个采样点按住 E 采集，返回终端提交。"
             : type==MissionType.DroneEscort ? "启动货运无人机，保持在 18 米内护送，抵达后按住 E 签收。"
             : "使用爆炸武器摧毁所有虫巢或工厂，再召唤撤离。";}
         internal static int TargetCount(MissionType type,int difficulty)
-        {return type==MissionType.UplinkDefense || type==MissionType.DroneEscort ? 1
+        {return type==MissionType.FrontierOperation ? 3 : type==MissionType.UplinkDefense || type==MissionType.DroneEscort ? 1
             : type==MissionType.DataRecovery ? 2+(difficulty-1)/2 : type==MissionType.SampleRecovery ? 1+(difficulty>=4?1:0) : 0;}
         internal static Vector2 PlannedCoordinate(MissionType type,int ordinal)
-        {return type==MissionType.UplinkDefense ? MissionBuilder.GetObjectiveCoordinate(0)+new Vector2(-46f,-12f)
+        {return type==MissionType.FrontierOperation ? FrontierOperation.PlannedStation(ordinal) : type==MissionType.UplinkDefense ? MissionBuilder.GetObjectiveCoordinate(0)+new Vector2(-46f,-12f)
             : MissionBuilder.GetObjectiveCoordinate(ordinal)+new Vector2(42f,-32f);}
         private void OnEnable(){if(!Active.Contains(this))Active.Add(this);}
         private void OnDisable(){Active.Remove(this);}
         internal static void Build(MissionContext context,DifficultySpec difficulty)
         {
+            if(context.Type==MissionType.FrontierOperation) { FrontierOperation.Build(context);return; }
             if(context.Type==MissionType.Demolition)return;
             int count=TargetCount(context.Type,difficulty.Level);
             for(int i=0;i<count;i++)
@@ -67,10 +72,25 @@ namespace MiniHelldivers
                 var obj=new GameObject("Mission Terminal "+(i+1));obj.transform.SetParent(context.Root,false);obj.transform.position=point;
                 MissionOperation op=obj.AddComponent<MissionOperation>();op.context=context;op.Type=context.Type;op.Ordinal=i+1;
                 op.duration=context.Type==MissionType.UplinkDefense ? 55f+10f*difficulty.Level : 5f;
+                op.DisplayName=Name(op.Type);op.MapMarker=Marker(op.Type);
                 op.BuildVisual();context.Operations.Add(op);
                 if(op.Type==MissionType.SampleRecovery)op.BuildSamples();
                 if(op.Type==MissionType.DroneEscort)op.BuildEscort();
             }
+        }
+        internal static MissionOperation CreateStation(MissionContext context,Vector2 desired,MissionType type,
+            string label,string marker,float duration,bool optional)
+        {
+            var obj=new GameObject(label);obj.transform.SetParent(context.Root,false);obj.transform.position=FindSite(context,desired);
+            var op=obj.AddComponent<MissionOperation>();op.context=context;op.Type=type;op.Ordinal=context.Operations.Count+1;
+            op.duration=duration;op.DisplayName=label;op.MapMarker=marker;op.IsOptional=optional;
+            op.BuildVisual();context.Operations.Add(op);return op;
+        }
+        internal void SetAvailable(bool available)
+        {
+            IsAvailable=available;
+            if(!IsComplete && status!=null)status.sharedMaterial=RuntimeAssets.GetMaterial(available ? "terminal_active" : "terminal_pending",
+                available ? new Color(.1f,.85f,.75f) : new Color(.12f,.18f,.2f),.25f,.5f,available ? 1.2f : .12f);
         }
         private static Vector3 FindSite(MissionContext context,Vector2 desired)
         {
@@ -206,7 +226,7 @@ namespace MiniHelldivers
         }
         internal bool Tick(PlayerController player,float dt,bool interact)
         {
-            if(IsComplete || player==null || !player.IsAlive)return false;
+            if(IsComplete || !IsAvailable || player==null || !player.IsAlive)return false;
             Vector3 offset=player.transform.position-InteractionPosition;offset.y=0f;
             bool nearby=offset.sqrMagnitude<=3.8f*3.8f;
             if(!IsActivated)
@@ -272,9 +292,11 @@ namespace MiniHelldivers
         private void Complete()
         {
             IsComplete=true;
+            context.Expedition?.OperationCleared(this);
+            context.Spawner?.GrantRecovery(IsOptional?12f:18f);
             status.sharedMaterial=RuntimeAssets.GetMaterial("terminal_complete",new Color(.22f,.85f,.16f),.2f,.5f,1f);
             CombatAudio.Play(context.Root,"objective_complete",InteractionPosition,.55f,3);
-            context.Game.Hud?.ShowBanner("目标 "+Ordinal+" 完成："+Name(Type),3f);
+            context.Game.Hud?.ShowBanner("目标 "+Ordinal+" 完成："+DisplayName,3f);
         }
         internal string Prompt
         {get{return !IsActivated ? "按住 E 启动终端" : Type==MissionType.DataRecovery ? "按住 E 回收战地数据"

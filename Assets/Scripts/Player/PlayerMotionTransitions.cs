@@ -8,13 +8,18 @@ namespace MiniHelldivers
     {
         private Vector3 previousVelocity, filteredAcceleration;
         private bool initialized;
+        private float previousYaw, filteredYawRate, torsoTwist, torsoVelocity;
+        private Vector3 carryOffset, carryVelocity;
         private float damageTime, damageStrength;
         internal Vector3 Lean { get; private set; }
         internal float Compression { get; private set; }
         internal float DamageResponse { get; private set; }
+        internal float TorsoTwist { get { return torsoTwist; } }
+        internal Vector3 CarryOffset { get { return carryOffset; } }
 
         internal static float StanceWeight(float current, bool active, ref float velocity, float dt)
         {
+            if (dt <= 0f) return current;
             float target = active ? 1f : 0f;
             float next = Mathf.SmoothDamp(current, target, ref velocity, .16f, Mathf.Infinity, Mathf.Min(dt, .1f));
             if (Mathf.Abs(next - target) < .0005f) { velocity = 0f; return target; }
@@ -31,12 +36,21 @@ namespace MiniHelldivers
         {
             dt = Mathf.Clamp(dt, .001f, .1f);
             worldVelocity.y = 0f;
-            if (!initialized) { previousVelocity = worldVelocity; initialized = true; }
+            if (!initialized) { previousVelocity = worldVelocity; previousYaw = root.eulerAngles.y; initialized = true; }
             Vector3 acceleration = Vector3.ClampMagnitude((worldVelocity - previousVelocity) / dt, 38f);
             previousVelocity = worldVelocity;
             filteredAcceleration = Vector3.Lerp(filteredAcceleration, acceleration, 1f - Mathf.Exp(-dt * 9f));
             Vector3 local = root.InverseTransformDirection(filteredAcceleration);
             float weight = grounded && !diving ? 1f : 0f;
+            float yawRate = Mathf.Clamp(Mathf.DeltaAngle(previousYaw,root.eulerAngles.y)/dt,-300f,300f);
+            previousYaw = root.eulerAngles.y;
+            filteredYawRate = Mathf.Lerp(filteredYawRate,yawRate,1f-Mathf.Exp(-dt*10f));
+            // Shoulders settle after the hips turn; both hands still solve to
+            // their actual grips. No free-running camera/idle oscillation.
+            torsoTwist = Mathf.SmoothDamp(torsoTwist,Mathf.Clamp(-filteredYawRate*.025f,-6f,6f)*weight,
+                ref torsoVelocity,.12f,90f,dt);
+            Vector3 desiredCarry = Vector3.ClampMagnitude(-local*.00085f, .026f)*weight;
+            carryOffset = Vector3.SmoothDamp(carryOffset,desiredCarry,ref carryVelocity,.10f,.35f,dt);
             Vector3 desired = new Vector3(Mathf.Clamp(local.z * .09f, -2.8f, 2.8f), 0f,
                 Mathf.Clamp(-local.x * .075f, -2.4f, 2.4f)) * weight;
             Lean = Vector3.Lerp(Lean, desired, 1f - Mathf.Exp(-dt * 12f));

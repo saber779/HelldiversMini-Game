@@ -85,10 +85,10 @@ namespace MiniHelldivers.Editor
                 previous=game.DeploymentTip; tips.Add(previous); game.ReturnToMenu();
             }
             Require(tips.Count>4 && Array.Exists(GameManager.DeploymentTips,t=>t.StartsWith("按 Z 飞扑")),"Tips lack variety or dive instruction");
-            game.OpenLoadoutMenu();
+            game.OpenMissionSelection();game.OpenDeploymentMap();game.SelectRandomLandingPoint();game.OpenLoadoutMenu();
             Screen.SetResolution(1280,720,false);
             for(int i=0;i<6;i++) yield return null;
-            game.OpenDeploymentMap();game.ConfirmDeployment();string held=game.DeploymentTip;
+            game.ConfirmDeployment();string held=game.DeploymentTip;
             int frames=0;double started=EditorApplication.timeSinceStartup;
             while(game.State==GameState.Deploying)
             {
@@ -102,6 +102,9 @@ namespace MiniHelldivers.Editor
             foreach(EnemyController enemy in Object.FindObjectsOfType<EnemyController>()) Object.DestroyImmediate(enemy.gameObject);
             game.Player.enabled=false;game.Player.Weapon.enabled=false;game.Player.Stratagem.enabled=false;
             ValidateFlights(spawner);
+            // Keep the firing fixture away from random terrain and mission cover.
+            CharacterController capsule=game.Player.GetComponent<CharacterController>();capsule.enabled=false;
+            game.Player.transform.position=new Vector3(1100f,80f,1100f);capsule.enabled=true;
             foreach(WeaponType type in Enum.GetValues(typeof(WeaponType)))
             {
                 WeaponSystem weapon=game.Player.Weapon;weapon.UnlockTacticalWeapon();weapon.SetWeapon(type,true);weapon.ResupplyAll();
@@ -115,7 +118,17 @@ namespace MiniHelldivers.Editor
                     typeof(PlayerController).GetMethod("UpdateVisualAnimation",Private).Invoke(game.Player,null);
                     yield return null;
                 }
+                EnemyController lockTarget=null;
+                if(type==WeaponType.TacticalSpear)
+                {
+                    Ray aim=game.Player.GetAimRay();
+                    lockTarget=EnemyController.Spawn(spawner.transform,aim.GetPoint(45f)-Vector3.up*.8f,EnemyKind.Charger,1f,.001f,spawner);
+                    lockTarget.enabled=false;Physics.SyncTransforms();
+                    Require(ArsenalExpansion.LockTarget(aim.origin,aim.direction)==lockTarget,"Spear fixture has no unobstructed armoured target");
+                }
+                int ammunition=weapon.MagazineAmmo;
                 typeof(WeaponSystem).GetMethod("Fire",Private).Invoke(weapon,null);
+                Require(weapon.MagazineAmmo==ammunition-1,"Weapon did not actually fire: "+type);
                 Require(((weapon.LastShotTarget-weapon.LastShotOrigin).normalized-weapon.LastShotDirection).sqrMagnitude<.00000001f,
                     "Shot direction diverges from recorded aim: "+type);
                 ShootingEffects effects=game.Player.transform.parent.GetComponent<ShootingEffects>();
@@ -135,6 +148,7 @@ namespace MiniHelldivers.Editor
                     CaptureShot(type.ToString(),flash,illumination);
                 // Real frames advance particles, pooled bullets and their lifespan.
                 for(int frame=0;frame<30;frame++) yield return null;
+                if(lockTarget!=null)Object.DestroyImmediate(lockTarget.gameObject);
             }
             ShootingEffects ownerEffects=game.Player.transform.parent.GetComponent<ShootingEffects>();
             for(int i=0;i<180;i++) yield return null;

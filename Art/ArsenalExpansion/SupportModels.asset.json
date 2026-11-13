@@ -1,0 +1,10 @@
+{
+  "SupportAircraft": {
+    "triangles": 3756,
+    "editable_parts": 35
+  },
+  "SupportBomb": {
+    "triangles": 380,
+    "editable_parts": 7
+  }
+}

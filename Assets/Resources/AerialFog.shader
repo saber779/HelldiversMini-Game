@@ -23,6 +23,14 @@ Shader "Hidden/MiniHelldivers/AerialFog"
             uv).rgb;
 
         float deviceDepth = SampleSceneDepth(uv);
+        // The procedural sky already blends its horizon with the faction haze.
+        // Reconstructing its far-plane depth fogged the entire sky a second time.
+        #if UNITY_REVERSED_Z
+        if(deviceDepth<.00001) return half4(color,1.0);
+        #else
+        if(deviceDepth>.99999) return half4(color,1.0);
+        deviceDepth=lerp(UNITY_NEAR_CLIP_VALUE,1,deviceDepth);
+        #endif
         float3 positionWS = ComputeWorldSpacePosition(
             uv,
             deviceDepth,
@@ -38,7 +46,7 @@ Shader "Hidden/MiniHelldivers/AerialFog"
             -max(0.0, positionWS.y - _HeightBase)
             * _HeightFalloff);
         float heightFog = saturate(
-            heightFactor * _HeightDensity);
+            heightFactor * _HeightDensity) * saturate((viewDistance-6.0)/32.0);
         float fog = saturate(
             distanceFog
             + heightFog

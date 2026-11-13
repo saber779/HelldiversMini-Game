@@ -72,15 +72,16 @@ namespace MiniHelldivers
                 return;
             }
 
+            MissionAtmosphere atmosphere=MissionAtmosphere.Current;
             fogPass.Setup(
                 material,
-                fogColor,
-                distanceDensity,
-                distanceStart,
-                heightDensity,
+                atmosphere!=null ? RenderSettings.fogColor : fogColor,
+                atmosphere!=null ? atmosphere.DistanceDensity : distanceDensity,
+                atmosphere!=null ? 28f : distanceStart,
+                atmosphere!=null ? .2f : heightDensity,
                 heightFalloff,
                 heightBase,
-                fogIntensity);
+                atmosphere!=null ? atmosphere.HazeIntensity : fogIntensity);
             renderer.EnqueuePass(fogPass);
         }
 

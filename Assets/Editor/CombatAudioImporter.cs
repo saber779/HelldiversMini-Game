@@ -18,7 +18,7 @@ namespace MiniHelldivers.Editor
             settings.sampleRateSetting=AudioSampleRateSetting.PreserveSampleRate;
             settings.preloadAudioData=true;
             importer.defaultSampleSettings=settings;importer.loadInBackground=false;
-            importer.forceToMono=true;
+            importer.forceToMono=!importer.assetPath.Contains("/operation_");
         }
         [MenuItem("MiniHelldivers/Audio/Prepare Combat Audio")]
         public static void Prepare()
@@ -29,7 +29,7 @@ namespace MiniHelldivers.Editor
                 string path=AssetDatabase.GUIDToAssetPath(guid);var importer=(AudioImporter)AssetImporter.GetAtPath(path);
                 Apply(importer);importer.SaveAndReimport();count++;
             }
-            Debug.Log("COMBAT_AUDIO_IMPORT_PASS clips="+count+" mono=YES pcm=YES preload=YES");
+            Debug.Log("COMBAT_AUDIO_IMPORT_PASS clips="+count+" spatialCues=MONO music=STEREO pcm=YES preload=YES");
         }
     }
 }

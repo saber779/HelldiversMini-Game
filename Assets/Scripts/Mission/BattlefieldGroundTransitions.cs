@@ -9,7 +9,7 @@ namespace MiniHelldivers
     {
         internal MissionFaction Faction;
         internal readonly List<BattlefieldRegionLink> Links=new List<BattlefieldRegionLink>();
-        internal int GroundDetails,GroundPatches;
+        internal int GroundDetails,GroundPatches,ShoreDetails;
     }
     internal sealed class BattlefieldRegionLink
     {
@@ -77,8 +77,39 @@ namespace MiniHelldivers
                 foreach(object step in BuildGroup(root,"Regional Habitat Details",stones,plants))yield return step;
                 yield return null;BuildPatches(root,context,patches,layout,random);
             }
+            foreach(object step in BuildShoreline(context,layout,random,landing))yield return step;
             Debug.Log("REGIONAL_GROUND_TRANSITIONS faction="+context.Faction+" links="+layout.Links.Count+" details="+layout.GroundDetails
-                +" patches="+layout.GroundPatches+" colliders=0 invisiblePatrolRoads=PRESERVED");
+                +" patches="+layout.GroundPatches+" shoreDetails="+layout.ShoreDetails+" colliders=0 invisiblePatrolRoads=PRESERVED");
+        }
+        private static IEnumerable<object> BuildShoreline(MissionContext context,BattlefieldRegionLayout layout,
+            System.Random random,Vector2? landing)
+        {
+            for(int strip=0;strip<8;strip++)
+            {
+                float z0=-378f+strip*96f;
+                var root=new GameObject("Natural Shoreline "+strip).transform;root.SetParent(layout.transform,false);
+                root.position=new Vector3(0,0,z0);
+                var stones=Lists();var plants=Lists();var reeds=Lists();
+                for(float z=z0;z<Mathf.Min(z0+96f,378f);z+=8f)
+                {
+                    yield return null;
+                    for(float x=-378f;x<378f;x+=8f)
+                    {
+                        Vector2 p=new Vector2(x+Range(random,-3f,3f),z+Range(random,-3f,3f));
+                        float wet=MissionBuilder.ShoreMoisture(p.x,p.y);
+                        if(wet<.16f || random.NextDouble()>.60 || !Safe(context,p,landing))continue;
+                        Vector3 world=new Vector3(p.x,0,p.y);world.y=BattlefieldArt.TriangleGround(context.Terrain,world);
+                        float scale=Range(random,.5f,.95f)*(context.Faction==MissionFaction.Automatons ? .75f : 1f);
+                        Quaternion yaw=Quaternion.Euler(0,Range(random,0,360),0);
+                        Matrix4x4 matrix=Matrix4x4.TRS(world-root.position,yaw,Vector3.one*scale);
+                        for(int lod=0;lod<3;lod++)reeds[lod].Add(new CombineInstance{
+                            mesh=BattlefieldArt.GetMesh("ReedCluster",lod),transform=matrix});
+                        layout.ShoreDetails++;
+                        if(random.NextDouble()<.4)AddDetail(context,p+new Vector2(.6f,.4f),root.position,stones,plants,random,layout);
+                    }
+                }
+                foreach(object step in BuildGroup(root,"Shore Vegetation",stones,plants,reeds))yield return step;
+            }
         }
         private static bool Safe(MissionContext context,Vector2 point,Vector2? landing)
         {
@@ -130,9 +161,9 @@ namespace MiniHelldivers
             var mesh=new Mesh{name="Shared weathered pebble "+variant,vertices=positions,uv=uv,triangles=triangles};
             mesh.RecalculateNormals();mesh.RecalculateBounds();Pebbles[variant]=mesh;return mesh;
         }
-        private static IEnumerable<object> BuildGroup(Transform parent,string name,List<CombineInstance>[] stones,List<CombineInstance>[] plants)
+        private static IEnumerable<object> BuildGroup(Transform parent,string name,List<CombineInstance>[] stones,List<CombineInstance>[] plants,List<CombineInstance>[] reeds=null)
         {
-            if(stones[0].Count+plants[0].Count==0)yield break;
+            if(stones[0].Count+plants[0].Count+(reeds!=null ? reeds[0].Count : 0)==0)yield break;
             var root=new GameObject(name).transform;root.SetParent(parent,false);root.rotation=Quaternion.identity;
             var owner=root.gameObject.AddComponent<EnvironmentMeshOwner>();
             var levels=new LOD[3];
@@ -143,6 +174,7 @@ namespace MiniHelldivers
                 {
                     Combine(root,"Pebbles LOD"+lod,stones[lod],EnvironmentArt.Surface("Rock"),owner,renderers);
                     Combine(root,"Plants LOD"+lod,plants[lod],EnvironmentArt.Surface("Foliage"),owner,renderers);
+                    if(reeds!=null)Combine(root,"Reeds LOD"+lod,reeds[lod],BattlefieldArt.Surface,owner,renderers);
                 }
                 levels[lod]=new LOD(lod==0 ? .22f : lod==1 ? .07f : .001f,renderers.ToArray());
             }

@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace MiniHelldivers.Editor
@@ -131,6 +132,9 @@ namespace MiniHelldivers.Editor
                 Require(audio != null && presentation != null && explosions != null, "Mission omitted combat feedback components: " + faction);
                 Require(Voices(audio).Length == CombatAudio.VoiceLimit, "Audio created an unbounded voice pool");
                 for (int frame = 0; frame < 3; frame++) yield return null;
+                MissionAtmosphere oldAtmosphere=MissionAtmosphere.Current;
+                VolumeProfile oldAtmosphereProfile=oldAtmosphere.Profile;
+                CheckAtmosphere(player,faction);
                 AudioSource ambience = Field<AudioSource>(audio, "ambience");
                 Require(ambience.clip != null && ambience.clip.name == "ambience_" + (faction == MissionFaction.Automatons ? "robots" : "bugs"),
                     "Wrong faction ambience");
@@ -193,10 +197,15 @@ namespace MiniHelldivers.Editor
                 while (footsteps.MoveNext()) yield return footsteps.Current;
                 CheckVoicePressure(player, audio);
                 ValidateSharedEnemyFeedback(root, player, audio, presentation);
+                CheckHitSemantics(root,player,audio,spawner,faction);
                 IEnumerator pause = CheckPause(audio);
                 while (pause.MoveNext()) yield return pause.Current;
                 CheckExplosions(player, audio, explosions);
+                yield return null; // A new rendered frame has its own particle submission budget.
                 CaptureFeedback(root, player, presentation, explosions, faction);
+                CaptureAtmosphere(spawner,faction);
+                IEnumerator styles=CaptureImpactStyles(root,player,faction);
+                while(styles.MoveNext()) yield return styles.Current;
                 audio.StopAll(); player.TakeDamage(12f); before = audio.PlayedCount;
                 yield return null; yield return null;
                 Require(HasCue(audio, "player_hurt"), "Real damage health change omitted hurt feedback");
@@ -212,6 +221,7 @@ namespace MiniHelldivers.Editor
                 Require(audio.ActiveVoices == 0 && !audio.IsSuspended, "Menu return does not immediately stop mission voices");
                 for (int frame = 0; frame < 3; frame++) yield return null;
                 Require(audio == null && presentation == null && explosions == null, "Combat components survive menu return");
+                Require(oldAtmosphere==null && oldAtmosphereProfile==null,"Runtime atmosphere/profile survives menu return");
                 Require(Array.TrueForAll(sources, source => source == null) && Array.TrueForAll(emitters, emitter => emitter == null)
                     && sharedMarkMesh == null && sharedMarkMaterial == null && blastGlow == null && blastSmoke == null,
                     "Menu return leaks mission audio sources, emitters, meshes or materials");
@@ -234,6 +244,152 @@ namespace MiniHelldivers.Editor
             Require(terrain.GetComponent<TerrainCollider>().Raycast(new Ray(point + Vector3.up * 2f, Vector3.down), out hit, 4f),
                 "Actual terrain fixture ray did not hit");
             return hit;
+        }
+
+        private void CheckAtmosphere(PlayerController player,MissionFaction faction)
+        {
+            var atmosphere=MissionAtmosphere.Current;
+            Require(atmosphere!=null && atmosphere.Robots==(faction==MissionFaction.Automatons),"Wrong runtime faction atmosphere");
+            Require(atmosphere.Profile.TryGet<ColorAdjustments>(out var profileColor) && profileColor.postExposure.overrideState
+                && atmosphere.Profile.TryGet<Tonemapping>(out var profileTone) && profileTone.mode.overrideState,
+                "Atmosphere parameters have no explicit override state");
+            // Inspect the evaluated stack, not only the profile's serialized values.
+            VolumeManager.instance.Update(player.Camera.transform,~0);
+            var stack=VolumeManager.instance.stack;
+            Require(stack.GetComponent<Tonemapping>().mode.value==TonemappingMode.Neutral,"Tonemapping override is not effective");
+            Require(Mathf.Abs(stack.GetComponent<ColorAdjustments>().postExposure.value-(atmosphere.Robots?.18f:.25f))<.001f,
+                "Faction exposure did not reach the evaluated volume stack");
+            Require(stack.GetComponent<Bloom>().intensity.value>.1f && stack.GetComponent<WhiteBalance>().temperature.value!=0f,
+                "Bloom/white balance are present but inactive");
+            var pipeline=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            Require(pipeline.supportsSoftShadows && pipeline.shadowCascadeCount==2,"Soft cascaded shadows are not enabled");
+            Debug.Log("FACTION_ATMOSPHERE_PASS faction="+faction+" evaluatedStack=PASS exposure="+stack.GetComponent<ColorAdjustments>().postExposure.value
+                +" sunSkyAligned=PASS softCascades=2 sharedFogPalette=PASS");
+        }
+        private void CheckHitSemantics(Transform root,PlayerController player,CombatAudio audio,EnemySpawner spawner,MissionFaction faction)
+        {
+            bool metal=faction==MissionFaction.Automatons;
+            Vector3 point=player.transform.position+Vector3.up*25f+Vector3.forward*6f;
+            Teleport(player,point-Vector3.forward*8f);
+            var enemy=EnemyController.Spawn(spawner.transform,point,metal ? EnemyKind.Hulk : EnemyKind.Charger,1f,1f,spawner);
+            enemy.enabled=false;SetField(enemy,"health",10000f);
+            EnemyPartHitbox plate=Array.Find(enemy.GetComponentsInChildren<EnemyPartHitbox>(),p=>p.Kind==EnemyPartKind.Armor);
+            Require(plate!=null,"Armored fixture has no actual armor hitbox");
+            Collider collider=plate.GetComponent<Collider>();Physics.SyncTransforms();
+            Vector3 normal=Vector3.forward;
+            Require(collider.Raycast(new Ray(collider.bounds.center+normal*5f,-normal),out RaycastHit hit,10f),"Armor collider ray failed");
+            var spec=GameContent.GetWeapon(WeaponType.PrimaryLiberator);spec.Damage=1f;spec.Penetration=ArmorClass.Light;
+            audio.StopAll();SetField(game.Hud,"hitMarker",0f);
+            PlayerProjectile.ResolveHit(root,player,spec,WeaponType.PrimaryLiberator,-normal,hit);
+            Require(enemy.LastHitFeedback==CombatHitFeedback.ArmorResisted && game.Hud.HitFeedback==CombatHitFeedback.ArmorResisted
+                && HasCue(audio,metal?"armor_resist_metal":"armor_resist_chitin"),"Light round lacks resisted-armor audio/HUD");
+            spec.Damage=plate.Owner.GetPartHealth(plate.PartIndex)+1f;spec.Penetration=ArmorClass.Heavy;
+            audio.StopAll();SetField(game.Hud,"hitMarker",0f);
+            PlayerProjectile.ResolveHit(root,player,spec,WeaponType.PrimaryLiberator,-normal,hit);
+            Require(!enemy.IsDead && plate.Owner.IsPartDestroyed(plate.PartIndex) && enemy.LastHitFeedback==CombatHitFeedback.ArmorBreak
+                && game.Hud.HitFeedback==CombatHitFeedback.ArmorBreak && HasCue(audio,metal?"armor_break_metal":"armor_break_chitin"),
+                "Actual armor break lacks distinct audio/HUD");
+            spec.Damage=1f;spec.Penetration=ArmorClass.Light;SetField(game.Hud,"hitMarker",0f);
+            PlayerProjectile.ResolveHit(root,player,spec,WeaponType.PrimaryLiberator,-normal,hit);
+            Require(enemy.LastHitFeedback==CombatHitFeedback.Hit && game.Hud.HitFeedback==CombatHitFeedback.Hit,
+                "Exposed wound still presents intact-armor resistance");
+            spec.Damage=1000000f;spec.Penetration=ArmorClass.Heavy;audio.StopAll();
+            PlayerProjectile.ResolveHit(root,player,spec,WeaponType.PrimaryLiberator,-normal,hit);
+            Require(enemy.IsDead && game.Hud.HitFeedback==CombatHitFeedback.Kill
+                && HasCue(audio,metal?"enemy_death_metal":"enemy_death_bug"),"Killing round lacks kill confirmation");
+            game.Hud.ShowHitMarker(CombatHitFeedback.Hit);
+            Require(game.Hud.HitFeedback==CombatHitFeedback.Kill,"Later shotgun pellet overwrites kill confirmation");
+            Object.DestroyImmediate(enemy.gameObject);
+            var effects=ShootingEffects.Get(root);
+            for(int i=0;i<400;i++) effects.PartBreak(player.transform.position+Vector3.forward*2f,Vector3.up,metal);
+            Require(effects.ImpactParticlesThisFrame<=ShootingEffects.ImpactParticlesPerFrame && effects.CulledImpacts>0,
+                "Impact particle submission is not bounded in a single frame");
+            for(int i=0;i<100;i++) effects.BeamShot(point,point+Vector3.forward*5f,WeaponType.TacticalArcThrower);
+            Require(Field<System.Collections.ICollection>(effects,"beams").Count==ShootingEffects.BeamLimit,"Cosmetic beam pool grows without limit");
+            Debug.Log("HIT_OUTCOME_PASS faction="+faction+" actualArmorRay=PASS resistedBreakExposedKill=PASS killPriority=PASS impactSubmissionCap="
+                +ShootingEffects.ImpactParticlesPerFrame+" cosmeticBeamCap="+ShootingEffects.BeamLimit);
+        }
+        private void CaptureAtmosphere(EnemySpawner spawner,MissionFaction faction)
+        {
+            const string folder="Art/CombatAtmosphere/Previews";Directory.CreateDirectory(folder);
+            var camera=new GameObject("Atmosphere review camera").AddComponent<Camera>();camera.enabled=false;
+            camera.fieldOfView=66;camera.farClipPlane=1100;camera.nearClipPlane=.08f;camera.allowHDR=true;
+            camera.clearFlags=CameraClearFlags.Skybox;camera.gameObject.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing=true;
+            try
+            {
+                Vector2 center=EnvironmentArt.WoodlandCenters[6];
+                Vector3 floor=new Vector3(center.x,0,center.y);floor.y=spawner.Terrain.SampleHeight(floor)+spawner.Terrain.transform.position.y;
+                Vector3 eye=floor+new Vector3(-5f,0,-10f);eye.y=spawner.Terrain.SampleHeight(eye)+spawner.Terrain.transform.position.y+1.8f;
+                camera.transform.position=eye;camera.transform.LookAt(floor+new Vector3(9f,9f,20f));
+                SaveAtmosphere(camera,folder+"/"+faction+"_Forest.png");
+                camera.transform.position=floor+new Vector3(-60f,44f,-72f);camera.transform.LookAt(floor+new Vector3(0,7,0));
+                SaveAtmosphere(camera,folder+"/"+faction+"_Valley.png");
+                var objectives=Object.FindObjectsOfType<NestObjective>();
+                if(objectives.Length>0)
+                {
+                    Vector3 goal=objectives[0].transform.position;
+                    camera.transform.position=goal+new Vector3(25f,13f,-31f);camera.transform.LookAt(goal+Vector3.up*5f);
+                    SaveAtmosphere(camera,folder+"/"+faction+"_Objective.png");
+                }
+            }
+            finally{Object.DestroyImmediate(camera.gameObject);}
+        }
+        private static void SaveAtmosphere(Camera camera,string path)
+        {
+            var target=RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.ARGBHalf);
+            RenderTexture previous=RenderTexture.active;var pixels=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            try
+            {
+                camera.targetTexture=target;camera.Render();camera.Render();RenderTexture.active=target;
+                pixels.ReadPixels(new Rect(0,0,1280,720),0,0);pixels.Apply();File.WriteAllBytes(path,pixels.EncodeToPNG());
+            }
+            finally{camera.targetTexture=null;RenderTexture.active=previous;RenderTexture.ReleaseTemporary(target);Object.DestroyImmediate(pixels);}
+        }
+        private IEnumerator CaptureImpactStyles(Transform root,PlayerController player,MissionFaction faction)
+        {
+            var effects=ShootingEffects.Get(root);
+            string folder="Art/CombatAtmosphere/Previews";Directory.CreateDirectory(folder);
+            var camera=new GameObject("Impact particle review camera").AddComponent<Camera>();camera.enabled=false;
+            camera.gameObject.AddComponent<UniversalAdditionalCameraData>();camera.clearFlags=CameraClearFlags.SolidColor;
+            camera.backgroundColor=new Color(.07f,.08f,.09f);camera.orthographic=true;camera.orthographicSize=.65f;
+            camera.nearClipPlane=.01f;camera.farClipPlane=12f;
+            string[] fields={"sparks","dust","blood","fragments","smoke"};
+            string[] labels={"Soil","Stone","Wood","Metal","Chitin","ResistedMetal","BrokenMetal","BrokenChitin"};
+            Vector3 point=new Vector3(1200f,80f,1200f);Teleport(player,point+Vector3.back*8f);
+            camera.transform.position=point+new Vector3(.6f,.5f,-2.2f);camera.transform.LookAt(point);
+            try
+            {
+                for(int style=0;style<labels.Length;style++)
+                {
+                    yield return null;
+                    foreach(string field in fields) Field<ParticleSystem>(effects,field).Clear();
+                    if(style<5)
+                    {
+                        CombatSurface surface=(CombatSurface)style;
+                        effects.HitParticles(point,Vector3.back,surface==CombatSurface.Metal,surface==CombatSurface.Chitin,surface);
+                    }
+                    else if(style==5) effects.EnemyHit(point,Vector3.back,true,CombatHitFeedback.ArmorResisted);
+                    else effects.PartBreak(point,Vector3.back,style==6);
+                    foreach(string field in fields) Field<ParticleSystem>(effects,field).Simulate(.045f,false,false,true);
+                    Texture2D visible=Capture(camera,480,480);
+                    foreach(string field in fields) Field<ParticleSystem>(effects,field).GetComponent<ParticleSystemRenderer>().enabled=false;
+                    Texture2D hidden=Capture(camera,480,480);
+                    try
+                    {
+                        Color32[] a=visible.GetPixels32(),b=hidden.GetPixels32();int changed=0;
+                        for(int i=0;i<a.Length;i++) if(Mathf.Abs(a[i].r-b[i].r)+Mathf.Abs(a[i].g-b[i].g)+Mathf.Abs(a[i].b-b[i].b)>8) changed++;
+                        Require(changed>12,"Impact style is not visible in actual rendering: "+labels[style]+" pixels="+changed);
+                        if(faction==MissionFaction.Terminids) File.WriteAllBytes(folder+"/Impact_"+labels[style]+".png",visible.EncodeToPNG());
+                        Debug.Log("IMPACT_STYLE_RENDER_PASS faction="+faction+" style="+labels[style]+" changedPixels="+changed);
+                    }
+                    finally
+                    {
+                        Object.DestroyImmediate(visible);Object.DestroyImmediate(hidden);
+                        foreach(string field in fields) Field<ParticleSystem>(effects,field).GetComponent<ParticleSystemRenderer>().enabled=true;
+                    }
+                }
+            }
+            finally{Object.DestroyImmediate(camera.gameObject);}
         }
         private static RaycastHit CubeHit(Transform root, string name, Vector3 top)
         {
@@ -392,10 +548,15 @@ namespace MiniHelldivers.Editor
                 && root.GetComponentsInChildren<CombatPresentation>(true).Length == 1,
                 "Enemy feedback allocates a second mission voice or presentation pool");
             AudioSource[] sources = root.GetComponentsInChildren<AudioSource>(true);
-            Require(sources.Length <= CombatAudio.VoiceLimit + 1 && Voices(audio).Length == CombatAudio.VoiceLimit
+            OperationMusic[] scores=root.GetComponentsInChildren<OperationMusic>(true);
+            Require(scores.Length==1,"Missing or duplicate mission music transport");
+            foreach(string cue in OperationMusic.Cues)
+                Require(Array.FindAll(sources,source=>source.name==cue && source.clip!=null && source.clip.name==cue).Length==1,
+                    "Missing or duplicate phase-aligned music layer: "+cue);
+            Require(sources.Length == CombatAudio.VoiceLimit + 1 + OperationMusic.Cues.Length && Voices(audio).Length == CombatAudio.VoiceLimit
                 && Array.FindAll(sources, source => source.name == "Battlefield ambience").Length == 1,
                 "Nested enemy effects expand the 24 combat voices or create multiple ambience beds");
-            Debug.Log("COMBAT_NESTED_ENEMY_POOL_PASS actualMuzzleStyles=5 rocketCannonImpacts=PASS missionPools=1 voices=24 ambienceBeds=1");
+            Debug.Log("COMBAT_NESTED_ENEMY_POOL_PASS actualMuzzleStyles=5 rocketCannonImpacts=PASS missionPools=1 voices=24 ambienceBeds=1 musicTransports=1 musicLayers=3");
         }
 
         private void CaptureFeedback(Transform root, PlayerController player, CombatPresentation presentation,
