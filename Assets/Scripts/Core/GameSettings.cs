@@ -89,13 +89,22 @@ namespace MiniHelldivers
                 : key == KeyCode.LeftControl ? KeyCode.RightControl : key == KeyCode.RightControl ? KeyCode.LeftControl
                 : key == KeyCode.LeftAlt ? KeyCode.RightAlt : key == KeyCode.RightAlt ? KeyCode.LeftAlt : KeyCode.None;
         }
+        internal static LanInput? RemoteInput;
+        internal readonly struct InputScope : IDisposable
+        {
+            private readonly LanInput? previous;
+            internal InputScope(LanInput? input) { previous = RemoteInput; RemoteInput = input; }
+            public void Dispose() { RemoteInput = previous; }
+        }
         public static bool Held(GameAction action)
         {
+            if (RemoteInput.HasValue) return RemoteInput.Value.Held(action);
             KeyCode key = Binding(action), alias = Alias(key);
             return Input.GetKey(key) || (alias != KeyCode.None && Input.GetKey(alias));
         }
         public static bool Down(GameAction action)
         {
+            if (RemoteInput.HasValue) return RemoteInput.Value.Down(action);
             KeyCode key = Binding(action), alias = Alias(key);
             return Input.GetKeyDown(key) || (alias != KeyCode.None && Input.GetKeyDown(alias));
         }

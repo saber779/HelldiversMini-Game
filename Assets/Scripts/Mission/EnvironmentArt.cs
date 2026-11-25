@@ -280,24 +280,33 @@ namespace MiniHelldivers
         }
         internal static void BuildMountainRing(Transform parent,float radius,int sections,float height,float width,int seed)
         {
-            int count=sections*6; const int rows=7;
+            int count=sections*6; const int rows=13;
             Vector3[] vertices=new Vector3[(count+1)*rows]; Vector2[] uv=new Vector2[vertices.Length]; Color[] colors=new Color[vertices.Length];
             int[] triangles=new int[count*(rows-1)*6]; int triangle=0;
             for(int i=0;i<=count;i++)
             {
                 float angle=i/(float)count*Mathf.PI*2f, s=Mathf.Sin(angle), c=Mathf.Cos(angle);
                 float noise=Mathf.PerlinNoise(s*2.7f+seed*.01f,c*2.7f+53f);
-                float peak=height*(.55f+noise*.75f)+Mathf.Sin(angle*11f+seed)*height*.07f;
+                float ridge=Mathf.PerlinNoise(s*8.2f+67f,c*8.2f+seed*.021f);
+                float ravine=Mathf.SmoothStep(.12f,1f,Mathf.InverseLerp(.22f,.65f,ridge));
+                float peak=height*(.40f+noise*.90f)*ravine;
                 for(int row=0;row<rows;row++)
                 {
-                    float t=row/(rows-1f), profile=Mathf.Pow(Mathf.Max(0f,Mathf.Sin(t*Mathf.PI)),1.35f);
+                    float t=row/(rows-1f);
+                    float crest=Mathf.Lerp(.30f,.67f,noise);
+                    float face=t<crest ? t/crest : (1f-t)/(1f-crest);
+                    float grain=Mathf.PerlinNoise(s*58f+t*8f+12f,c*58f+t*13f+seed*.03f);
+                    float profile=Mathf.Pow(Mathf.Clamp01(face),t<crest ? 1.22f : .79f);
+                    float strata=(grain-.52f)*height*.21f*Mathf.Sin(t*Mathf.PI)*ravine;
                     // Follow the square map perimeter so distant scenery stays outside
                     // playable corners, rather than forming an invisible obstacle there.
-                    float extent=radius+width*t*2f+Mathf.Sin(angle*7f+seed)*width*.12f;
+                    float extent=radius+width*t*2f+(ridge-.5f)*width*.37f;
                     float r=extent/Mathf.Max(Mathf.Abs(s),Mathf.Abs(c));
                     int v=i*rows+row;
-                    vertices[v]=new Vector3(s*r,-9.65f+peak*profile,c*r);
-                    uv[v]=new Vector2(i/(float)count*80f,t*8f); colors[v]=Color.white;
+                    vertices[v]=new Vector3(s*r,-9.65f+peak*profile+strata,c*r);
+                    uv[v]=new Vector2(i/(float)count*80f,t*8f);
+                    float shade=Mathf.Lerp(.65f,1f,grain)*Mathf.Lerp(.77f,1f,ravine);
+                    colors[v]=new Color(shade,shade*.97f,shade*.92f);
                     if(i<count && row<rows-1)
                     { triangles[triangle++]=v;triangles[triangle++]=v+1;triangles[triangle++]=v+rows;
                         triangles[triangle++]=v+1;triangles[triangle++]=v+rows+1;triangles[triangle++]=v+rows; }

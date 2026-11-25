@@ -5,6 +5,7 @@ namespace MiniHelldivers
 {
     public sealed class MissionContext
     {
+        internal int? SharedMapSeed;
         public Transform Root;
         public GameManager Game;
         public MissionFaction Faction;

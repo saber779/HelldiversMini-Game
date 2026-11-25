@@ -269,8 +269,10 @@ namespace MiniHelldivers
                 // Lift it before full extension instead of dragging its locked sole.
                 // Turning also carries the hip sideways away from a fixed foot.
                 // Release that support before the leg reaches full extension.
+                float sideways = (supportOffset - player.transform.TransformDirection(strideDirection) * trailing).magnitude;
                 if (trailing < -(cycleDistance * stance * .5f + .10f)
-                    || supportOffset.magnitude>Mathf.Lerp(.50f,.56f,run))foot.ToeOffPhase = Mathf.Max(.01f, phase);
+                    || supportOffset.magnitude > Mathf.Lerp(.50f, .56f, run)
+                    || sideways > Mathf.Lerp(.29f, .37f, run)) foot.ToeOffPhase = Mathf.Max(.01f, phase);
             }
             if (foot.ToeOffPhase >= 0f) stance = Mathf.Min(stance, foot.ToeOffPhase);
             bool contact = standing || phase < stance;
@@ -418,7 +420,7 @@ namespace MiniHelldivers
         private static float PlaneHeight(Vector3 point, Vector3 normal, Vector3 sample)
         { return point.y - (normal.x * (sample.x - point.x) + normal.z * (sample.z - point.z)) / Mathf.Max(.5f, normal.y); }
 
-        private bool Ground(Vector3 point, out RaycastHit best)
+        internal bool Ground(Vector3 point, out RaycastHit best)
         {
             Vector3 origin = point; origin.y = Mathf.Max(point.y + .65f, player.transform.position.y + 1.1f);
             int count = Physics.RaycastNonAlloc(origin, Vector3.down, hits, 2.1f, ~0, QueryTriggerInteraction.Ignore);
@@ -478,6 +480,31 @@ namespace MiniHelldivers
                 foot.Ankle.localRotation = Quaternion.RotateTowards(foot.PreviousAnkle, foot.Ankle.localRotation, dt * 1250f);
             RememberPose(foot);
             foot.HasFinalPose = true;
+        }
+
+        internal void FitProneBoots(float weight)
+        {
+            FitProneBoot(Left, -1f, weight);
+            FitProneBoot(Right, 1f, weight);
+        }
+
+        private void FitProneBoot(Foot foot, float side, float weight)
+        {
+            Vector3 start = foot.Thigh.position, knee = foot.Knee.position, ankle = foot.Ankle.position;
+            if (!Ground(ankle, out RaycastHit support)) return;
+            Quaternion orientation = foot.Ankle.rotation;
+            float sole = Mathf.Min(foot.Ankle.TransformPoint(foot.Heel).y, foot.Ankle.TransformPoint(foot.Toe).y);
+            float raise = Mathf.Max(0f, support.point.y + .026f - sole);
+            float kneeFloor = Ground(knee, out RaycastHit kneeSupport) ? kneeSupport.point.y : support.point.y;
+            if (raise < .002f && knee.y > kneeFloor + .058f) return;
+            Vector3 direction = (ankle - start).normalized;
+            Vector3 bend = Vector3.ProjectOnPlane(knee - start, direction).normalized;
+            if (bend.sqrMagnitude < .01f) bend = player.transform.right * side;
+            float clearance = Mathf.Clamp01((kneeFloor + .09f - knee.y) * 9f);
+            Vector3 raisedPole = Vector3.up * .68f + player.transform.right * side * .74f;
+            bend = Vector3.Slerp(bend, raisedPole, clearance * weight);
+            SolveLeg(foot, ankle + Vector3.up * Mathf.Min(.40f, raise) * weight, bend);
+            foot.Ankle.rotation = orientation;
         }
 
         private static void RememberPose(Foot foot)

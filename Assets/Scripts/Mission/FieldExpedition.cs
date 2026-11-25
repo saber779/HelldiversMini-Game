@@ -45,7 +45,7 @@ namespace MiniHelldivers
 
         internal void Initialize(MissionContext mission)
         {
-            context = mission; missionId = Guid.NewGuid().ToString("N"); random = new System.Random(missionId.GetHashCode());
+            context = mission; missionId = Guid.NewGuid().ToString("N"); random = new System.Random(mission.SharedMapSeed.HasValue ? mission.SharedMapSeed.Value ^ 0x157ab2 : missionId.GetHashCode());
             Routes = new ExpeditionRoutePlanner(mission);
         }
         internal IEnumerable<object> PrepareSteps()
@@ -131,7 +131,7 @@ namespace MiniHelldivers
         internal bool TickInteractions(PlayerController player, float dt, bool held, float nearer)
         {
             float best = Mathf.Min(3.8f,nearer); ExpeditionPickup selectedPickup = null; FieldReconSite selectedSite = null; FieldWorkbench selectedBench = null;
-            bool available = !context.Game.FieldInterfaceOpen;
+            bool available = !player.BlocksInput;
             foreach (var pickup in Pickups)
                 if (pickup != null && !pickup.Collected && available)
                 { float d=Vector3.Distance(player.transform.position,pickup.Position); if(d<best){best=d;selectedPickup=pickup;} }
@@ -139,7 +139,7 @@ namespace MiniHelldivers
                 if (site != null && !site.Sabotaged && site.Source != null && !site.Source.IsDestroyed && available)
                 {float d=Vector3.Distance(player.transform.position,site.Position);if(d<best){best=d;selectedPickup=null;selectedSite=site;}}
             foreach (var bench in Benches)
-                if (bench != null && available)
+                if (bench != null && available && !player.LanRemote)
                 {float d=Vector3.Distance(player.transform.position,bench.Position);if(d<best){best=d;selectedPickup=null;selectedSite=null;selectedBench=bench;}}
             foreach (var pickup in Pickups) if(pickup!=null)pickup.Tick(this,player,dt,held&&pickup==selectedPickup);
             foreach (var site in Sites) if(site!=null)site.TickInteraction(player,dt,held&&site==selectedSite);
@@ -252,6 +252,10 @@ namespace MiniHelldivers
             if (reusable != null) { Pickups.Remove(reusable); Destroy(reusable.gameObject); }
             var pickup = ExpeditionPickup.Create(context.Root,point,contents,deathBag); Pickups.Add(pickup); return pickup;
         }
+        internal void ApplyLanResources(FieldResources resources,FieldResources banked,FieldResources lost,bool settled)
+        {
+            Carried = resources; Banked = banked; LeftBehind = lost; Settled = settled;
+        }
         internal void OnDeath(Vector3 position)
         {
             if (Settled) return; CloseWorkbench(); ScanningSite = null;
@@ -290,7 +294,10 @@ namespace MiniHelldivers
         {
             if (Settled) return;
             CompletedMain = completed; Banked = SettlementPreview(completed); LeftBehind = Carried-Banked;
-            ExpeditionArchive.Deposit(missionId,Banked,completed);
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (!LanSmoke.Running)
+#endif
+                ExpeditionArchive.Deposit(missionId,Banked,completed);
             Settled = true; CloseWorkbench();
         }
         internal void Show(string message) { context.Game.Hud?.ShowBanner(message,3f); }

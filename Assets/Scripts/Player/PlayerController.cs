@@ -5,7 +5,7 @@ namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-50)]
-    public sealed class PlayerController : MonoBehaviour
+    public sealed partial class PlayerController : MonoBehaviour
     {
         public const float DiveLaunchAngleDegrees = 40f;
         public const float SafeWadingDepth = 1.45f;
@@ -113,7 +113,7 @@ namespace MiniHelldivers
             CharacterController characterController,
             WeaponSystem weaponSystem,
             Vector3 spawnPosition,
-            WeaponLoadout loadout)
+            WeaponLoadout loadout, bool squadmate = false)
         {
             game = manager;
             controller = characterController;
@@ -140,22 +140,26 @@ namespace MiniHelldivers
             Stamina = MaxStamina;
 
             BuildHelldiverVisual();
-            BuildThirdPersonCamera();
+            BuildThirdPersonCamera(squadmate);
 
             pitch = -4f;
             cameraPositionVelocity = Vector3.zero;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (!squadmate) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
         }
 
         private void Update()
+        {
+            if (LanReplica) { UpdateReplica(); return; }
+            using (OwnerInput()) TickPlayer();
+        }
+        private void TickPlayer()
         {
             if (game == null || game.State != GameState.Playing || !IsAlive)
             {
                 return;
             }
 
-            if (game.FieldInterfaceOpen)
+            if (BlocksInput)
             {
                 IsAiming=false; IsRunning=false; horizontalVelocity=Vector3.zero;
                 if (IsDiving) UpdateDive();
@@ -177,6 +181,11 @@ namespace MiniHelldivers
         }
 
         private void LateUpdate()
+        {
+            if (LanReplica) { if (IsAlive && game.State == GameState.Playing) UpdateVisualAnimation(); return; }
+            using (OwnerInput()) LateTickPlayer();
+        }
+        private void LateTickPlayer()
         {
             if (game == null || game.State != GameState.Playing || !IsAlive) return;
             // Unity evaluates Animators between Update and LateUpdate. Sample the
@@ -237,7 +246,7 @@ namespace MiniHelldivers
 
         public void TakeDamage(float amount)
         {
-            if (!IsAlive || IsDiving)
+            if (LanReplica || !IsAlive || IsDiving)
             {
                 return;
             }
@@ -250,7 +259,7 @@ namespace MiniHelldivers
 
             if (game != null && game.Hud != null)
             {
-                game.Hud.FlashDamage();
+                if (!LanRemote) game.Hud.FlashDamage();
             }
 
             if (Health <= 0f)
@@ -329,8 +338,8 @@ namespace MiniHelldivers
                 ? IsAiming ? game.AimSensitivity : game.NormalSensitivity
                 : IsAiming ? 0.35f : 0.55f;
             float sensitivityMultiplier = Mathf.Clamp01(sensitivity) * 4.5f;
-            float mouseX = Input.GetAxisRaw("Mouse X") * sensitivityMultiplier;
-            float mouseY = Input.GetAxisRaw("Mouse Y") * sensitivityMultiplier;
+            float mouseX = GameSettings.RemoteInput?.yaw ?? Input.GetAxisRaw("Mouse X") * sensitivityMultiplier;
+            float mouseY = GameSettings.RemoteInput?.pitch ?? Input.GetAxisRaw("Mouse Y") * sensitivityMultiplier;
             pitch = Mathf.Clamp(pitch - mouseY, -62f, 62f);
 
             transform.Rotate(0f, mouseX, 0f);
@@ -540,7 +549,7 @@ namespace MiniHelldivers
             { TrySetStance(PlayerStance.Standing); return; }
             if (pronePressed)
             {
-                if (PlayerStanceSettings.ProneHold)
+                if (GameSettings.RemoteInput?.proneHold ?? PlayerStanceSettings.ProneHold)
                 { if (TrySetStance(PlayerStance.Prone)) proneFromHold = true; }
                 else TrySetStance(IsProne ? PlayerStance.Standing : PlayerStance.Prone);
                 crouchFromHold = false;
@@ -553,7 +562,7 @@ namespace MiniHelldivers
             }
             if (crouchPressed)
             {
-                if (PlayerStanceSettings.CrouchHold)
+                if (GameSettings.RemoteInput?.crouchHold ?? PlayerStanceSettings.CrouchHold)
                 { if (TrySetStance(PlayerStance.Crouching)) crouchFromHold = true; }
                 else TrySetStance(IsCrouching ? PlayerStance.Standing : PlayerStance.Crouching);
                 proneFromHold = false;
@@ -819,7 +828,8 @@ namespace MiniHelldivers
             controller.enabled = false;
             if (game != null)
             {
-                game.FailMission();
+                if (game.Lan.InMission) game.Lan.OnDeath(this);
+                else game.FailMission();
             }
         }
 
@@ -835,7 +845,7 @@ namespace MiniHelldivers
                 return true;
             }
 
-            if (GameSettings.Binding(GameAction.Dive) != KeyCode.Z) return false;
+            if (GameSettings.RemoteInput.HasValue || GameSettings.Binding(GameAction.Dive) != KeyCode.Z) return false;
             string input = Input.inputString;
             for (int i = 0; i < input.Length; i++)
             {
@@ -919,7 +929,7 @@ namespace MiniHelldivers
                 avatar.SetPose(
                     speed,
                     IsRunning,
-                    !controller.isGrounded,
+                    LanReplica ? (replicaFlags & 16) != 0 : !controller.isGrounded,
                     IsDiving,
                     IsAiming,
                     aimPoint,
@@ -935,7 +945,7 @@ namespace MiniHelldivers
                 return;
             }
 
-            float walkAmount = controller.velocity.magnitude > 0.2f && controller.isGrounded ? 1f : 0f;
+            float walkAmount = LanReplica ? Mathf.Clamp01(horizontalVelocity.magnitude) : controller.velocity.magnitude > 0.2f && controller.isGrounded ? 1f : 0f;
             float legSwing = Mathf.Sin(movementTime) * 31f * walkAmount;
             float armSwing = Mathf.Sin(movementTime + Mathf.PI) * 10f * walkAmount;
 
@@ -948,7 +958,7 @@ namespace MiniHelldivers
             visualRoot.localPosition = new Vector3(0f, visualBob, 0f);
         }
 
-        private void BuildThirdPersonCamera()
+        private void BuildThirdPersonCamera(bool squadmate)
         {
             GameObject pivotObject = new GameObject("Camera Pivot");
             pivotObject.transform.SetParent(transform, false);
@@ -970,9 +980,13 @@ namespace MiniHelldivers
             cameraData.renderPostProcessing = true;
             cameraData.antialiasing =
                 AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            cameraObject.AddComponent<AudioListener>();
-            drowningEffect = cameraObject.AddComponent<DrowningEffect>();
-            drowningEffect.Initialize();
+            if (squadmate) { Camera.enabled = false; Camera.cullingMask = 0; }
+            else
+            {
+                cameraObject.AddComponent<AudioListener>();
+                drowningEffect = cameraObject.AddComponent<DrowningEffect>();
+                drowningEffect.Initialize();
+            }
         }
 
         private void BuildHelldiverVisual()

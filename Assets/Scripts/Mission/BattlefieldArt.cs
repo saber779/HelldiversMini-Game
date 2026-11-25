@@ -63,7 +63,7 @@ namespace MiniHelldivers
         {
             bool robots=context.Faction==MissionFaction.Automatons;
             string[] themes=robots ? AutomatonThemes : TerminidThemes;
-            var random=new System.Random(Guid.NewGuid().GetHashCode());
+            var random=new System.Random(context.SharedMapSeed ?? Guid.NewGuid().GetHashCode());
             var sites=new List<Vector2>();var builtSites=new List<BattlefieldSite>();const int desired=36;
             BattlefieldRegions.Region[] regions=BattlefieldRegions.Get(context.Faction);
             var layout=new GameObject("Battlefield Regional Layout").AddComponent<BattlefieldRegionLayout>();
@@ -115,6 +115,7 @@ namespace MiniHelldivers
                 var group=root.gameObject.AddComponent<LODGroup>();group.SetLODs(levels);group.RecalculateBounds();
                 yield return null;
                 BuildScars(site,context.Terrain,random,owner);
+                if(robots) IndustrialGroundArt.BuildSite(site, context.Terrain, owner);
                 if(sites.Count%4==0) BuildAtmosphere(site);
                 Physics.SyncTransforms();
             }

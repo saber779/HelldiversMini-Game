@@ -7,7 +7,12 @@ namespace MiniHelldivers
     [DisallowMultipleComponent]
     public sealed partial class EnemySpawner : MonoBehaviour
     {
-        public PlayerController Player { get { return context != null ? context.Player : null; } }
+        public PlayerController Player => context == null ? null : focusPlayer != null && focusPlayer.IsAlive ? focusPlayer
+            : context.Player != null && context.Player.IsAlive ? context.Player : context.Game.Lan.NearestAlive(Vector3.zero);
+        private PlayerController focusPlayer;
+        private float nextSquadFocus;
+        internal SquadSpawnProfile SquadProfile => SquadSpawnProfile.For(context?.Game.Lan.Count ?? 1);
+        public int WindowLimit => SquadSpawnProfile.Budget(PopulationLimit(Faction,DifficultyLevel) + 24, SquadProfile.WindowLimit);
         public int AliveEnemies
         {
             get
@@ -23,11 +28,11 @@ namespace MiniHelldivers
         {
             get
             {
-                return PopulationLimit(Faction, DifficultyLevel);
+                return SquadSpawnProfile.Budget(PopulationLimit(Faction, DifficultyLevel), SquadProfile.ActiveLimit);
             }
         }
-        public int NearbyPopulationTarget { get { return Faction == MissionFaction.Terminids
-            ? 11 + DifficultyLevel * 2 : 7 + DifficultyLevel; } }
+        public int NearbyPopulationTarget => SquadSpawnProfile.Budget(Faction == MissionFaction.Terminids
+            ? 11 + DifficultyLevel * 2 : 7 + DifficultyLevel, SquadProfile.PatrolSize);
         public int NearbyEnemies { get { return Player != null ? CountNearbyEnemies(Player.transform.position, 70f) : 0; } }
         public MissionFaction Faction { get; private set; }
         public float AttackCooldownMultiplier
@@ -105,7 +110,7 @@ namespace MiniHelldivers
         {
             // Coordinate producers only while creating a squad; living squad members
             // never block another producer from filling a vacant population slot.
-            if (initialPopulation || waveInProgress || IsRecoveryPeriod || Time.time < nextWaveAllowed || SpawnSlotsAvailable == 0)
+            if (initialPopulation || waveInProgress || IsRecoveryPeriod || Time.time < nextWaveAllowed || SpawnSlotsAvailable == 0 || SpawnedInWindow >= WindowLimit)
                 return false;
             waveInProgress = true;
             return true;
@@ -114,12 +119,12 @@ namespace MiniHelldivers
         {
             waveInProgress = false;
             float pressure = Mathf.InverseLerp(1f, 5f, DifficultyLevel);
-            nextWaveAllowed = Time.time + RandomRange(Mathf.Lerp(16f, 8f, pressure), Mathf.Lerp(26f, 14f, pressure));
+            nextWaveAllowed = Time.time + RandomRange(Mathf.Lerp(16f, 8f, pressure), Mathf.Lerp(26f, 14f, pressure)) * SquadProfile.PatrolInterval;
         }
 
         internal bool RequestObjectiveAssault(Vector3 point)
         {
-            if (context==null || context.Game==null || context.Game.State!=GameState.Playing
+            if (context==null || context.Game==null || context.Game.Lan.Client || context.Game.State!=GameState.Playing
                 || Player==null || !Player.IsAlive || NearbyEnemies>=NearbyPopulationTarget) return false;
             NestObjective nearest=null;
             float best=float.MaxValue;
@@ -251,7 +256,21 @@ namespace MiniHelldivers
         private void Update()
         {
             if (context == null || context.Game == null || context.Game.State != GameState.Playing
-                || Player == null || !Player.IsAlive) return;
+                || context.Game.Lan.Client || Player == null || !Player.IsAlive) return;
+            if (context.Game.Lan.Hosting && !waveInProgress && !waveWarning && Time.time >= nextSquadFocus)
+            {
+                nextSquadFocus = Time.time + RandomRange(4f,8f);
+                PlayerController next = null;
+                float best = float.PositiveInfinity;
+                foreach (var player in context.Game.Lan.Soldiers)
+                {
+                    if (player == null || !player.IsAlive) continue;
+                    // When the squad splits, rotate pressure toward players with fewer nearby enemies.
+                    float score = CountNearbyEnemies(player.transform.position,70f) + RandomRange(0f,3f);
+                    if (score < best) { best = score; next = player; }
+                }
+                focusPlayer = next;
+            }
             Navigation?.Tick();
             if(Time.time<nextDirectorUpdate) return;
             UpdateDirector(.25f); nextDirectorUpdate=Time.time+.25f;
@@ -386,9 +405,9 @@ namespace MiniHelldivers
 
         private int GetPatrolGroupSize()
         {
-            return Faction == MissionFaction.Terminids
+            return SquadSpawnProfile.Budget(Faction == MissionFaction.Terminids
                 ? random.Next(4, 10 + DifficultyLevel / 3)
-                : random.Next(3, 7 + DifficultyLevel / 3);
+                : random.Next(3, 7 + DifficultyLevel / 3), SquadProfile.PatrolSize);
         }
 
         private void ReplenishWorldPatrol()
@@ -404,7 +423,7 @@ namespace MiniHelldivers
             }
             if (chosen == null) return;
             if(!TryBeginReinforcementWave()) return;
-            chosen.NextArrival = Time.time + RandomRange(80f, 180f);
+            chosen.NextArrival = Time.time + RandomRange(80f, 180f) * SquadProfile.PatrolInterval;
             sourceCooldowns[chosen.Source] = Time.time + RandomRange(42f, 85f);
             int count = GetPatrolGroupSize();
             for (int member = 0; member < count; member++)
@@ -442,7 +461,7 @@ namespace MiniHelldivers
         {
             float earlyMultiplier = 1.35f;
             float lateMultiplier = 0.95f;
-            return difficulty.SpawnInterval
+            return difficulty.SpawnInterval * SquadProfile.PatrolInterval
                 * Mathf.Lerp(
                     earlyMultiplier,
                     lateMultiplier,
@@ -459,7 +478,7 @@ namespace MiniHelldivers
                     Mathf.Lerp(
                         earlyBudget,
                         lateBudget,
-                        MissionProgress) * RandomRange(0.65f, 1.4f)));
+                        MissionProgress) * SquadProfile.Reinforcement * RandomRange(0.65f, 1.4f)));
         }
 
         private IEnumerator InitialSpawn()
@@ -468,7 +487,7 @@ namespace MiniHelldivers
             while (context.Game.State != GameState.Playing) yield return null;
             yield return new WaitForSeconds(1.2f);
 
-            int nearbyCount = Faction == MissionFaction.Terminids ? random.Next(7, 12) : random.Next(5, 8);
+            int nearbyCount = SquadSpawnProfile.Budget(Faction == MissionFaction.Terminids ? random.Next(7, 12) : random.Next(5, 8), SquadProfile.PatrolSize);
             for (int i = 0; i < nearbyCount; i++)
             {
                 for (int attempt = 0; attempt < 4; attempt++)
@@ -478,6 +497,7 @@ namespace MiniHelldivers
             for (int i = 0; i < context.Nests.Count; i++)
             {
                 NestObjective objective = context.Nests[i];
+                if (objective == null || !objective.CanSpawnEnemies) continue;
                 if (Faction == MissionFaction.Terminids)
                     SpawnNear(objective.Position, EnemyKind.PheromoneCaller, 12f, 25f);
                 if (Faction == MissionFaction.Terminids
@@ -492,6 +512,7 @@ namespace MiniHelldivers
                 for (int j = 0; j < count; j++)
                 {
                     if (AliveEnemies >= MaxAlive) {initialPopulation=false;yield break;}
+                    if (objective == null || !objective.CanSpawnEnemies) break;
                     EnemyKind kind = ChooseInitialKind(j, count);
                     SpawnNear(objective.SpawnPosition, kind, 7f, 19f);
                     yield return new WaitForSeconds(0.08f);
@@ -619,7 +640,7 @@ namespace MiniHelldivers
             foreach (EnemyController enemy in EnemyController.Active)
             {
                 if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy
-                    || (enemy.Position - context.Player.transform.position).sqrMagnitude > 75f * 75f) continue;
+                    || (enemy.Position - Player.transform.position).sqrMagnitude > 75f * 75f) continue;
                 if (enemy.Faction == MissionFaction.Automatons && enemy.Kind != EnemyKind.Berserker) rangedAlive++;
                 if (enemy.ArmorTier == ArmorClass.Heavy) heavyAlive++;
             }
@@ -808,7 +829,7 @@ namespace MiniHelldivers
             if (float.IsNaN(breach.x)) {FinishReinforcementWave();yield break;}
             RuntimeEffects.PheromoneSmoke(breach, 8f, true);
             yield return new WaitForSeconds(2f);
-            int count = extraction ? random.Next(4,7) : random.Next(5, 9 + DifficultyLevel);
+            int count = SquadSpawnProfile.Budget(extraction ? random.Next(4,7) : random.Next(5, 9 + DifficultyLevel),SquadProfile.Reinforcement);
             for (int i = 0; i < count && AliveEnemies < MaxAlive; i++)
             {
                 Vector2 scatter = UnityEngine.Random.insideUnitCircle * 4f;
@@ -829,7 +850,7 @@ namespace MiniHelldivers
                 if (source != null && source.CanSpawnEnemies && (source.SpawnPosition - destination).sqrMagnitude < best)
                 { best = (source.SpawnPosition - destination).sqrMagnitude; nearest = source; }
             if (nearest == null) {FinishReinforcementWave();yield break;}
-            int count = random.Next(3, 6 + DifficultyLevel / 2);
+            int count = SquadSpawnProfile.Budget(random.Next(3, 6 + DifficultyLevel / 2),SquadProfile.Reinforcement);
             for (int i = 0; i < count && AliveEnemies < MaxAlive; i++)
             {
                 if (nearest == null || !nearest.CanSpawnEnemies) {FinishReinforcementWave();yield break;}
@@ -843,7 +864,8 @@ namespace MiniHelldivers
         private bool SpawnPatrolNearPlayer(EnemyKind kind)
         {
 
-            Vector3 playerPosition = context.Player.transform.position;
+            if (Player == null) return false;
+            Vector3 playerPosition = Player.transform.position;
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;
             float distance = Mathf.Lerp(35f, 48f, (float)random.NextDouble());
             Vector3 desired = playerPosition + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * distance;
@@ -869,12 +891,17 @@ namespace MiniHelldivers
         private EnemyController lastSpawned;
         private bool SpawnEnemy(Vector3 position, EnemyKind kind, bool hidden = false, bool called = false)
         {
-            if (AliveEnemies >= MaxAlive) return false;
+            if (AliveEnemies >= MaxAlive || SpawnedInWindow >= WindowLimit) return false;
             if (!initialPopulation && ActiveSpawnSources == 0) return false;
             position = FindValidSpawnPosition(position, kind);
             if (float.IsNaN(position.x)) return false;
             float safeRange = called ? 14f : 24f;
-            if (Player != null && (position - Player.transform.position).sqrMagnitude < safeRange * safeRange) return false;
+            if (context.Game.Lan.Hosting)
+            {
+                foreach (var player in context.Game.Lan.Soldiers)
+                    if (player != null && player.IsAlive && (position - player.transform.position).sqrMagnitude < safeRange * safeRange) return false;
+            }
+            else if (Player != null && (position - Player.transform.position).sqrMagnitude < safeRange * safeRange) return false;
             if (hidden && IsSpawnVisible(position)) return false;
             EnemyController enemy = EnemyController.Spawn(
                 context.Root,
@@ -893,13 +920,19 @@ namespace MiniHelldivers
 
         internal bool IsSpawnVisible(Vector3 point)
         {
-            if (Player == null || Player.Camera == null) return false;
-            Vector3 viewport = Player.Camera.WorldToViewportPoint(point + Vector3.up);
+            if (!context.Game.Lan.Hosting) return SeenBy(Player, point);
+            foreach (var player in context.Game.Lan.Soldiers) if (SeenBy(player,point)) return true;
+            return false;
+        }
+        private static bool SeenBy(PlayerController player, Vector3 point)
+        {
+            if (player == null || !player.IsAlive || player.Camera == null) return false;
+            Vector3 viewport = player.Camera.WorldToViewportPoint(point + Vector3.up);
             if (viewport.z <= 0f || viewport.x < -0.1f || viewport.x > 1.1f || viewport.y < -0.1f || viewport.y > 1.1f)
                 return false;
             RaycastHit hit;
-            return !Physics.Linecast(Player.Camera.transform.position, point + Vector3.up, out hit,
-                ~0, QueryTriggerInteraction.Ignore) || hit.collider.transform.IsChildOf(Player.transform);
+            return !Physics.Linecast(player.Camera.transform.position, point + Vector3.up, out hit,
+                ~0, QueryTriggerInteraction.Ignore) || hit.collider.transform.IsChildOf(player.transform);
         }
 
         private Vector3 FindValidSpawnPosition(

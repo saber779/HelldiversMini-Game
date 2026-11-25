@@ -47,7 +47,7 @@ namespace MiniHelldivers
             List<Renderer> near = new List<Renderer>(), far = new List<Renderer>();
             foreach (SkinnedMeshRenderer skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                skin.sharedMaterial = chitin;
+                EnemyModelAsset.ApplyCuticle(skin, chitin);
                 skin.updateWhenOffscreen = false;
                 // Bounds include the full stride, jaw opening and downward leg adaptation.
                 Bounds bounds = skin.localBounds;

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace MiniHelldivers
@@ -17,6 +17,7 @@ namespace MiniHelldivers
         private MeshRenderer body;
         private Transform bodyTransform;
         private readonly RaycastHit[] collisionHits=new RaycastHit[32];
+        private bool visualOnly;
         internal bool Flying { get; private set; }
         internal EnemyShotStyle Style { get { return style; } }
         internal Vector3 LaunchOrigin { get { return origin; } }
@@ -35,6 +36,7 @@ namespace MiniHelldivers
             EnemyProjectile projectile=effects.Acquire();
             if (projectile == null) return null;
             projectile.Launch(origin,direction,damage,speed,size,color,sourceRoot,EnemyAttackEffects.StyleFor(kind));
+            GameManager.Instance?.Lan.BroadcastEffect(2,(int)kind,origin,direction.normalized * speed);
             return projectile;
         }
         internal void Build(EnemyAttackEffects owner)
@@ -55,6 +57,7 @@ namespace MiniHelldivers
         private void Launch(Vector3 point,Vector3 direction,float hitDamage,float speed,float size,Color tint,
             Transform source,EnemyShotStyle shotStyle)
         {
+            visualOnly = GameManager.Instance != null && GameManager.Instance.Lan.Client;
             style=shotStyle; origin=point; velocity=direction.normalized*speed; damage=hitDamage;
             radius=Mathf.Max(.05f,size*.42f); lifetime=6f; travelled=spacing=fadeTime=0f;
             sourceRoot=source; color=tint; Flying=true;
@@ -98,10 +101,10 @@ namespace MiniHelldivers
                     RaycastHit hit=collisionHits[nearest]; travelled+=hit.distance;
                     Vector3 end=previous+segment.normalized*hit.distance;
                     transform.position=end; UpdateVisual(end); effects.Flight(style,previous,end,velocity.normalized,ref spacing);
-                    PlayerController player=GameManager.Instance!=null ? GameManager.Instance.Player : null;
-                    if(player!=null && player.IsAlive && hit.collider.GetComponentInParent<PlayerController>()==player) player.TakeDamage(damage);
+                    PlayerController victim = hit.collider.GetComponentInParent<PlayerController>();
+                    if (!visualOnly && victim != null && victim.IsAlive && !victim.LanReplica) victim.TakeDamage(damage);
                     DestructibleCover cover=hit.collider.GetComponentInParent<DestructibleCover>();
-                    if(cover!=null)cover.TakeDamage(damage,hit.point);
+                    if(!visualOnly && cover!=null)cover.TakeDamage(damage,hit.point);
                     if(style==EnemyShotStyle.Rocket || style==EnemyShotStyle.Cannon)
                         DestructibleCover.DamageBlast(transform.parent,hit.point,style==EnemyShotStyle.Rocket ? 3.5f : 4.5f,damage*3f);
                     effects.Impact(hit.point,hit.normal,style,color);

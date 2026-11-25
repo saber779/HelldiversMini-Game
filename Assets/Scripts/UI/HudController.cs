@@ -115,7 +115,7 @@ namespace MiniHelldivers
                 tacticalMapOpen = false;
             }
             if (game != null
-                && game.State == GameState.Playing
+                && game.State == GameState.Playing && !game.LanPaused
                 && GameSettings.Down(GameAction.Map))
             {
                 tacticalMapOpen = !tacticalMapOpen;
@@ -155,10 +155,12 @@ namespace MiniHelldivers
             GUI.matrix = originalMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
             try
             {
-            switch (game.State)
+            if ((game.Lan.Reconnecting || game.Lan.Leaving) && game.State != GameState.Deploying)
+            { DrawLanRecovery(); return; }
+            switch (game.LanPaused ? GameState.Paused : game.State)
             {
                 case GameState.MainMenu:
-                    if(settingsOpen)DrawPauseNavigation();else DrawMainMenu();
+                    if (settingsOpen) DrawPauseNavigation(); else if (lanMenu || game.Lan.Client || game.Lan.Connecting) DrawLanRoom(); else DrawMainMenu();
                     break;
                 case GameState.MissionSelection:
                     DrawMissionSelection();
@@ -323,6 +325,7 @@ namespace MiniHelldivers
                 subtitleStyle);
 
             float contentTop = top + 102f;
+            if (GUI.Button(new Rect(left + width - 200f,top + 67f,200f,32f),game.Lan.Hosting ? "局域网房间 · " + game.Lan.Count + "/4" : "局域网联机",buttonStyle)) lanMenu = true;
             GUI.Label(new Rect(left,top+82f,width,18f),"资源仓库 · "+Archive.Materials.Summary,
                 CachedStyle(349,smallStyle,fontSize:12));
             GUI.Label(
@@ -406,6 +409,63 @@ namespace MiniHelldivers
                 new Rect(left, UiHeight - 50f, width, 28f),
                 "本作为原创小型原型，不包含原作模型、贴图、音频或其他素材。",
                 smallStyle);
+        }
+
+        private bool lanMenu;
+        private string lanHostAddress = "192.168.";
+        private string lanLocalAddresses;
+        private void DrawLanRoom()
+        {
+            DrawRect(new Rect(0f,0f,UiWidth,UiHeight),new Color(.025f,.034f,.032f,.92f));
+            float width = Mathf.Min(UiWidth-36f,680f), left = (UiWidth-width)*.5f, top = Mathf.Max(18f,UiHeight*.19f);
+            var lan = game.Lan;
+            Color background = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(.20f,.28f,.24f);
+            GUI.Label(new Rect(left,top,width,50f),"局域网行动",titleStyle);
+            GUI.Label(new Rect(left,top+65f,width,30f),lan.Status.Length > 0 ? lan.Status : "1–4 人 · 同一局域网 · IPv4 / TCP 47777",smallStyle);
+            if (lan.Hosting)
+            {
+                GUI.Label(new Rect(left,top+110f,width,30f),"小队：" + lan.Count + " / 4",subtitleStyle);
+                GUI.Label(new Rect(left,top+152f,width,32f),"房主地址：" + lanLocalAddresses,bodyStyle);
+                GUI.Label(new Rect(left,top+192f,width,29f),"新队友沿用房主配装；开启中途加入后，房主可以先出发。",smallStyle);
+                if (GUI.Button(new Rect(left,top+228f,width,38f),LateJoinLabel(),buttonStyle)) lan.AllowLateJoin = !lan.AllowLateJoin;
+                bool previous = GUI.enabled; GUI.enabled = previous && (lan.Count >= 2 || lan.AllowLateJoin);
+                if (GUI.Button(new Rect(left,top+278f,width,42f),"选择任务并部署",buttonStyle)) { lanMenu = false; game.OpenMissionSelection(); }
+                GUI.enabled = previous;
+            }
+            else if (lan.Client || lan.Connecting)
+                GUI.Label(new Rect(left,top+119f,width,40f),"小队：" + lan.Count + " / 4",subtitleStyle);
+            else
+            {
+                if (GUI.Button(new Rect(left,top+105f,width,42f),"创建房间",buttonStyle))
+                { lan.Host(); lanLocalAddresses = LanSession.Addresses(); }
+                GUI.Label(new Rect(left,top+164f,width,26f),"加入房间 · 输入房主的 IPv4 地址",bodyStyle);
+                lanHostAddress = GUI.TextField(new Rect(left,top+198f,width-145f,38f),lanHostAddress,32);
+                if (GUI.Button(new Rect(left+width-134f,top+198f,134f,38f),"加入",buttonStyle)) lan.Join(lanHostAddress);
+                if (lan.HasSavedRoom && GUI.Button(new Rect(left,top+258f,width,38f),"返回上次对局",buttonStyle)) lan.ResumeSavedRoom();
+            }
+            if (GUI.Button(new Rect(left,top+334f,width,38f),lan.Online || lan.Connecting ? "退出房间" : "返回主菜单",buttonStyle))
+            { lan.Stop(); lanMenu = false; }
+            GUI.backgroundColor = background;
+        }
+
+        private string LateJoinLabel() => "允许中途加入：" + (game.Lan.AllowLateJoin ? "开启" : "关闭");
+
+        private void DrawLanRecovery()
+        {
+            DrawRect(new Rect(0f,0f,UiWidth,UiHeight),new Color(.025f,.034f,.032f,.94f));
+            float width = Mathf.Min(UiWidth-36f,640f), left = (UiWidth-width)*.5f, top = UiHeight*.32f;
+            var lan = game.Lan;
+            Color background = GUI.backgroundColor;
+            GUI.backgroundColor = new Color(.20f,.28f,.24f);
+            GUI.Label(new Rect(left,top,width,54f),lan.Leaving ? "正在退出行动" : "正在返回行动",titleStyle);
+            if (!lan.Leaving)
+            {
+                GUI.Label(new Rect(left,top+60f,width,35f),lan.MayRetry ? lan.Status + " · 剩余 " + lan.RetrySeconds + " 秒" : "已联系到房主，正在同步战场",bodyStyle);
+                if (lan.MayRetry && GUI.Button(new Rect(left,top+110f,width,40f),"立即重试",buttonStyle)) lan.RetryNow();
+                if (GUI.Button(new Rect(left,top+162f,width,40f),"返回菜单（保留重连资格）",buttonStyle)) { lanMenu = true; game.ReturnToMenu(); }
+            }
+            GUI.backgroundColor = background;
         }
 
         private void DrawFactionCard(
@@ -683,8 +743,26 @@ namespace MiniHelldivers
 
         private void DrawLiveMapMarkers(Rect rect, float enemySize, float objectiveSize, bool local)
         {
-            DrawExpeditionMap(rect,local);
             Rect bounds = local ? MiniMapWorldBounds() : new Rect();
+            if (game.Lan.InMission)
+            {
+                foreach (var teammate in game.Lan.Soldiers)
+                {
+                    if (teammate == null || teammate == game.Player || !teammate.IsAlive) continue;
+                    Vector2 p = local ? LocalMapWorldToScreen(rect,bounds,teammate.transform.position)
+                        : MapWorldToScreen(rect,new Vector2(teammate.transform.position.x,teammate.transform.position.z));
+                    if (rect.Contains(p)) DrawMapDot(p,new Color(.4f,1f,.34f),7f);
+                }
+                foreach (var prop in game.Lan.WorldProps)
+                {
+                    if (prop.Kind > 3) continue;
+                    Vector2 p = local ? LocalMapWorldToScreen(rect,bounds,prop.Target)
+                        : MapWorldToScreen(rect,new Vector2(prop.Target.x,prop.Target.z));
+                    if (rect.Contains(p)) DrawMapDot(p,prop.Kind == 2 ? new Color(.24f,.61f,1f) : new Color(1f,.75f,.22f),8f);
+                }
+            }
+
+            DrawExpeditionMap(rect,local);
             var fieldEvent=game.Mission!=null && game.Mission.Events!=null?game.Mission.Events.Current:null;
             if(fieldEvent!=null && fieldEvent.gameObject.activeInHierarchy && !fieldEvent.IsComplete
                 && (!local || bounds.Contains(new Vector2(fieldEvent.transform.position.x,fieldEvent.transform.position.z))))
@@ -750,7 +828,8 @@ namespace MiniHelldivers
             GUI.Label(new Rect(rect.xMax - 88f, rect.y + 2f, 82f, 20f), Mathf.RoundToInt(bounds.width*.5f)+"m  [" + GameSettings.Hint(GameAction.Map) + "]", smallStyle);
             DrawRect(new Rect(rect.x, rect.yMax, rect.width, 30f), new Color(0.02f, 0.03f, 0.028f, 0.92f));
             GUI.Label(new Rect(rect.x + 6f, rect.yMax + 2f, rect.width - 12f, 26f),
-                "<color=#35FFFF>▲ 自身</color> <color=#FF3028>● 敌人</color> <color=#FFBD24>□ 目标</color> <color=#408FFF>武</color>",
+                (game.Lan.InMission ? "<color=#75FF58>● 队友</color> " : string.Empty)
+                    + "<color=#35FFFF>▲ 自身</color> <color=#FF3028>● 敌人</color> <color=#FFBD24>□ 目标</color> <color=#408FFF>武</color>",
                 CachedStyle(10, smallStyle, fontSize: 10, richText: true));
         }
 
@@ -940,6 +1019,8 @@ namespace MiniHelldivers
         private void DrawGameplayHud()
         {
             PlayerController player = game.Player;
+            if (player != null && game.Lan.InMission && !player.IsAlive)
+                GUI.Label(new Rect(UiWidth*.25f,UiHeight*.54f,UiWidth*.5f,42f),"潜兵阵亡 · 等待小队增援…",subtitleStyle);
             if (player == null)
             {
                 return;
@@ -1443,6 +1524,13 @@ namespace MiniHelldivers
                 if(game.State!=GameState.Defeat)GUI.Label(new Rect(left+40,top+286,width-80,48),"仓库累计："+Archive.Materials.Summary,
                     CachedStyle(351,smallStyle,fontSize:14,wordWrap:true));
             }
+            if (game.Lan.InMission)
+            {
+                if (GUI.Button(new Rect(left+48f,top+358f,width-96f,50f),"返回联机菜单",buttonStyle))
+                { lanMenu = true; game.ReturnToMenu(); }
+                GUI.backgroundColor=oldBackground;
+                return;
+            }
             if (GUI.Button(new Rect(left + 48f, top + 358f, (width - 116f) * 0.5f, 50f), "再次部署", buttonStyle))
             {
                 if (game.State == GameState.Defeat) game.RedeployPlayer();
@@ -1465,8 +1553,13 @@ namespace MiniHelldivers
             GUI.Label(new Rect(left, top - 38f, width, 28f), "操作提示", CachedStyle(34, centerStyle, color: new Color(.5f, .83f, .62f)));
             GUI.Label(new Rect(left, top, width, 134f), game.DeploymentTip,
                 CachedStyle(35, centerStyle, fontSize: UiWidth < 1000 ? 22 : 27, wordWrap: true));
+            if (game.Lan.Reconnecting && game.Lan.MayRetry)
+                GUI.Label(new Rect(left,top+130f,width,28f),game.Lan.Status + " · 剩余 " + game.Lan.RetrySeconds + " 秒",centerStyle);
+            if (game.Lan.Client && GUI.Button(new Rect(left + (width-246f)*.5f,top+232f,246f,38f),"返回菜单（可稍后重连）",buttonStyle))
+            { lanMenu = true; game.ReturnToMenu(); }
             DrawBar(new Rect(left, top + 162f, width, 14f), game.DeploymentProgress, new Color(.5f, .83f, .62f));
-            GUI.Label(new Rect(left, top + 194f, width, 32f), Mathf.RoundToInt(game.DeploymentProgress * 100f) + "%", centerStyle);
+            GUI.Label(new Rect(left, top + 194f, width, 32f), Mathf.RoundToInt(game.DeploymentProgress * 100f) + "%"
+                + (game.Lan.InMission && game.DeploymentProgress >= 1f ? " · 等待房主同步/小队就绪" : string.Empty), centerStyle);
         }
 
         internal const float WeaponCardHeight = 250f;

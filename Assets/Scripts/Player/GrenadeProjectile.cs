@@ -286,22 +286,26 @@ namespace MiniHelldivers
                 }
             }
 
-            PlayerController player = GameManager.Instance != null
-                ? GameManager.Instance.Player
-                : null;
-            if (player != null && player.IsAlive && !player.IsDiving)
+            var game = GameManager.Instance;
+            if (game != null)
             {
-                float distance = Vector3.Distance(player.transform.position + Vector3.up, point);
-                if (distance < explosionRadius * 0.58f)
-                {
-                    float damage = throwableType == ThrowableType.HighExplosive
-                        ? Mathf.Lerp(48f, 8f, distance / (explosionRadius * 0.58f))
-                        : Mathf.Lerp(12f, 2f, distance / (explosionRadius * 0.58f));
-                    player.TakeDamage(damage);
-                }
+                game.Lan.BroadcastEffect(4,0,point,new Vector3(Mathf.Clamp(explosionRadius*.4f,.3f,4f),0f,0f));
+                if (game.Lan.Hosting)
+                    foreach (var player in game.Lan.Soldiers) DamagePlayer(player,point);
+                else DamagePlayer(game.Player,point);
             }
 
             Destroy(gameObject);
+        }
+
+        private void DamagePlayer(PlayerController player,Vector3 point)
+        {
+            if (player == null || !player.IsAlive || player.IsDiving) return;
+            float distance = Vector3.Distance(player.transform.position + Vector3.up,point);
+            float radius = explosionRadius * .58f;
+            if (distance >= radius) return;
+            player.TakeDamage(throwableType == ThrowableType.HighExplosive
+                ? Mathf.Lerp(48f,8f,distance/radius) : Mathf.Lerp(12f,2f,distance/radius));
         }
 
         private static string GetDisplayName(ThrowableType type)

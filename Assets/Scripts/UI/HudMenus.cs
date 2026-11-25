@@ -5,7 +5,7 @@ namespace MiniHelldivers
     public sealed partial class HudController
     {
         private int loadoutPage, settingsTab;
-        private bool settingsOpen;
+        private bool settingsOpen, lanLeaveConfirmation;
         private static readonly string[] settingsTabs = { "操作", "音量", "按键", "显示", "按键讲解" };
         private GameAction? capturingBinding;
         private string bindingMessage;
@@ -15,11 +15,12 @@ namespace MiniHelldivers
         internal void ResetPauseMenu()
         {
             settingsOpen = false; capturingBinding = null; bindingMessage = null; pauseScroll = Vector2.zero;
-            earlyExtractionConfirmation=false;
+            earlyExtractionConfirmation = lanLeaveConfirmation = false;
         }
         internal bool HandlePauseEscape()
         {
-            if(earlyExtractionConfirmation){earlyExtractionConfirmation=false;return true;}
+            if(earlyExtractionConfirmation){earlyExtractionConfirmation = lanLeaveConfirmation = false;return true;}
+            if (lanLeaveConfirmation) { lanLeaveConfirmation = false; return true; }
             if (capturingBinding.HasValue) { capturingBinding = null; return true; }
             if (!settingsOpen) return false;
             if (settingsTab == 4) { settingsTab = 0; pauseScroll = Vector2.zero; return true; }
@@ -103,19 +104,31 @@ namespace MiniHelldivers
             Rect panel = GetPausePanelRect(new Vector2(canvasWidth, canvasHeight));
             DrawRect(panel, new Color(.05f, .062f, .058f, .98f)); DrawBorder(panel, new Color(.95f, .68f, .15f), 2f);
             GUI.BeginGroup(panel);
-            GUI.Label(new Rect(24f, 18f, panel.width - 48f, 45f), settingsOpen ? "设置" : "行动暂停", CachedStyle(29, titleStyle, fontSize: 30));
+            GUI.Label(new Rect(24f, 18f, panel.width - 48f, 45f), settingsOpen ? "设置" : game.LanPaused ? "行动菜单 · 战局继续" : "行动暂停", CachedStyle(29, titleStyle, fontSize: 30));
             if (earlyExtractionConfirmation) DrawEarlyExtractionConfirmation(panel);
+            else if (lanLeaveConfirmation)
+            {
+                GUI.Label(new Rect(24f,94f,panel.width-48f,84f),"放弃本局后，你的名额会释放，无法再接回这个角色。",bodyStyle);
+                if (GUI.Button(new Rect(24f,182f,panel.width-48f,48f),"确认放弃本局",buttonStyle)) game.Lan.RequestLeave();
+                if (GUI.Button(new Rect(24f,244f,panel.width-48f,48f),"取消",buttonStyle)) lanLeaveConfirmation = false;
+            }
             else if (!settingsOpen)
             {
                 GUI.Label(new Rect(24f, 76f, panel.width - 48f, 84f), "调整装备之外的操作偏好，请打开设置。\n飞扑落地后保持匍匐；按 "
                     + GameSettings.Hint(GameAction.Sprint) + " + " + GameSettings.Hint(GameAction.Forward) + " 起身。", bodyStyle);
                 if (GUI.Button(new Rect(24f, 182f, panel.width - 48f, 48f), "继续行动", buttonStyle)) game.ResumeGame();
                 if (GUI.Button(new Rect(24f, 246f, panel.width - 48f, 48f), "设置", buttonStyle)) { settingsOpen = true; pauseScroll = Vector2.zero; }
-                if (GUI.Button(new Rect(24f, 310f, panel.width - 48f, 48f), "返回任务菜单", buttonStyle)) game.ReturnToMenu();
+                if (GUI.Button(new Rect(24f,310f,panel.width-48f,48f),game.Lan.InMission ? (game.Lan.Hosting ? "解散房间" : "放弃本局…") : "返回任务菜单",buttonStyle))
+                {
+                    if (game.Lan.Client && game.Lan.InMission) lanLeaveConfirmation = true;
+                    else game.ReturnToMenu();
+                }
                 bool oldEnabled=GUI.enabled;
-                GUI.enabled=game.Mission!=null && game.Mission.Phase!=MissionPhase.ExtractionCode && game.Mission.Phase!=MissionPhase.ExtractionReady;
+                GUI.enabled=!game.Lan.Client && game.Mission!=null && game.Mission.Phase!=MissionPhase.ExtractionCode && game.Mission.Phase!=MissionPhase.ExtractionReady;
                 if(GUI.Button(new Rect(24f,374f,panel.width-48f,48f),"请求提前撤离…",buttonStyle))earlyExtractionConfirmation=true;
                 GUI.enabled=oldEnabled;
+                if (game.Lan.Hosting && GUI.Button(new Rect(24f,438f,panel.width-48f,48f),LateJoinLabel(),buttonStyle))
+                    game.Lan.AllowLateJoin = !game.Lan.AllowLateJoin;
             }
             else
             {

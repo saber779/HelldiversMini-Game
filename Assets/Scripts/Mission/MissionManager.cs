@@ -3,7 +3,7 @@ using UnityEngine;
 namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
-    public sealed class MissionManager : MonoBehaviour
+    public sealed partial class MissionManager : MonoBehaviour
     {
         public MissionPhase Phase { get; private set; }
         public string ObjectiveText { get; private set; }
@@ -25,8 +25,8 @@ namespace MiniHelldivers
         public FieldEventDirector Events {get{return context!=null?context.Events:null;}}
         public FieldExpedition Expedition { get { return context != null ? context.Expedition : null; } }
         public bool EarlyExtraction { get; private set; }
-        public bool MainObjectiveComplete { get { return context != null && (context.Type == MissionType.Demolition
-            ? destroyedNests >= context.Nests.Count : context.Frontier != null ? context.Frontier.MainComplete : CompletedOperations >= context.Operations.Count); } }
+        public bool MainObjectiveComplete { get { return context != null && (context.Game.Lan.Client ? lanMainComplete : (context.Type == MissionType.Demolition
+            ? destroyedNests >= context.Nests.Count : context.Frontier != null ? context.Frontier.MainComplete : CompletedOperations >= context.Operations.Count)); } }
         public float EarlyExtractionWait { get; private set; }
 
         public void RestorePlayerCallIns()
@@ -64,7 +64,7 @@ namespace MiniHelldivers
 
         private void Update()
         {
-            if (context == null || context.Game == null || context.Game.State != GameState.Playing)
+            if (context == null || context.Game == null || context.Game.State != GameState.Playing || context.Game.Lan.Client)
             {
                 return;
             }
@@ -75,12 +75,9 @@ namespace MiniHelldivers
                 context.Game.Hud.SetExtractionProgress(false, 0f);
             }
 
-            PlayerController player = context.Player;
-            if (player == null || !player.IsAlive)
-            {
-                return;
-            }
-            TickInteractions(player,Time.deltaTime,GameSettings.Held(GameAction.Interact) && !context.Game.FieldInterfaceOpen);
+            PlayerController player = context.Game.Lan.Hosting ? SelectSquadInteractor() : context.Player;
+            if (player == null || !player.IsAlive) return;
+            using (player.OwnerInput()) TickInteractions(player,Time.deltaTime,GameSettings.Held(GameAction.Interact) && !player.BlocksInput);
             context.Events?.Tick(Time.deltaTime);
             context.Expedition?.Tick(Time.deltaTime);
             AnimateExtractionMarker();
@@ -94,7 +91,7 @@ namespace MiniHelldivers
         internal void TickInteractions(PlayerController player,float deltaTime,bool holdingInteract)
         {
             if (context.Game.State != GameState.Playing || player == null || !player.IsAlive || deltaTime <= 0) return;
-            holdingInteract &= !context.Game.FieldInterfaceOpen;
+            holdingInteract &= !player.BlocksInput;
             FindSupplyTarget(player,out SupplyPod supply,out TacticalWeaponPod weaponPod,out float supplyDistance);
             MissionOperation terminal=null;
             if(Phase==MissionPhase.FieldOperations || EarlyExtraction)
@@ -318,10 +315,7 @@ namespace MiniHelldivers
             Phase = MissionPhase.ExtractionCode;
             objectiveDirty=true;
             extractionStandTimer = 0f;
-            if (context.Player != null && context.Player.Stratagem != null)
-            {
-                context.Player.Stratagem.EnableExtractionBeacon();
-            }
+            EnableSquadExtraction();
 
             if (context.Game != null && context.Game.Hud != null)
             {
@@ -333,11 +327,11 @@ namespace MiniHelldivers
 
         public bool RequestEarlyExtraction()
         {
-            if (context == null || context.Game.State != GameState.Playing || context.Player == null || !context.Player.IsAlive
+            if (context == null || context.Game.Lan.Client || context.Game.State != GameState.Playing || context.Player == null || !context.Player.IsAlive
                 || Phase == MissionPhase.ExtractionCode || Phase == MissionPhase.ExtractionReady) return false;
             EarlyExtraction = !MainObjectiveComplete; EarlyExtractionWait = EarlyExtraction ? 25f : 0f;
             Phase = MissionPhase.ExtractionCode; objectiveDirty = true; extractionStandTimer = 0f;
-            context.Player.Stratagem.EnableExtractionBeacon();
+            EnableSquadExtraction();
             context.Game.Hud?.ShowBanner(EarlyExtraction ? "已请求提前撤离 · 输入撤离手势并投掷信标，未完成主线只能保留60%携带材料" : "输入撤离手势并投掷信标",6f);
             return true;
         }

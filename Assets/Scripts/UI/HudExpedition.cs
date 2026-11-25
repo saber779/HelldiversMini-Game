@@ -10,12 +10,12 @@ namespace MiniHelldivers
         private bool earlyExtractionConfirmation;
         private string fieldMessage;
         private ExpeditionArchive cachedArchive;
-        private readonly RectOffset fieldButtonPadding=new RectOffset(8,8,3,3);
+        private RectOffset fieldButtonPadding;
         private FieldResources displayedCargo;
         private int displayedModules=-1;
         private string cargoHeader,cargoSummary;
         private GUIStyle FieldButtonStyle(bool selected=false)
-        {return CachedStyle(selected?353:352,selected?selectedButtonStyle:buttonStyle,fontSize:14,alignment:TextAnchor.MiddleCenter,padding:fieldButtonPadding,wordWrap:true);}
+        {return CachedStyle(selected?353:352,selected?selectedButtonStyle:buttonStyle,fontSize:14,alignment:TextAnchor.MiddleCenter,padding:fieldButtonPadding ?? (fieldButtonPadding = new RectOffset(8,8,3,3)),wordWrap:true);}
         private ExpeditionArchive Archive { get { return cachedArchive ?? (cachedArchive=ExpeditionArchive.Load()); } }
         internal void RefreshArchive() { cachedArchive=null; }
 

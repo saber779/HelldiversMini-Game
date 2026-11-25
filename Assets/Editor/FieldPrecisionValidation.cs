@@ -77,6 +77,8 @@ namespace MiniHelldivers.Editor
         private GameManager game;
         private PlayerController player;
         private bool sample;
+        private static string PreviewDirectory => Environment.GetEnvironmentVariable("FIELD_PRECISION_PREVIEWS")
+            ?? "Art/FieldPrecision/Previews";
         private double started;
         private int errors;
         private readonly Vector3 origin = new Vector3(1100, 25, 1100);
@@ -86,7 +88,7 @@ namespace MiniHelldivers.Editor
         internal void Initialize(GameManager manager)
         {
             game = manager; started = EditorApplication.timeSinceStartup;
-            Directory.CreateDirectory("Art/FieldPrecision/Previews");
+            Directory.CreateDirectory(PreviewDirectory);
             Application.logMessageReceived += Log; StartCoroutine(Guard(Check()));
         }
         private void Log(string message, string stack, LogType type)
@@ -104,7 +106,7 @@ namespace MiniHelldivers.Editor
         private void Update()
         {
             if (!sample || player == null) return;
-            Vector3 velocity = player.transform.forward * 2.88f;
+            Vector3 velocity = player.transform.forward * (player.IsRunning ? 7.2f : 2.88f);
             player.GetComponent<CharacterController>().Move((velocity + Vector3.down * 2) * Time.deltaTime);
             Set(player,"horizontalVelocity",velocity);
             player.Camera.transform.SetPositionAndRotation(player.transform.position+new Vector3(0,1.8f,-3),Quaternion.identity);
@@ -118,6 +120,7 @@ namespace MiniHelldivers.Editor
         private IEnumerator Check()
         {
             Time.captureDeltaTime = 1f / 60f;
+            game.ReviewMapSeed = 20261124;
             foreach (MissionFaction faction in Enum.GetValues(typeof(MissionFaction)))
             {
                 game.StartMissionAsync(3, game.SelectedPrimary, game.SelectedSecondary, game.SelectedTactical, faction);
@@ -136,15 +139,74 @@ namespace MiniHelldivers.Editor
                     capsule.enabled = true; sample = true;
                     foreach (WeaponType type in new[] { WeaponType.PrimaryLiberator, WeaponType.SecondaryPeacemaker, WeaponType.TacticalMachineGun })
                         yield return CheckWeapon(type);
+                    yield return CheckRun();
                     sample = false;
+                    yield return CheckDive(capsule);
                     CaptureEnemies(owner);
                 }
                 CaptureGround(owner, faction);
+                CaptureRoute(owner, faction);
                 game.ReturnToMenu(); player = null; yield return Frames(3);
             }
             Require(errors == 0, "Runtime errors: " + errors);
             Time.captureDeltaTime = 0;
             FieldPrecisionValidation.Finish(true, "FIELD_PRECISION_LIVE_PASS weaponFamilies=3 actualReloadAmmo=PASS carryAimReload=PASS handContacts=PASS terrainDetailRendered=2 errors=0");
+        }
+        private IEnumerator CheckRun()
+        {
+            player.Weapon.SetWeapon(WeaponType.PrimaryLiberator, true);
+            typeof(PlayerController).GetProperty("IsAiming").SetValue(player, false);
+            typeof(PlayerController).GetProperty("IsRunning").SetValue(player, true);
+            yield return Frames(35);
+            var contacts = (PlayerFootPlacement)typeof(PlayerAvatar).GetField("footPlacement", Private).GetValue(player.Avatar);
+            Require(contacts != null && player.Avatar.ActionAnimation.CurrentAction == "RunCarry", "Run carry isn't using the authored rig");
+            int left = 0, right = 0;
+            for (int frame = 0; frame < 65; frame++)
+            {
+                if (contacts.Left.Planted && contacts.Left.Grounded) left++;
+                if (contacts.Right.Planted && contacts.Right.Grounded) right++;
+                yield return null;
+            }
+            CheckContacts(WeaponType.PrimaryLiberator);
+            Require(left >= 8 && right >= 8, "Run did not plant both boots");
+            CapturePlayer("Rifle_Run");
+            Debug.Log("FIELD_RUN_PASS authored=RunCarry leftGroundedFrames=" + left + " rightGroundedFrames=" + right);
+            typeof(PlayerController).GetProperty("IsRunning").SetValue(player, false);
+        }
+        private IEnumerator CheckDive(CharacterController capsule)
+        {
+            capsule.enabled = false;
+            player.transform.SetPositionAndRotation(origin + Vector3.up * .025f, Quaternion.identity);
+            capsule.enabled = true;
+            player.Weapon.SetWeapon(WeaponType.PrimaryLiberator, true);
+            Invoke(player, "BeginDive", Vector3.forward, true);
+            Require(player.IsDiving, "Dive did not start");
+            bool landed = false, lifted = false;
+            for (int frame = 0; frame < 120 && player.IsDiving; frame++)
+            {
+                Invoke(player, "UpdateDive");
+                Invoke(player, "UpdateVisualAnimation");
+                if (!player.IsDiveLanding && frame == 12) { CapturePlayer("Rifle_DiveFlight"); lifted = true; }
+                if (player.IsDiveLanding && player.DiveLandingProgress > .29f && !landed) { CapturePlayer("Rifle_DiveLanding"); landed = true; }
+                yield return null;
+            }
+            Require(lifted && landed && !player.IsDiving && player.IsProne, "Dive did not complete to prone");
+            Require(Vector3.Distance(player.Avatar.RightHandAnchor.position, player.Weapon.RearGrip.position) < .06f,
+                "Dive lost the firing hand");
+            for (int frame = 0; frame < 25; frame++) { Invoke(player, "UpdateVisualAnimation"); yield return null; }
+            var chest = (Transform)typeof(PlayerAvatar).GetField("chest", Private).GetValue(player.Avatar);
+            float chestClearance = chest.position.y - origin.y;
+            Require(chestClearance > .09f && chestClearance < .34f, "Prone torso missed the floor: " + chestClearance);
+            var contacts = (PlayerFootPlacement)typeof(PlayerAvatar).GetField("footPlacement", Private).GetValue(player.Avatar);
+            float soleClearance = float.PositiveInfinity;
+            foreach (var foot in new[] { contacts.Left, contacts.Right })
+                soleClearance = Mathf.Min(soleClearance, Mathf.Min(foot.Ankle.TransformPoint(foot.Heel).y,
+                    foot.Ankle.TransformPoint(foot.Toe).y) - origin.y);
+            Require(soleClearance > -.035f, "Prone boots intersect the floor: " + soleClearance);
+            CapturePlayer("Rifle_DiveProne");
+            Debug.Log("FIELD_PRONE_CONTACT_PASS torsoClearance=" + chestClearance.ToString("F3")
+                + " soleClearance=" + soleClearance.ToString("F3"));
+            Debug.Log("FIELD_DIVE_PASS flight=PASS landing=PASS prone=PASS rearGrip=PASS");
         }
         private IEnumerator CheckWeapon(WeaponType type)
         {
@@ -198,7 +260,7 @@ namespace MiniHelldivers.Editor
             var light = new GameObject("Anatomy inspection key").AddComponent<Light>(); light.type=LightType.Directional;
             light.intensity=1.25f; light.transform.rotation=Quaternion.Euler(42,-34,0);
             var camera=ReviewCamera();
-            foreach (EnemyKind kind in new[] { EnemyKind.Warrior,EnemyKind.Trooper })
+            foreach (EnemyKind kind in new[] { EnemyKind.Scavenger,EnemyKind.Warrior,EnemyKind.Trooper })
             {
                 var enemy=EnemyController.Spawn(owner.transform,origin+Vector3.right*12,kind,1,.001f,owner);enemy.enabled=false;
                 foreach (LODGroup lod in enemy.GetComponentsInChildren<LODGroup>()) if(lod.enabled)lod.ForceLOD(0);
@@ -212,7 +274,19 @@ namespace MiniHelldivers.Editor
                 camera.transform.position=bounds.center+new Vector3(.9f,.45f,1.25f).normalized*bounds.extents.magnitude*2.9f;
                 camera.transform.LookAt(bounds.center);Capture(camera,kind+"_Studio");
                 camera.transform.position=bounds.center+new Vector3(-.9f,.45f,-1.25f).normalized*bounds.extents.magnitude*2.9f;
-                camera.transform.LookAt(bounds.center);Capture(camera,kind+"_Rear");Object.DestroyImmediate(enemy.gameObject);
+                camera.transform.LookAt(bounds.center);Capture(camera,kind+"_Rear");
+                if (kind != EnemyKind.Trooper)
+                {
+                    var closeSkin = Array.Find(enemy.GetComponentsInChildren<SkinnedMeshRenderer>(), x => x.name.EndsWith("LOD0"));
+                    var farSkin = Array.Find(enemy.GetComponentsInChildren<SkinnedMeshRenderer>(), x => x.name.EndsWith("LOD1"));
+                    Require(closeSkin.sharedMaterials.Length == 2 && closeSkin.sharedMaterials[1].name == "FieldCuticle"
+                        && farSkin.sharedMaterials.Length == 1, "Incorrect near/far material slots: " + kind);
+                    enemy.AnimationRig.Tick(Vector3.zero,1f/60f,true,false,.29f,0,false,owner.Terrain,true);
+                    Require(enemy.AnimationRig.BodyOffset.y < -.055f, "Attack windup does not load the stance: " + kind);
+                    enemy.AnimationRig.Tick(Vector3.zero,1f/60f,true,false,.67f,0,false,owner.Terrain,true);
+                    Require(enemy.AnimationRig.BodyOffset.y < -.02f, "Attack recovery does not catch weight: " + kind);
+                }
+                Object.DestroyImmediate(enemy.gameObject);
             }
             Object.DestroyImmediate(camera.gameObject);Object.DestroyImmediate(light.gameObject);
         }
@@ -256,6 +330,28 @@ namespace MiniHelldivers.Editor
             camera.transform.LookAt(rock.transform.position + Vector3.up * .45f);
             Capture(camera, faction + "_RockNear"); Object.DestroyImmediate(camera.gameObject);
         }
+        private static void CaptureRoute(EnemySpawner owner, MissionFaction faction)
+        {
+            var camera = ReviewCamera();
+            camera.clearFlags = CameraClearFlags.Skybox;
+            camera.fieldOfView = 58f; camera.farClipPlane = 515f;
+            Vector3 Point(float x, float z, float height) => new Vector3(x,
+                MissionBuilder.GetSurfaceHeight(owner.Terrain, x, z) + height, z);
+            var nest = NestObjective.Active[0].Position;
+            bool robots = faction == MissionFaction.Automatons;
+            Shot("ForestEdge", Point(121, 200, 2.2f), Point(178, 207, 5f));
+            Shot("RiverBank", Point(robots ? 23f : -11f, 154, 1.68f), Point(robots ? 5f : -26f, 174, 1f));
+            Shot("Compound", Point(nest.x - 19, nest.z - 10, 2.1f), nest + Vector3.up * 3);
+            Shot("Horizon", Point(280, 152, 2.3f), Point(380, 167, 8f));
+            Object.DestroyImmediate(camera.gameObject);
+            void Shot(string section, Vector3 position, Vector3 look)
+            {
+                camera.transform.position = position;
+                camera.transform.LookAt(look);
+                Capture(camera, faction + "_Route_" + section);
+            }
+        }
+
         private static Camera ReviewCamera()
         {
             var camera = new GameObject("Precision review camera").AddComponent<Camera>(); camera.enabled = false;
@@ -272,7 +368,7 @@ namespace MiniHelldivers.Editor
             {
                 camera.targetTexture = target; camera.Render(); RenderTexture.active = target;
                 image.ReadPixels(new Rect(0, 0, 1000, 800), 0, 0); image.Apply();
-                if(label!=null)File.WriteAllBytes("Art/FieldPrecision/Previews/" + label + ".png", image.EncodeToPNG());
+                if(label!=null)File.WriteAllBytes(Path.Combine(PreviewDirectory, label + ".png"), image.EncodeToPNG());
                 return image.GetPixels32();
             }
             finally { camera.targetTexture = null; RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); Object.DestroyImmediate(image); }

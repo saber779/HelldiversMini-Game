@@ -15,11 +15,11 @@ namespace MiniHelldivers
         public bool IsOptional { get; private set; }
         public string DisplayName { get; private set; }
         public string MapMarker { get; private set; }
-        public float Progress { get { return IsComplete ? 1f : !IsActivated ? activation/3f
+        public float Progress { get { return lanReplica ? lanProgress : IsComplete ? 1f : !IsActivated ? activation/3f
             : Type==MissionType.SampleRecovery ? (collectedSamples*2f+work)/11f
             : Type==MissionType.DroneEscort ? (escortTravel+work*.6f)/(escortDistance+3f) : work/duration; } }
         public Vector3 Position { get { return transform.position; } }
-        public Vector3 InteractionPosition { get { return !IsActivated ? Position
+        public Vector3 InteractionPosition { get { return lanReplica ? lanPosition : !IsActivated ? Position
             : Type==MissionType.SampleRecovery && collectedSamples<samples.Count ? samples[collectedSamples].position
             : Type==MissionType.DroneEscort ? (EscortArrived ? Destination : DroneGroundPosition) : Position; } }
         public Vector3 MapPosition { get { return InteractionPosition; } }
@@ -288,6 +288,17 @@ namespace MiniHelldivers
                 if(distance<=step+.001f)escortSegment++;else break;
             }
             if(escortSegment>=escortRoute.Count-1)escortTravel=escortDistance;
+        }
+        private bool lanReplica;
+        private float lanProgress;
+        private Vector3 lanPosition;
+        internal void ApplyLanState(bool complete,bool available,float progress,Vector3 position)
+        {
+            if (IsComplete != complete && complete && status != null)
+                status.sharedMaterial=RuntimeAssets.GetMaterial("terminal_complete",new Color(.22f,.85f,.16f),.2f,.5f,1f);
+            if (IsAvailable != available) SetAvailable(available);
+            lanReplica=true; lanProgress=progress; lanPosition=position; IsComplete=complete;
+            if (drone != null && !complete) drone.position=new Vector3(position.x,position.y+1f,position.z);
         }
         private void Complete()
         {

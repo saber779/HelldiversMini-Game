@@ -24,7 +24,7 @@ namespace MiniHelldivers
             internal SkinnedMeshRenderer Renderer;
             internal EnemyPartGeometry.Geometry Geometry;
             internal EnemyPartGeometry.Variant Variant;
-            internal Material Material;
+            internal Material[] Materials;
         }
         private readonly List<Part> parts = new List<Part>(12);
         private readonly List<Skin> skins = new List<Skin>(2);
@@ -66,7 +66,7 @@ namespace MiniHelldivers
             {
                 if (renderer.sharedMesh == null || !renderer.sharedMesh.isReadable) continue;
                 EnemyPartGeometry.Geometry geometry = EnemyPartGeometry.GetGeometry(renderer, owner.Kind, body);
-                skins.Add(new Skin { Renderer=renderer, Geometry=geometry, Material=renderer.sharedMaterial });
+                skins.Add(new Skin { Renderer=renderer, Geometry=geometry, Materials=renderer.sharedMaterials });
             }
             if (skins.Count == 0) return;
             EnemyPartGeometry.Geometry near = skins[0].Geometry;
@@ -204,7 +204,7 @@ namespace MiniHelldivers
             enemy.NotifyPartDestroyed(part.Kind);
             // Bake only the severed subset, once; ordinary animation never BakeMeshes.
             Skin near=skins[0];
-            EnemyPartDebris.Get(enemy.transform.parent).Emit(near.Renderer,near.Geometry,index,near.Material,point,direction,mechanical);
+            EnemyPartDebris.Get(enemy.transform.parent).Emit(near.Renderer,near.Geometry,index,near.Materials,point,direction,mechanical);
             foreach(Skin skin in skins)
             {
                 EnemyPartGeometry.Release(skin.Variant);
@@ -247,6 +247,8 @@ namespace MiniHelldivers
             internal Vector2[] Uv;
             internal BoneWeight[] Weights;
             internal int[] TriangleParts;
+            internal int[] TriangleSlots;
+            internal int SlotCount;
             internal int[] Triangles;
             internal Matrix4x4[] Bindposes;
             internal int ArmorAttachmentTriangles;
@@ -277,7 +279,14 @@ namespace MiniHelldivers
             Mesh source=skin.sharedMesh;
             if(geometries.TryGetValue(source,out Geometry cached)) return cached;
             Geometry geometry=new Geometry { Source=source,Vertices=source.vertices,Normals=source.normals,Tangents=source.tangents,
-                Uv=source.uv,Weights=source.boneWeights,Triangles=source.triangles,Bindposes=source.bindposes };
+                Uv=source.uv,Weights=source.boneWeights,Triangles=source.triangles,Bindposes=source.bindposes, SlotCount=source.subMeshCount };
+            geometry.TriangleSlots=new int[geometry.Triangles.Length/3];
+            for(int slot=0, start=0;slot<geometry.SlotCount;slot++)
+            {
+                int end=start+(int)source.GetIndexCount(slot)/3;
+                for(int t=start;t<end;t++) geometry.TriangleSlots[t]=slot;
+                start=end;
+            }
             Transform[] bones=skin.bones;
             // Stable part indices across LODs, including tiny components simplified away.
             var keys=new SortedDictionary<string,Definition>(StringComparer.Ordinal);
@@ -321,14 +330,16 @@ namespace MiniHelldivers
                 if(kind==EnemyKind.Gunship && key=="Weapon.R") key=center.x<0f?"Weapon.L":"Weapon.R";
                 // Remove actual outer plates while retaining rubber torso / soft abdomen.
                 bool organic=GameContent.GetEnemyFaction(kind)==MissionFaction.Terminids;
-                if(key==null && IsArmorSurface(kind,uv))
+                if(key==null && (geometry.TriangleSlots[t]==0 ? IsArmorSurface(kind,uv) : uv>.04f && uv<.30f))
                 {
                     key="Armor";
                     if(organic && kind==EnemyKind.Charger && uv>.575f && uv<.72f) geometry.ArmorAttachmentTriangles++;
                 }
                 int partIndex=key!=null && indices.TryGetValue(key,out int found)?found:-1;
                 geometry.TriangleParts[t]=partIndex;
-                if(partIndex<0) continue;
+                // The close detail shares its owning part and material, but the
+                // original body mesh alone defines gameplay hit volumes.
+                if(partIndex<0 || geometry.TriangleSlots[t]!=0) continue;
                 Definition definition=geometry.Definitions[partIndex];
                 for(int corner=0;corner<3;corner++)
                 {
@@ -579,7 +590,9 @@ namespace MiniHelldivers
         internal static Mesh BuildMesh(Geometry geometry,Func<int,bool> keep,string name)
         {
             var remap=new Dictionary<int,int>(); var vertices=new List<Vector3>(); var normals=new List<Vector3>();
-            var tangents=new List<Vector4>(); var uv=new List<Vector2>(); var weights=new List<BoneWeight>(); var triangles=new List<int>();
+            var tangents=new List<Vector4>(); var uv=new List<Vector2>(); var weights=new List<BoneWeight>();
+            var triangles=new List<int>[geometry.SlotCount];
+            for(int slot=0;slot<triangles.Length;slot++) triangles[slot]=new List<int>();
             for(int triangle=0;triangle<geometry.TriangleParts.Length;triangle++)
             {
                 if(!keep(triangle)) continue;
@@ -593,12 +606,14 @@ namespace MiniHelldivers
                         tangents.Add(geometry.Tangents.Length>original?geometry.Tangents[original]:new Vector4(1,0,0,1));
                         uv.Add(geometry.Uv.Length>original?geometry.Uv[original]:Vector2.zero); weights.Add(geometry.Weights[original]);
                     }
-                    triangles.Add(index);
+                    triangles[geometry.TriangleSlots[triangle]].Add(index);
                 }
             }
             Mesh mesh=new Mesh{name=name,indexFormat=vertices.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
             mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetTangents(tangents); mesh.SetUVs(0,uv);
-            mesh.boneWeights=weights.ToArray(); mesh.bindposes=geometry.Bindposes; mesh.SetTriangles(triangles,0); mesh.RecalculateBounds();
+            mesh.boneWeights=weights.ToArray(); mesh.bindposes=geometry.Bindposes; mesh.subMeshCount=triangles.Length;
+            for(int slot=0;slot<triangles.Length;slot++) mesh.SetTriangles(triangles[slot],slot,false);
+            mesh.RecalculateBounds();
             return mesh;
         }
     }

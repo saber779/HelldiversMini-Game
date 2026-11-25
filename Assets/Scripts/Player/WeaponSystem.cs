@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
-    public sealed class WeaponSystem : MonoBehaviour
+    public sealed partial class WeaponSystem : MonoBehaviour
     {
         private static readonly int WeaponCount = System.Enum.GetValues(typeof(WeaponType)).Length;
         public const float RecoilScale = 0.7f;
@@ -196,11 +196,16 @@ namespace MiniHelldivers
 
         private void Update()
         {
+            if (player == null || player.LanReplica) return;
+            using (player.OwnerInput()) TickWeapon();
+        }
+        private void TickWeapon()
+        {
             if (player == null || game == null || game.State != GameState.Playing || !player.IsAlive)
             {
                 return;
             }
-            if (game.FieldInterfaceOpen) { ChargeProgress=0f; SetGrenadeAim(false); UpdateWeaponAnimation(); return; }
+            if (player.BlocksInput) { ChargeProgress=0f; SetGrenadeAim(false); UpdateWeaponAnimation(); return; }
             if(GuidedAimVisible && Time.time>=nextGuidedCheck)
             {
                 nextGuidedCheck=Time.time+.15f;Ray ray=player.GetAimRay();
@@ -251,7 +256,7 @@ namespace MiniHelldivers
                 MeleeAttack();
             }
 
-            float scroll = Input.GetAxis("Mouse ScrollWheel");
+            float scroll = GameSettings.RemoteInput?.scroll ?? Input.GetAxis("Mouse ScrollWheel");
             if (Mathf.Abs(scroll) > 0.05f && !GrenadeEquipped)
             {
                 weaponSlotIndex = (weaponSlotIndex + (scroll > 0f ? 1 : 2)) % 3;
@@ -286,7 +291,7 @@ namespace MiniHelldivers
             }
 
             bool wantsFire = CurrentSpec.Automatic
-                ? GameSettings.Held(GameAction.Fire)
+                ? GameSettings.Held(GameAction.Fire) || (player.LanRemote && GameSettings.Down(GameAction.Fire))
                 : GameSettings.Down(GameAction.Fire);
             if(currentType==WeaponType.TacticalQuasar)
                 wantsFire=AdvanceCharge(GameSettings.Held(GameAction.Fire),Time.deltaTime);
@@ -507,6 +512,7 @@ namespace MiniHelldivers
             Ray aimRay = player.GetAimRay();
             Transform muzzle = muzzlePoints[(int)currentType];
             shotEffects.Muzzle(muzzle, aimRay.direction, currentType, boltParts[(int)currentType]);
+            game.Lan.BroadcastEffect(1,player.LanId,muzzle.position,aimRay.direction * Mathf.Min(48f,CurrentSpec.Range),(int)currentType);
 
             if (currentType == WeaponType.TacticalGrenadeLauncher)
             {

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
-    public sealed class GameManager : MonoBehaviour
+    public sealed partial class GameManager : MonoBehaviour
     {
         public static GameManager Instance { get; private set; }
 
@@ -13,7 +13,7 @@ namespace MiniHelldivers
         public DifficultySpec CurrentDifficulty { get; private set; }
         public PlayerController Player { get; private set; }
         public MissionManager Mission { get; private set; }
-        public bool FieldInterfaceOpen { get { return State == GameState.Playing && (hud != null && hud.TacticalMapOpen
+        public bool FieldInterfaceOpen { get { return State == GameState.Playing && (LanPaused || Lan.Reconnecting || Lan.Leaving || hud != null && hud.TacticalMapOpen
             || Mission != null && Mission.Expedition != null && Mission.Expedition.OpenBench != null); } }
         public int SelectedDifficulty = 1;
         public WeaponType SelectedPrimary = WeaponType.PrimaryLiberator;
@@ -85,6 +85,9 @@ namespace MiniHelldivers
         private Transform menuRoot;
         private Transform missionRoot;
         private MissionContext missionContext;
+#if UNITY_EDITOR
+        internal int? ReviewMapSeed;
+#endif
 
         public string ObjectiveText
         {
@@ -108,6 +111,8 @@ namespace MiniHelldivers
             }
 
             Instance = this;
+            Lan = gameObject.AddComponent<LanSession>();
+            Lan.Initialize(this);
             hud = gameObject.AddComponent<HudController>();
             hud.Initialize(this);
             DisplaySettings.RestoreSaved();
@@ -126,8 +131,10 @@ namespace MiniHelldivers
                 Cursor.visible = false;
             }
 
+            if (Lan.Reconnecting || Lan.Leaving) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
+                if (LanPaused) { if (!hud.HandlePauseEscape()) ResumeGame(); return; }
                 if (State == GameState.Playing && Mission != null && Mission.Expedition != null && Mission.Expedition.OpenBench != null)
                 { Mission.Expedition.CloseWorkbench(); return; }
                 if (State == GameState.Playing && hud.CloseTacticalMap()) return;
@@ -154,6 +161,7 @@ namespace MiniHelldivers
 
         public void OpenMissionSelection()
         {
+            if (Lan.Client || Lan.Connecting) return;
             if(State!=GameState.MainMenu && State!=GameState.DeploymentMap)return;
             State = GameState.MissionSelection;
             Cursor.lockState = CursorLockMode.None;
@@ -246,6 +254,11 @@ namespace MiniHelldivers
         public void ConfirmDeployment()
         {
             if (State != GameState.LoadoutMenu || !HasSelectedLandingPoint) return;
+            if (Lan.Hosting)
+            {
+                if (Lan.Count < 2 && !Lan.AllowLateJoin) { hud.ShowBanner("独自部署前请开启中途加入，或等待队友入房。", 3f); return; }
+                Lan.StartDeployment(CreateLanDeployment());
+            }
             StartMissionAsync(
                 SelectedDifficulty,
                 SelectedPrimary,
@@ -304,17 +317,24 @@ namespace MiniHelldivers
             yield return null;
             GameObject root = new GameObject("Generated Mission"); root.transform.SetParent(transform, false);
             missionRoot = root.transform;
-            MissionContext context = new MissionContext();
-            foreach (object step in RunDeploymentSteps(MissionBuilder.BuildMissionSteps(missionRoot,
-                CurrentDifficulty, loadout, faction, this, landingPoint, context, SetDeploymentProgress))) yield return step;
+            MissionContext context = new MissionContext { SharedMapSeed = Lan.InMission ? lanSeed : (int?)null };
+#if UNITY_EDITOR
+            if (!Lan.InMission && ReviewMapSeed.HasValue) context.SharedMapSeed = ReviewMapSeed;
+#endif
+            var build = MissionBuilder.BuildMissionSteps(missionRoot, CurrentDifficulty, loadout, faction, this,
+                landingPoint, context, SetDeploymentProgress);
+            if (Lan.InMission) build = WithMapSeed(build, lanSeed);
+            foreach (object step in RunDeploymentSteps(build)) yield return step;
             missionContext = context; Player = context.Player; Mission = context.Mission;
             SelectedLandingPoint = new Vector2(Player.transform.position.x, Player.transform.position.z);
             HasSelectedLandingPoint = true;
             DeploymentProgress = 1f; deploymentRoutine = null;
-            Player.Camera.cullingMask = -1;
-            State = GameState.Playing;
-            Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
-            hud.ShowBanner("行动开始：" + MissionOperation.Name(SelectedMissionType), 3.2f);
+            if (Lan.InMission)
+            {
+                DeploymentStatus = "等待小队部署完成";
+                Lan.MapReady(context);
+            }
+            else EnterBattlefield();
             Debug.Log("DEPLOYMENT_READY faction=" + faction + " seconds=" + total.Elapsed.TotalSeconds.ToString("F2")
                 + " longestStepMs=" + DeploymentLongestStepMilliseconds.ToString("F1")
                 + " longestBatchMs=" + DeploymentLongestBatchMilliseconds.ToString("F1") + " steps=" + DeploymentStepCount);
@@ -440,8 +460,8 @@ namespace MiniHelldivers
 
             Mission?.Expedition?.CloseWorkbench();
             hud.ResetPauseMenu();
-            State = GameState.Paused;
-            Time.timeScale = 0f;
+            if (Lan.InMission) LanPaused = true;
+            else { State = GameState.Paused; Time.timeScale = 0f; }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -476,11 +496,12 @@ namespace MiniHelldivers
 
         public void ResumeGame()
         {
-            if (State != GameState.Paused)
+            if (State != GameState.Paused && !LanPaused)
             {
                 return;
             }
 
+            LanPaused = false;
             hud.ResetPauseMenu();
             GameSettings.Save();
             State = GameState.Playing;
@@ -499,7 +520,9 @@ namespace MiniHelldivers
             bool completed = Mission == null || Mission.MainObjectiveComplete;
             Mission?.Expedition?.Settle(completed);
             hud.RefreshArchive();
+            LanPaused = false;
             State = completed ? GameState.Victory : GameState.Evacuated;
+            if (Lan.Hosting) Lan.PublishResult();
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -522,6 +545,8 @@ namespace MiniHelldivers
         public void ReturnToMenu()
         {
             CancelDeployment();
+            LanPaused = false;
+            Lan?.Stop();
             hud.ResetPauseMenu();
             GameSettings.Save();
             DestroyWorldRoots();
@@ -541,7 +566,7 @@ namespace MiniHelldivers
 
         public HudController Hud
         {
-            get { return hud; }
+            get { return GameSettings.RemoteInput.HasValue ? null : hud; }
         }
 
         private void DestroyWorldRoots()

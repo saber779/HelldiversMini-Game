@@ -157,7 +157,9 @@ namespace MiniHelldivers
             turnBank=Mathf.Lerp(turnBank,Mathf.Clamp(-yawRate*.012f,giant ? -1.2f : -2.6f,giant ? 1.2f : 2.6f),1f-Mathf.Exp(-dt*7f));
             motionBlend = Mathf.Lerp(motionBlend, stunned ? 0f : Mathf.Clamp01(speed / (giant ? 3f : 2.8f)), 1f - Mathf.Exp(-dt * 10f));
             // Distance-based cadence stops foot cycling when a unit is stationary or obstructed.
+            bool groundBiter = kind == EnemyKind.Scavenger || kind == EnemyKind.Warrior;
             float strideLength = giant ? 2.2f : kind==EnemyKind.BroodCommander || kind==EnemyKind.HiveGuard ? 1.15f
+                : kind==EnemyKind.Scavenger ? .76f : kind==EnemyKind.Warrior ? 1.08f
                 : kind==EnemyKind.Hunter || kind==EnemyKind.Stalker ? .88f : organic ? .95f : 1.35f;
             gaitPhase += speed * dt / strideLength * Mathf.PI * 2f;
             wheelTravel += speed * dt / 0.215f * Mathf.Rad2Deg;
@@ -166,6 +168,11 @@ namespace MiniHelldivers
             shotKick = Mathf.MoveTowards(shotKick, 0f, dt * 6f);
             float windup = attackProgress >= 0f ? PoseMath.Envelope(attackProgress, 0.48f, 0.56f) : 0f;
             float strike = attackProgress >= 0f ? PoseMath.Envelope(Mathf.InverseLerp(0.48f, 1f, attackProgress), 0.22f, 0.38f) : 0f;
+            float brace = groundBiter && attackProgress >= 0f
+                ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .27f, attackProgress))
+                    * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.34f, .5f, attackProgress))) : 0f;
+            float catchWeight = groundBiter && attackProgress >= 0f
+                ? PoseMath.Envelope(Mathf.InverseLerp(.53f, .96f, attackProgress), .29f, .65f) : 0f;
             attackBlend = Mathf.Lerp(attackBlend, windup, 1f - Mathf.Exp(-dt * 18f));
             float suppressionTarget = suppressed && !stunned && attackProgress < 0f && callProgress < 0f ? 1f : 0f;
             suppressionWeight = Mathf.Lerp(suppressionWeight, suppressionTarget, 1f - Mathf.Exp(-dt * 11f));
@@ -175,13 +182,16 @@ namespace MiniHelldivers
             guardWeight = Mathf.SmoothDamp(guardWeight, guardTarget, ref guardVelocity, .14f, Mathf.Infinity, dt);
             float crouch = special == 1 ? 1f : special == 3 ? 0.45f : 0f;
             float pitch = organic ? -attackBlend * 9f + strike * 14f : attackBlend * -7f + strike * 11f;
+            pitch += brace * 11f + catchWeight * 6f;
             pitch += special == 2 ? (organic ? 12f : 7f) : -crouch * 7f;
             float inertiaPitch=stunned ? 0f : Mathf.Clamp(filteredAcceleration.z*.09f,-1.8f,1.8f);
             bodyPitch = Mathf.Lerp(bodyPitch, pitch + motionBlend * (organic ? 2f : 4f)+inertiaPitch, 1f - Mathf.Exp(-dt * 12f));
             bodyRoll = Mathf.Lerp(bodyRoll, (Mathf.Sin(gaitPhase) * (organic ? 1.3f : 2.2f)+turnBank) * motionBlend, 1f - Mathf.Exp(-dt * 12f));
             root.localRotation = Quaternion.Euler(bodyPitch, 0f, bodyRoll);
             BodyOffset = new Vector3(0f, Mathf.Sin(gaitPhase * 2f) * (organic ? 0.014f : 0.025f) * motionBlend
-                - crouch * (giant ? 0.12f : 0.065f) + (flying ? Mathf.Sin(idlePhase * 3f) * 0.05f : 0f), strike * (organic ? 0.075f : 0.025f));
+                - crouch * (giant ? 0.12f : 0.065f) + (flying ? Mathf.Sin(idlePhase * 3f) * 0.05f : 0f)
+                - brace * (kind == EnemyKind.Warrior ? .145f : .083f) - catchWeight * .045f,
+                strike * (organic ? 0.075f : 0.025f) - brace*.04f + catchWeight*.038f);
 
             if (UsesAuthoredAnimations)
             {
@@ -309,17 +319,27 @@ namespace MiniHelldivers
                 Vector3 heading = speed > 0.1f ? new Vector3(localVelocity.x, 0f, localVelocity.z).normalized : Vector3.forward;
                 Vector3 footPoint = leg.FootRest + heading * travel * stride;
                 footPoint.y += lift * (giant ? 0.18f : leg.Mechanical ? 0.1f : 0.075f) * motionBlend;
+                // Transfer weight onto the rear feet before the bite and bring
+                // the front pair back under the head during recovery.
+                bool front = leg.FootRest.z > .27f;
+                if (groundBiter && front)
+                {
+                    footPoint.z += catchWeight * (kind == EnemyKind.Warrior ? .15f : .095f);
+                    footPoint.y += strike * .055f;
+                }
                 Vector3 target = root.TransformPoint(footPoint);
-                bool stanceFoot = phase < stance || motionBlend < 0.03f;
+                bool stanceFoot = (phase < stance || motionBlend < 0.03f || brace > .22f)
+                    && !(groundBiter && front && strike > .32f);
                 if (groundFeet && !flying && stanceFoot)
                 {
                     if (!leg.Planted) { leg.Anchor = target; leg.Planted = true; }
                     Vector3 drift = leg.Anchor-target; drift.y = 0f;
-                    if (drift.sqrMagnitude > strideLength * strideLength) leg.Anchor = target;
+                    float reach = strideLength * (groundBiter ? .67f : 1f);
+                    if (drift.sqrMagnitude > reach * reach) leg.Anchor = target;
                     else { target.x = leg.Anchor.x; target.z = leg.Anchor.z; }
                 }
                 else leg.Planted = false;
-                if (groundFeet && !flying && terrain != null && phase < stance)
+                if (groundFeet && !flying && terrain != null && stanceFoot)
                 {
                     float height = MissionBuilder.GetSurfaceHeight(terrain, target.x, target.z);
                     int count = Physics.RaycastNonAlloc(target+Vector3.up*(giant ? 0.8f : 0.45f), Vector3.down,

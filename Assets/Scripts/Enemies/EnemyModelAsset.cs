@@ -66,7 +66,9 @@ namespace MiniHelldivers
             List<Renderer> near = new List<Renderer>(), far = new List<Renderer>();
             foreach (SkinnedMeshRenderer skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                skin.sharedMaterial = modelSurface != null ? modelSurface : (mechanical ? machineSurface : chitinSurface) ?? surface;
+                Material baseSurface = modelSurface != null ? modelSurface : (mechanical ? machineSurface : chitinSurface) ?? surface;
+                if (!mechanical) ApplyCuticle(skin, baseSurface, kind);
+                else skin.sharedMaterial = baseSurface;
                 Bounds bounds = skin.localBounds; bounds.Expand(bounds.size * 0.25f + Vector3.one * 0.4f);
                 skin.localBounds = bounds; skin.enabled = true;
                 skin.updateWhenOffscreen = false;
@@ -78,6 +80,46 @@ namespace MiniHelldivers
             lod.RecalculateBounds();
             rig.BindAuthoredAnimations(instance);
             return true;
+        }
+
+        private static Material fieldCuticle;
+        private static readonly Dictionary<EnemyKind, Material> cuticleVariants = new Dictionary<EnemyKind, Material>();
+        // The first FBX slot retains the original baked UV texture. Only the
+        // close mesh has a second slot for the shell edges and soft tissue.
+        internal static void ApplyCuticle(SkinnedMeshRenderer skin, Material body, EnemyKind kind = EnemyKind.Scavenger)
+        {
+            if (skin.sharedMesh.subMeshCount == 2)
+            {
+                if (fieldCuticle == null)
+                    fieldCuticle = DeploymentAssets.Load<Material>("Enemies/Roster/Surfaces/FieldCuticle/FieldCuticle");
+                skin.sharedMaterials = new[] { body, ResolveCuticle(kind) ?? body };
+            }
+            else skin.sharedMaterial = body;
+        }
+
+        private static Material ResolveCuticle(EnemyKind kind)
+        {
+            if (fieldCuticle == null || kind == EnemyKind.Scavenger || kind == EnemyKind.Warrior) return fieldCuticle;
+            if (cuticleVariants.TryGetValue(kind, out Material existing)) return existing;
+            Color tint;
+            float smoothness;
+            switch (kind)
+            {
+                case EnemyKind.Charger: tint = new Color(.73f, .64f, .53f); smoothness = .61f; break;
+                case EnemyKind.BileSpewer: tint = new Color(.69f, .88f, .38f); smoothness = .91f; break;
+                case EnemyKind.Titan: tint = new Color(.64f, .75f, .52f); smoothness = .68f; break;
+                case EnemyKind.HiveGuard: tint = new Color(.64f, .66f, .62f); smoothness = .57f; break;
+                case EnemyKind.BroodCommander: tint = new Color(.97f, .55f, .37f); smoothness = .71f; break;
+                case EnemyKind.Stalker: tint = new Color(.78f, .92f, .84f); smoothness = .63f; break;
+                case EnemyKind.Shrieker: tint = new Color(.83f, .70f, .65f); smoothness = .74f; break;
+                case EnemyKind.PheromoneCaller: tint = new Color(1f, .72f, .46f); smoothness = .88f; break;
+                default: tint = new Color(.99f, .91f, .76f); smoothness = .65f; break;
+            }
+            var material = new Material(fieldCuticle) { name = kind + " field cuticle" };
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Smoothness", smoothness);
+            cuticleVariants.Add(kind, material);
+            return material;
         }
     }
 }

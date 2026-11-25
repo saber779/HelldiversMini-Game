@@ -6,7 +6,7 @@ using Unity.Profiling;
 namespace MiniHelldivers
 {
     [DisallowMultipleComponent]
-    public sealed class EnemyController : MonoBehaviour
+    public sealed partial class EnemyController : MonoBehaviour
     {
         public static readonly List<EnemyController> Active = new List<EnemyController>();
         internal const float CorpseLifetime = 9f;
@@ -405,7 +405,8 @@ namespace MiniHelldivers
         private void UpdateBrain()
         {
             AnimationRig?.SetGuarding(false);
-            if (IsDead || target == null || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
+            if (LanReplica) { TickLanReplica(); return; }
+            if (IsDead || GameManager.Instance == null || GameManager.Instance.State != GameState.Playing)
             {
                 return;
             }
@@ -415,7 +416,7 @@ namespace MiniHelldivers
             {
                 return;
             }
-            PlayerController player = GameManager.Instance.Player;
+            PlayerController player = ResolveTarget();
             if (player == null || !player.IsAlive) return;
             visualVelocity = Vector3.zero;
             attackCooldown = Mathf.Max(0f, attackCooldown - Time.deltaTime);
@@ -1838,6 +1839,7 @@ namespace MiniHelldivers
             CombatAudio.Play(transform.parent, Faction == MissionFaction.Automatons
                 ? "enemy_death_metal" : "enemy_death_bug", Position, .65f, 2);
             IsDead = true;
+            if (!LanReplica) GameManager.Instance?.Lan.BroadcastEffect(3,GetInstanceID(),Position,hitDirection);
             Active.Remove(this);
             if (spawner != null && spawner.Combat != null)
             { spawner.Combat.ReleaseFire(this); spawner.Combat.ReleaseMelee(this); spawner.Combat.ReleaseManeuvers(this); }
@@ -1860,7 +1862,7 @@ namespace MiniHelldivers
             Destroy(gameObject, CorpseLifetime);
             if (spawner != null)
             {
-                spawner.NotifyEnemyKilled(this);
+                if (!LanReplica) spawner.NotifyEnemyKilled(this);
             }
 
             bool heavy = Kind == EnemyKind.Charger

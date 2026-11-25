@@ -21,7 +21,7 @@ namespace MiniHelldivers
         private readonly List<Piece> pieces=new List<Piece>(Capacity);
         private readonly List<Vector3> vertices=new List<Vector3>(4096),normals=new List<Vector3>(4096);
         private readonly List<Vector2> uv=new List<Vector2>(4096);
-        private readonly List<int> indices=new List<int>(12288);
+        private readonly List<List<int>> indices=new List<List<int>>(2);
         private readonly Dictionary<int,int> remap=new Dictionary<int,int>(4096);
         private int cursor;
         internal int SlotCount { get { return pieces.Count; } }
@@ -32,7 +32,7 @@ namespace MiniHelldivers
             return pool!=null?pool:mission.gameObject.AddComponent<EnemyPartDebris>();
         }
 
-        internal void Emit(SkinnedMeshRenderer skin,EnemyPartGeometry.Geometry geometry,int part,Material material,
+        internal void Emit(SkinnedMeshRenderer skin,EnemyPartGeometry.Geometry geometry,int part,Material[] materials,
             Vector3 point,Vector3 direction,bool metal)
         {
             Piece piece;
@@ -50,7 +50,9 @@ namespace MiniHelldivers
             Vector3 origin=skin.transform.TransformPoint(geometry.Source.bounds.center);
             Quaternion rotation=skin.transform.rotation;
             Matrix4x4 toLocal=Matrix4x4.TRS(origin,rotation,Vector3.one).inverse;
-            vertices.Clear(); normals.Clear(); uv.Clear(); indices.Clear(); remap.Clear();
+            vertices.Clear(); normals.Clear(); uv.Clear(); remap.Clear();
+            while(indices.Count<geometry.SlotCount) indices.Add(new List<int>(8192));
+            foreach(var slot in indices) slot.Clear();
             for(int triangle=0;triangle<geometry.TriangleParts.Length;triangle++)
             {
                 if(geometry.TriangleParts[triangle]!=part) continue;
@@ -71,12 +73,14 @@ namespace MiniHelldivers
                         vertices.Add(toLocal.MultiplyPoint3x4(world)); normals.Add(toLocal.MultiplyVector(worldNormal).normalized);
                         uv.Add(geometry.Uv.Length>original?geometry.Uv[original]:Vector2.zero);
                     }
-                    indices.Add(index);
+                    indices[geometry.TriangleSlots[triangle]].Add(index);
                 }
             }
             piece.Mesh.Clear(); piece.Mesh.SetVertices(vertices); piece.Mesh.SetNormals(normals); piece.Mesh.SetUVs(0,uv);
-            piece.Mesh.SetTriangles(indices,0); piece.Mesh.RecalculateBounds();
-            piece.Renderer.sharedMaterial=material;
+            piece.Mesh.subMeshCount=geometry.SlotCount;
+            for(int slot=0;slot<geometry.SlotCount;slot++) piece.Mesh.SetTriangles(indices[slot],slot,false);
+            piece.Mesh.RecalculateBounds();
+            piece.Renderer.sharedMaterials=materials;
             piece.Root.SetPositionAndRotation(origin,rotation); piece.Root.localScale=Vector3.one;
             piece.Root.gameObject.SetActive(true);
             piece.Velocity=direction.normalized*(metal?2.5f:1.8f)+Vector3.up*2.2f;

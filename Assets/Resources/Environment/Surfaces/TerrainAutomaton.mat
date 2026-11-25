@@ -70,6 +70,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Cutoff: 0.5
+    - _Industrial: 1
     - _Smoothness: 1
     m_Colors:
     - _BaseColor: {r: 0.84, g: 0.87, b: 0.9, a: 1}

@@ -63,6 +63,7 @@ namespace MiniHelldivers
         private float proneBlend;
         private float crouchBlendVelocity, proneBlendVelocity;
         private float lastDivePitch;
+        private float proneSurfaceOffset;
         private float throwGestureTimer;
         private float meleeGestureTimer;
         private bool throwAimActive;
@@ -254,7 +255,9 @@ namespace MiniHelldivers
             if (diving && diveDirection.sqrMagnitude > 0.01f)
                 diveHeading = Mathf.LerpAngle(diveHeading, Mathf.Atan2(diveDirection.x, diveDirection.z) * Mathf.Rad2Deg, poseSmoothing);
             float groundProne = proneBlend * 88f;
-            float bodyPitch = Mathf.Lerp(diveBlend * lastDivePitch, groundProne, proneBlend)
+            float impact = player != null && player.IsDiveLanding
+                ? PoseMath.Envelope(player.DiveLandingProgress, .17f, .72f) : 0f;
+            float bodyPitch = Mathf.Lerp(diveBlend * lastDivePitch + impact * 7f, groundProne, proneBlend)
                 + locomotion * Mathf.Lerp(3.5f, 9f, runBlend) * (1f - proneBlend) + landingCompression * 8f + inertiaLean.x * (1f - proneBlend);
             Vector3 surfaceNormal = footPlacement != null ? footPlacement.SupportNormal : Vector3.up;
             Vector3 localNormal = player != null ? player.transform.InverseTransformDirection(surfaceNormal) : surfaceNormal;
@@ -268,7 +271,7 @@ namespace MiniHelldivers
                     + (1f - Mathf.Cos(locomotionPhase * 2f)) * 0.013f * locomotion
                     - locomotion * Mathf.Lerp(.018f, .065f, runBlend)
                     + (footPlacement != null ? footPlacement.VisualOffset : 0f)
-                    - landingCompression * 0.105f - jumpPush * 0.045f - motionTransitions.Compression, 0f);
+                    - landingCompression * 0.105f - impact * .052f - jumpPush * 0.045f - motionTransitions.Compression, 0f);
             float stride = Mathf.Lerp(28f, 43f, runBlend);
             float leftPhase = Mathf.Repeat(locomotionPhase / (Mathf.PI * 2f), 1f);
             float rightPhase = Mathf.Repeat(leftPhase + 0.5f, 1f);
@@ -408,7 +411,8 @@ namespace MiniHelldivers
                     smoothedMovementDirection, yawDelta, verticalSpeed, player != null && player.IsDiveLanding,
                     player != null ? player.DiveLandingProgress : 0f, stance,
                     player != null && player.Weapon != null ? player.Weapon.CurrentType : WeaponType.PrimaryLiberator);
-            if (!meleeGesture) ConstrainHeldItem(twoHanded, aiming, aimPoint, locomotion, deltaTime);
+            FitProneToSurface(airborne, deltaTime);
+            if (!meleeGesture) ConstrainHeldItem(twoHanded, aiming, aimPoint, locomotion, deltaTime, impact);
             // Apply after the graph's hand pass and before smoothing, then solve
             // contacts again. This brace never changes the aim camera.
             if (chest != null && !airborne && !diving)
@@ -431,6 +435,8 @@ namespace MiniHelldivers
                 }
                 else footPlacement.Reset(deltaTime, true);
             }
+            if (!airborne && proneBlend > .45f && footPlacement != null)
+                footPlacement.FitProneBoots(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.45f, .82f, proneBlend)));
             if (!meleeGesture) FinalizeHandContacts(twoHanded, throwGestureTimer > 0f, deltaTime);
             if (!meleeGesture && player != null) AttachHeldItem(twoHanded, throwGestureTimer > 0f,
                 player.transform.rotation * heldRotation);
@@ -448,7 +454,24 @@ namespace MiniHelldivers
             }
         }
 
-        private void ConstrainHeldItem(bool gun, bool aiming, Vector3 aimPoint, float locomotion, float dt)
+        private void FitProneToSurface(bool airborne, float dt)
+        {
+            if (poseRoot == null || footPlacement == null || chest == null || hips == null) return;
+            float target = 0f;
+            if (!airborne && proneBlend > .18f && footPlacement.Ground(chest.position, out RaycastHit fore))
+            {
+                // Fit to the supporting surface, because the short capsule can
+                // be grounded before the imported chest has finished lowering.
+                target = fore.point.y + .23f - chest.position.y;
+                if (footPlacement.Ground(hips.position, out RaycastHit aft))
+                    target = Mathf.Max(target, aft.point.y + .125f - hips.position.y);
+                target = Mathf.Clamp(target, -.25f, .12f) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.18f, .78f, proneBlend));
+            }
+            proneSurfaceOffset = Mathf.Lerp(proneSurfaceOffset, target, 1f - Mathf.Exp(-dt * 15f));
+            poseRoot.position += Vector3.up * proneSurfaceOffset;
+        }
+
+        private void ConstrainHeldItem(bool gun, bool aiming, Vector3 aimPoint, float locomotion, float dt, float impact)
         {
             hasFinalHandTargets = false;
             if (chest == null || wristRight == null || weaponMount == null || player == null) return;
@@ -507,9 +530,11 @@ namespace MiniHelldivers
                 float carryMotion = locomotion * (1f - raisedWeaponBlend)
                     * (player.Weapon != null && player.Weapon.IsReloading ? .2f : 1f);
                 if(family==WeaponPoseFamily.Heavy)carryMotion*=.62f;
-                hand += right * Mathf.Sin(locomotionPhase) * Mathf.Lerp(.008f, .022f, runBlend) * carryMotion
-                    + up * Mathf.Sin(locomotionPhase * 2f) * Mathf.Lerp(.012f, .033f, runBlend) * carryMotion
-                    + forward * Mathf.Cos(locomotionPhase) * Mathf.Lerp(.018f, .042f, runBlend) * carryMotion;
+                float shoulderSwing = Mathf.Cos(locomotionPhase + .34f);
+                float stepCompression = 1f - Mathf.Cos(locomotionPhase * 2f);
+                hand += right * shoulderSwing * Mathf.Lerp(.007f, .017f, runBlend) * carryMotion
+                    - up * stepCompression * Mathf.Lerp(.006f, .013f, runBlend) * carryMotion
+                    + forward * shoulderSwing * Mathf.Lerp(.015f, .036f, runBlend) * carryMotion;
                 Vector3 inertia = motionTransitions.CarryOffset * (1f-raisedWeaponBlend) * (reload ? .25f : 1f);
                 hand += right*inertia.x + up*inertia.y + forward*inertia.z;
                 rotation *= Quaternion.Euler(Mathf.Sin(locomotionPhase) * 4f * carryMotion,
@@ -535,7 +560,7 @@ namespace MiniHelldivers
                 // the rifle across and ahead of the head, then lower it as the
                 // character braces and stands. Raising the source clip alone is
                 // insufficient because the final hand constraints own the pose.
-                float overhead = diveBlend * (1f - Mathf.SmoothStep(0f, 1f, diveRecovery));
+                float overhead = diveBlend * (1f - Mathf.SmoothStep(0f, 1f, diveRecovery)) * (1f - impact * .32f);
                 Vector3 overheadHand = chest.position + visualRoot.up * .35f
                     + visualRoot.right * .21f - visualRoot.forward * .04f;
                 Quaternion overheadRotation = Quaternion.LookRotation(

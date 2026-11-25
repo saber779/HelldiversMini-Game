@@ -151,6 +151,9 @@ namespace MiniHelldivers
             progress?.Invoke(.865f, "布置战场遗迹与阵营生态");
             foreach (object step in BattlefieldArt.BuildSteps(context, landingPoint)) yield return step;
 
+            foreach (object step in BattlefieldRouteArt.BuildSteps(context)) yield return step;
+            foreach (object step in IndustrialGroundArt.BuildFactoryApproaches(context)) yield return step;
+
             Physics.SyncTransforms();
             Vector3 playerSpawn = landingPoint.HasValue
                 ? FindSelectedLandingSpawn(
@@ -201,7 +204,8 @@ namespace MiniHelldivers
             foreach (object step in context.Expedition.PrepareSteps()) yield return step;
             spawner.Initialize(context, difficulty, true);
             progress?.Invoke(.94f, "准备巡逻与敌方据点");
-            foreach (object step in spawner.PreparePatrols()) yield return step;
+            if (!game.Lan.Client)
+                foreach (object step in spawner.PreparePatrols()) yield return step;
 
             for (int i = 0; i < context.Nests.Count; i++)
             {
@@ -210,7 +214,7 @@ namespace MiniHelldivers
 
             // InitialSpawn waits until gameplay begins so loading time cannot
             // advance reinforcements or expose a half-built mission to AI.
-            spawner.BeginPopulation();
+            if (!game.Lan.Client) spawner.BeginPopulation();
             progress?.Invoke(.99f, "部署就绪");
             yield return null;
         }
@@ -225,7 +229,13 @@ namespace MiniHelldivers
             foreach(object step in CreatePlayerSteps(context,loadout,spawn)) { }
             return context.Player;
         }
-        private static IEnumerable<object> CreatePlayerSteps(MissionContext context, WeaponLoadout loadout, Vector3 spawn)
+        internal static PlayerController CreateSquadPlayer(MissionContext context, WeaponLoadout loadout, Vector3 spawn)
+        {
+            PlayerController result = null;
+            foreach (object step in CreatePlayerSteps(context, loadout, spawn, true, player => result = player)) { }
+            return result;
+        }
+        private static IEnumerable<object> CreatePlayerSteps(MissionContext context, WeaponLoadout loadout, Vector3 spawn, bool squadmate = false, Action<PlayerController> created = null)
         {
             ShootingEffects.Get(context.Root);
             yield return null;
@@ -234,7 +244,7 @@ namespace MiniHelldivers
             CharacterController controller = playerObject.AddComponent<CharacterController>();
             PlayerController player = playerObject.AddComponent<PlayerController>();
             WeaponSystem weapon = playerObject.AddComponent<WeaponSystem>();
-            player.Initialize(context.Game, controller, weapon, spawn, loadout);
+            player.Initialize(context.Game, controller, weapon, spawn, loadout, squadmate);
             if(context.Game.State==GameState.Deploying)
             {
                 player.Camera.cullingMask=0;
@@ -245,7 +255,8 @@ namespace MiniHelldivers
             StratagemSystem stratagem = playerObject.AddComponent<StratagemSystem>();
             player.AttachStratagem(stratagem);
             stratagem.Initialize(player, context.Root, context.Terrain);
-            context.Player = player;
+            if (!squadmate) context.Player = player;
+            created?.Invoke(player);
         }
 
         private static Vector3 FindValidPlayerSpawn(
@@ -1167,7 +1178,7 @@ namespace MiniHelldivers
                 if (i % 4096 == 0) yield return null;
                 Vector3 point = vertices[i];
                 float distanceToBank = Mathf.Abs(point.x - RiverCenter(point.z)) - GetRiverHalfWidth(point.z);
-                float wet = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.2f, 2.2f, distanceToBank));
+                float wet = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.3f, 5.8f, distanceToBank));
                 float lakeRadius = Mathf.Sqrt(Mathf.Pow((point.x + 43f) / 19.1f, 2f)
                     + Mathf.Pow((point.z - 38f) / 14f, 2f));
                 wet = Mathf.Max(wet, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.98f, 1.12f, lakeRadius)));
@@ -1176,7 +1187,8 @@ namespace MiniHelldivers
                 BattlefieldRegions.SurfaceSample region = BattlefieldRegions.Sample(
                     robots ? MissionFaction.Automatons : MissionFaction.Terminids, point.x, point.z);
                 groundColors[i] = new Color(Mathf.Max(EnvironmentArt.WoodlandCover(point.x, point.z), region.Woodland), wet,
-                    Mathf.PerlinNoise(point.x * 0.19f + 57f, point.z * 0.19f + 13f), 1f);
+                    Mathf.PerlinNoise(point.x * 0.19f + 57f, point.z * 0.19f + 13f),
+                    BattlefieldRouteArt.Disturbance(point.x, point.z, robots));
                 regionalSurface.Add(new Vector4(region.Tint.r, region.Tint.g, region.Tint.b, region.Rock));
             }
 #if UNITY_EDITOR
@@ -1448,6 +1460,8 @@ namespace MiniHelldivers
                 + .045f * Mathf.Sin(angle * 5f - seed * 1.7f);
             return Mathf.Sqrt(u * u + v * v) / shoreline;
         }
+
+        internal static float EastRiverBank(float z) => RiverCenter(z) + GetRiverHalfWidth(z);
 
         internal static float ShoreMoisture(float x, float z)
         {
@@ -1736,16 +1750,16 @@ namespace MiniHelldivers
                 material,
                 TerrainSize * 0.5f + 12f,
                 68,
-                18f,
-                13f,
+                28f,
+                32f,
                 4101);
             BuildBackdropRing(
                 root,
                 material,
-                TerrainSize * 0.5f + 30f,
+                TerrainSize * 0.5f + 55f,
                 84,
-                28f,
-                17f,
+                49f,
+                49f,
                 7307);
         }
 

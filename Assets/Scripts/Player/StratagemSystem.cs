@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace MiniHelldivers
 {
-    public sealed class StratagemSystem : MonoBehaviour
+    public sealed partial class StratagemSystem : MonoBehaviour
     {
         public const string SequenceDisplay = "↑ → ↓ ↓ ↓";
         public const string SupplySequenceDisplay = "↓ ↓ ↑ ↑";
@@ -24,6 +24,7 @@ namespace MiniHelldivers
             get {return BuildSequenceDisplay(GetSequence(CurrentStratagem));}
         }
         public float CooldownRemaining { get; private set; }
+        internal EagleAirstrikeBeacon LanBeacon => activeBeacon;
         public float ActiveCountdown
         {
             get { return activeBeacon != null ? activeBeacon.Countdown : 0f; }
@@ -148,13 +149,18 @@ namespace MiniHelldivers
 
         private void Update()
         {
+            if (player == null || player.LanReplica) return;
+            using (player.OwnerInput()) TickStratagem();
+        }
+        private void TickStratagem()
+        {
             if (player == null || game == null || game.State != GameState.Playing || !player.IsAlive)
             {
                 return;
             }
 
             CooldownRemaining = Mathf.Max(0f, CooldownRemaining - Time.deltaTime);
-            if (game.FieldInterfaceOpen) return;
+            if (player.BlocksInput) return;
             if(player.IsHandThrowing) return;
             bool ctrlHeld = GameSettings.Held(GameAction.Stratagem);
 
@@ -252,6 +258,9 @@ namespace MiniHelldivers
 
         private static bool IsSequenceKeyDown(KeyCode expected)
         {
+            if (GameSettings.RemoteInput.HasValue)
+                return GameSettings.RemoteInput.Value.Direction(expected, expected == KeyCode.UpArrow ? GameAction.Forward
+                    : expected == KeyCode.DownArrow ? GameAction.Backward : expected == KeyCode.LeftArrow ? GameAction.Left : GameAction.Right);
             return Input.GetKeyDown(expected)
                 || Input.GetKeyDown(GetWasdEquivalent(expected));
         }
@@ -834,19 +843,21 @@ namespace MiniHelldivers
                 }
             }
 
-            PlayerController player = GameManager.Instance != null
-                ? GameManager.Instance.Player
-                : null;
-            if (player != null && player.IsAlive && !player.IsDiving)
+            var game = GameManager.Instance;
+            if (game != null)
             {
-                float distance = Vector3.Distance(player.transform.position + Vector3.up, transform.position);
-                if (distance < blastRadius * 0.52f)
-                {
-                    player.TakeDamage(Mathf.Lerp(blastRadius>12f ? 95f : 48f, 8f, distance / (blastRadius * 0.52f)));
-                }
+                game.Lan.BroadcastEffect(4,0,transform.position,new Vector3(Mathf.Clamp(blastRadius*.55f,.5f,8f),0f,0f));
+                if (game.Lan.Hosting) foreach (var player in game.Lan.Soldiers) DamagePlayer(player);
+                else DamagePlayer(game.Player);
             }
-
             Destroy(gameObject);
+        }
+        private void DamagePlayer(PlayerController player)
+        {
+            if (player == null || !player.IsAlive || player.IsDiving) return;
+            float distance = Vector3.Distance(player.transform.position + Vector3.up,transform.position);
+            float radius = blastRadius * .52f;
+            if (distance < radius) player.TakeDamage(Mathf.Lerp(blastRadius > 12f ? 95f : 48f,8f,distance/radius));
         }
     }
 

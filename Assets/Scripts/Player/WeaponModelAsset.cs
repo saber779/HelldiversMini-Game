@@ -38,7 +38,8 @@ namespace MiniHelldivers
                 if (part.name == "Magazine") magazine = part;
                 else if (part.name == "Bolt") bolt = part;
                 else if (part.name == "MuzzleAnchor") muzzle = part;
-                else if (part.name == "SupportGrip" && GameContent.GetWeaponSlot(type) != WeaponSlot.Secondary)
+                else if (part.name == "SupportGrip" && type != WeaponType.PrimaryLiberator
+                    && GameContent.GetWeaponSlot(type) != WeaponSlot.Secondary)
                 {
                     // Brace the rear left edge of the handguard. A centred grip
                     // put this avatar's aiming target 11 cm beyond arm reach.
