@@ -22,7 +22,7 @@ namespace MiniHelldivers
             var near=new List<Renderer>();var far=new List<Renderer>();
             foreach(Renderer renderer in model.GetComponentsInChildren<Renderer>())
             {
-                if(renderer.name=="WeaponBody")near.Add(renderer);
+                if(renderer.name=="WeaponBody" || renderer.name=="ShotCycle")near.Add(renderer);
                 else if(renderer.name=="WeaponBody_LOD1")far.Add(renderer);
                 else {near.Add(renderer);far.Add(renderer);}
             }
@@ -33,24 +33,32 @@ namespace MiniHelldivers
                 var lod=model.AddComponent<LODGroup>();
                 lod.SetLODs(new[]{new LOD(.08f,near.ToArray()),new LOD(.001f,far.ToArray())});lod.RecalculateBounds();
             }
+            Transform support = null, cycle = null;
+            bool pump = type == WeaponType.PrimaryPunisher || type == WeaponType.PrimarySlugger;
             foreach (Transform part in model.GetComponentsInChildren<Transform>())
             {
                 if (part.name == "Magazine") magazine = part;
                 else if (part.name == "Bolt") bolt = part;
                 else if (part.name == "MuzzleAnchor") muzzle = part;
-                else if (part.name == "SupportGrip" && type != WeaponType.PrimaryLiberator
-                    && GameContent.GetWeaponSlot(type) != WeaponSlot.Secondary)
-                {
-                    // Brace the rear left edge of the handguard. A centred grip
-                    // put this avatar's aiming target 11 cm beyond arm reach.
-                    part.position -= model.transform.TransformVector(Vector3.forward * .24f+Vector3.right*.065f);
-                }
+                else if (part.name == "ShotCycle") cycle = part;
+                else if (part.name == "SupportGrip") support = part;
+            }
+            if (support != null && type != WeaponType.PrimaryLiberator && GameContent.GetWeaponSlot(type) != WeaponSlot.Secondary)
+            {
+                // Put the support palm on the rear left edge of the handguard.
+                float rearward = pump && cycle != null ? .125f : .24f;
+                support.position -= model.transform.TransformVector(Vector3.forward * rearward + Vector3.right * .065f);
             }
             // FBX's top-level basis can retain a 90-degree conversion. Move the
             // animated attachments to an identity gameplay root so down/back reload
             // offsets use Unity Y/Z axes and the muzzle follows the weapon forward.
             if (magazine != null) magazine.SetParent(model.transform, true);
             if (bolt != null) bolt.SetParent(model.transform, true);
+            if (cycle != null)
+            {
+                cycle.SetParent(model.transform, true);
+                if (pump && support != null) support.SetParent(cycle, true);
+            }
             return true;
         }
     }

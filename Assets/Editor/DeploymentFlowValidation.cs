@@ -93,9 +93,10 @@ namespace MiniHelldivers.Editor
             Require(game.State==GameState.DeploymentMap,"Mission continuation skips landing map");
             game.OpenLoadoutMenu();Require(game.State==GameState.DeploymentMap,"No landing still permits loadout");
             HudController.DeploymentLayout(Canvas,out Rect map,out Rect info);
-            yield return Click(new Vector2(info.x+info.width*.24f,Canvas.y-32));
+            float landingButtons = HudController.DeploymentFooterTop(Canvas.y,map)+22f;
+            yield return Click(new Vector2(info.x+info.width*.24f,landingButtons));
             Require(game.HasSelectedLandingPoint,"Random landing button failed");Vector2 landing=game.SelectedLandingPoint;
-            yield return Click(new Vector2(info.center.x+info.width*.25f,Canvas.y-32));
+            yield return Click(new Vector2(info.center.x+info.width*.25f,landingButtons));
             Require(game.State==GameState.LoadoutMenu,"Landing continuation does not open loadout");
             var scroll=Field<Vector2[]>(game.Hud,"weaponScroll");
             float width=Mathf.Min(Canvas.x-40,1480),left=(Canvas.x-width)*.5f;
@@ -127,7 +128,7 @@ namespace MiniHelldivers.Editor
             Require(Field<Vector2>(game.Hud,"supportScroll").y>30,"Support list ignores wheel");
             yield return Click(new Vector2(left+60,Canvas.y-38));
             Require(game.State==GameState.DeploymentMap&&game.SelectedLandingPoint==landing,"Back loses landing / wrong step");
-            yield return Click(new Vector2(map.x+65,Canvas.y-32));
+            yield return Click(new Vector2(map.x+65,landingButtons));
             Require(game.State==GameState.MissionSelection&&game.SelectedMissionType==MissionType.DataRecovery,"Back loses selected task");
             game.BackToMainMenu();game.Hud.OpenSettings();Set(game.Hud,"settingsTab",3);yield return Capture("DisplaySettings");
             Require(game.Hud.HandlePauseEscape()&&game.State==GameState.MainMenu,"Settings Escape does not return to main menu");

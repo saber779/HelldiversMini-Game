@@ -120,7 +120,7 @@ namespace MiniHelldivers
 
         internal static IEnumerable<object> BuildMissionSteps(
             Transform root, DifficultySpec difficulty, WeaponLoadout loadout, MissionFaction faction,
-            GameManager game, Vector2? landingPoint, MissionContext context, Action<float, string> progress = null)
+            GameManager game, Vector2? landingPoint, MissionContext context, Action<float, string> progress = null, Vector2? sharedLanding = null)
         {
             context.Root = root; context.Game = game; context.Faction = faction;context.Type=game.SelectedMissionType;
             ConfigureEnvironment(faction);
@@ -149,7 +149,7 @@ namespace MiniHelldivers
             MissionOperation.Build(context,difficulty);
 
             progress?.Invoke(.865f, "布置战场遗迹与阵营生态");
-            foreach (object step in BattlefieldArt.BuildSteps(context, landingPoint)) yield return step;
+            foreach (object step in BattlefieldArt.BuildSteps(context, sharedLanding ?? landingPoint)) yield return step;
 
             foreach (object step in BattlefieldRouteArt.BuildSteps(context)) yield return step;
             foreach (object step in IndustrialGroundArt.BuildFactoryApproaches(context)) yield return step;
@@ -201,7 +201,9 @@ namespace MiniHelldivers
             context.Spawner = spawner;
             context.Mission = mission;
             mission.Initialize(context, difficulty);
-            foreach (object step in context.Expedition.PrepareSteps()) yield return step;
+            Vector3? expeditionAnchor = sharedLanding.HasValue
+                ? GetSurfacePoint(terrain,sharedLanding.Value.x,sharedLanding.Value.y,.45f) : (Vector3?)null;
+            foreach (object step in context.Expedition.PrepareSteps(expeditionAnchor)) yield return step;
             spawner.Initialize(context, difficulty, true);
             progress?.Invoke(.94f, "准备巡逻与敌方据点");
             if (!game.Lan.Client)
@@ -235,7 +237,8 @@ namespace MiniHelldivers
             foreach (object step in CreatePlayerSteps(context, loadout, spawn, true, player => result = player)) { }
             return result;
         }
-        private static IEnumerable<object> CreatePlayerSteps(MissionContext context, WeaponLoadout loadout, Vector3 spawn, bool squadmate = false, Action<PlayerController> created = null)
+        internal static IEnumerable<object> CreatePlayerSteps(MissionContext context, WeaponLoadout loadout, Vector3 spawn,
+            bool squadmate = false, Action<PlayerController> created = null, IEnumerable<StratagemType> supports = null, bool startInactive = false)
         {
             ShootingEffects.Get(context.Root);
             yield return null;
@@ -245,6 +248,7 @@ namespace MiniHelldivers
             PlayerController player = playerObject.AddComponent<PlayerController>();
             WeaponSystem weapon = playerObject.AddComponent<WeaponSystem>();
             player.Initialize(context.Game, controller, weapon, spawn, loadout, squadmate);
+            if (startInactive) playerObject.SetActive(false);
             if(context.Game.State==GameState.Deploying)
             {
                 player.Camera.cullingMask=0;
@@ -254,7 +258,7 @@ namespace MiniHelldivers
             foreach(object step in weapon.InitializeSteps(player)) yield return step;
             StratagemSystem stratagem = playerObject.AddComponent<StratagemSystem>();
             player.AttachStratagem(stratagem);
-            stratagem.Initialize(player, context.Root, context.Terrain);
+            stratagem.Initialize(player, context.Root, context.Terrain, supports);
             if (!squadmate) context.Player = player;
             created?.Invoke(player);
         }

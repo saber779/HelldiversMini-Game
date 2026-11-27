@@ -48,9 +48,9 @@ namespace MiniHelldivers
             context = mission; missionId = Guid.NewGuid().ToString("N"); random = new System.Random(mission.SharedMapSeed.HasValue ? mission.SharedMapSeed.Value ^ 0x157ab2 : missionId.GetHashCode());
             Routes = new ExpeditionRoutePlanner(mission);
         }
-        internal IEnumerable<object> PrepareSteps()
+        internal IEnumerable<object> PrepareSteps(Vector3? sharedLanding = null)
         {
-            Vector3 landing = context.Player.transform.position;
+            Vector3 landing = sharedLanding ?? context.Player.transform.position;
             for (int i = 0; i < context.Nests.Count; i++)
             {
                 var source = context.Nests[i]; Vector3 from = landing-source.Position; from.y = 0;

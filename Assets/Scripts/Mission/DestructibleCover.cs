@@ -22,7 +22,12 @@ namespace MiniHelldivers
         }
         private void OnEnable(){if(!Active.Contains(this))Active.Add(this);}
         private void OnDisable(){Active.Remove(this);}
-        public void TakeDamage(float damage,Vector3 point)
+        internal void ApplyLanBroken(bool effects)
+            => TakeDamage(Health + 1f,transform.position,effects);
+
+        public void TakeDamage(float damage,Vector3 point) => TakeDamage(damage,point,true);
+
+        private void TakeDamage(float damage,Vector3 point,bool effects)
         {
             if(IsDestroyed || damage<=0f)return;
             Health=Mathf.Max(0f,Health-damage);
@@ -31,9 +36,12 @@ namespace MiniHelldivers
             EnemySpawner spawner=GetComponentInParent<EnemySpawner>();
             spawner?.Combat?.ReportCoverDestroyed(body,bounds);
             BattlefieldArt.RemoveCover(site,prop);
-            CoverDebris.Emit(site.transform,bounds,prop.Model=="SandbagWall");
-            RuntimeEffects.Impact(point,Vector3.up,new Color(.46f,.4f,.3f));
-            CombatAudio.Play(site.transform,"impact_metal",bounds.center,.35f,1);
+            if(effects)
+            {
+                CoverDebris.Emit(site.transform,bounds,prop.Model=="SandbagWall");
+                RuntimeEffects.Impact(point,Vector3.up,new Color(.46f,.4f,.3f));
+                CombatAudio.Play(site.transform,"impact_metal",bounds.center,.35f,1);
+            }
             Active.Remove(this);
         }
         public static void DamageBlast(Transform missionRoot,Vector3 point,float radius,float damage)

@@ -68,6 +68,8 @@ namespace MiniHelldivers
             {
                 Material baseSurface = modelSurface != null ? modelSurface : (mechanical ? machineSurface : chitinSurface) ?? surface;
                 if (!mechanical) ApplyCuticle(skin, baseSurface, kind);
+                else if (skin.sharedMesh.subMeshCount == 2 && modelSurface != null)
+                    skin.sharedMaterials = new[] { baseSurface, machineSurface ?? surface ?? baseSurface };
                 else skin.sharedMaterial = baseSurface;
                 Bounds bounds = skin.localBounds; bounds.Expand(bounds.size * 0.25f + Vector3.one * 0.4f);
                 skin.localBounds = bounds; skin.enabled = true;

@@ -44,7 +44,7 @@ namespace MiniHelldivers.Editor
         private string folder;
         internal void Initialize(GameManager manager)
         {
-            game=manager; folder=Path.GetFullPath(Path.Combine(Application.dataPath,"..","Art","Weapons","Previews","Shooting"));
+            game=manager; folder=Environment.GetEnvironmentVariable("COMBAT_FINISH_PREVIEWS") ?? Path.GetFullPath(Path.Combine(Application.dataPath,"..","Art","Weapons","Previews","Shooting"));
             Directory.CreateDirectory(folder); StartCoroutine(Guard(Check()));
         }
         private IEnumerator Guard(IEnumerator check)
@@ -101,6 +101,7 @@ namespace MiniHelldivers.Editor
             EnemySpawner spawner=Object.FindObjectOfType<EnemySpawner>();spawner.StopAllCoroutines();spawner.enabled=false;
             foreach(EnemyController enemy in Object.FindObjectsOfType<EnemyController>()) Object.DestroyImmediate(enemy.gameObject);
             game.Player.enabled=false;game.Player.Weapon.enabled=false;game.Player.Stratagem.enabled=false;
+            ValidateRobotModels(spawner);
             ValidateFlights(spawner);
             // Keep the firing fixture away from random terrain and mission cover.
             CharacterController capsule=game.Player.GetComponent<CharacterController>();capsule.enabled=false;
@@ -126,6 +127,20 @@ namespace MiniHelldivers.Editor
                     lockTarget.enabled=false;Physics.SyncTransforms();
                     Require(ArsenalExpansion.LockTarget(aim.origin,aim.direction)==lockTarget,"Spear fixture has no unobstructed armoured target");
                 }
+                Transform bolt=weapon.BoltInteraction;
+                Require(weapon.RearGrip!=null && weapon.SupportGrip!=null && bolt!=null,"Missing weapon contact or action: "+type);
+                Transform attachment=game.Player.Avatar.RightHandAnchor;
+                Quaternion resting=weapon.RearGrip.rotation;
+                Vector3 seatedBolt=bolt.localPosition;
+                bool pump=type==WeaponType.PrimaryPunisher || type==WeaponType.PrimarySlugger;
+                bool slide=GameContent.GetWeaponSlot(type)==WeaponSlot.Secondary && type!=WeaponType.SecondarySenator;
+                Transform cycle=bolt.parent.Find("ShotCycle");
+                Require(!pump && !slide || cycle!=null,"Missing separate pump or slide mesh: "+type);
+                if(pump) Require(weapon.SupportGrip.parent==cycle,"The support hand target does not follow the pump: "+type);
+                Vector3 home=cycle!=null ? cycle.localPosition : Vector3.zero;
+                if(Environment.GetEnvironmentVariable("COMBAT_FINISH_PREVIEWS")!=null)
+                    RenderHeldWeapon(bolt.parent.gameObject,type);
+                float cycleTravel=0f;
                 int ammunition=weapon.MagazineAmmo;
                 typeof(WeaponSystem).GetMethod("Fire",Private).Invoke(weapon,null);
                 Require(weapon.MagazineAmmo==ammunition-1,"Weapon did not actually fire: "+type);
@@ -143,11 +158,35 @@ namespace MiniHelldivers.Editor
                     Require(count>0 && Vector3.Distance(particles[count-1].position,bolts[(int)type].position)<.08f,
                         "Brass is not ejected from the receiver");
                 }
+                typeof(PlayerController).GetMethod("UpdateVisualAnimation",Private).Invoke(game.Player,null);
+                typeof(WeaponSystem).GetMethod("LateUpdate",Private).Invoke(weapon,null);
+                Require(Quaternion.Angle(resting,weapon.RearGrip.rotation)>.25f,"No rig movement after live shot: "+type);
+                Require(Vector3.Distance(attachment.position,weapon.RearGrip.position)<.003f,"Firing pulled weapon off the hand: "+type);
+                float actionTravel=Vector3.Distance(bolt.localPosition,seatedBolt);
+                if(cycle!=null) cycleTravel=Vector3.Distance(cycle.localPosition,home);
                 yield return null;
-                if(type==WeaponType.PrimaryLiberator || type==WeaponType.TacticalMachineGun)
+                if(type==WeaponType.PrimaryLiberator || type==WeaponType.TacticalMachineGun
+                    || type==WeaponType.SecondaryVerdict || type==WeaponType.PrimaryPunisher)
                     CaptureShot(type.ToString(),flash,illumination);
-                // Real frames advance particles, pooled bullets and their lifespan.
-                for(int frame=0;frame<30;frame++) yield return null;
+                // Step the hand rig, action piece and pooled bullets for the whole recovery.
+                for(int frame=0;frame<38;frame++)
+                {
+                    typeof(PlayerController).GetMethod("UpdateVisualAnimation",Private).Invoke(game.Player,null);
+                    typeof(WeaponSystem).GetMethod("LateUpdate",Private).Invoke(weapon,null);
+                    actionTravel=Mathf.Max(actionTravel,Vector3.Distance(bolt.localPosition,seatedBolt));
+                    if(cycle!=null) cycleTravel=Mathf.Max(cycleTravel,Vector3.Distance(cycle.localPosition,home));
+                    yield return null;
+                }
+                if(type==WeaponType.PrimaryLiberator || type==WeaponType.SecondaryVerdict || type==WeaponType.PrimaryPunisher
+                    || type==WeaponType.PrimaryEruptor)
+                    Require(actionTravel>.015f,"The action part stayed static throughout firing: "+type);
+                if(ArsenalExpansion.IsEnergy(type) || ArsenalExpansion.IsRocket(type))
+                    Require(actionTravel<.002f,"A non-cycling weapon moved the action: "+type);
+                Require(Vector3.Distance(bolt.localPosition,seatedBolt)<.002f,"Action did not return home: "+type);
+                if(cycle!=null) Require(cycleTravel>.015f && Vector3.Distance(cycle.localPosition,home)<.002f,
+                    "Pump or slide did not complete a full cycle: "+type);
+                Require(weapon.SampleShotMotion().Pitch==0f && Quaternion.Angle(resting,weapon.RearGrip.rotation)<1.5f,
+                    "Recoil left a persistent pose offset: "+type);
                 if(lockTarget!=null)Object.DestroyImmediate(lockTarget.gameObject);
             }
             ShootingEffects ownerEffects=game.Player.transform.parent.GetComponent<ShootingEffects>();
@@ -155,10 +194,86 @@ namespace MiniHelldivers.Editor
             Require(ownerEffects.ActiveProjectiles==0,"Missed bullets survived range/lifetime");
             Require(GameObject.Find("Projectile Tracer")==null,"Player shooting retains the old full-distance bright line");
             int weaponCount=Enum.GetValues(typeof(WeaponType)).Length;
-            Debug.Log("SHOOTING_LIVE_PASS weapons="+weaponCount+" actualFrames="+(frames+weaponCount*91+180)+" flashes=FLAME_AND_LIGHT kinetic=TRAVEL beamArcFuel=DISTINCT pooledMissCleanup=PASS");
+            Debug.Log("COMBAT_SHOT_MOTION_PASS weapons="+weaponCount+" rigContact=PASS actionCycle=PASS returnToAim=PASS");
+            Debug.Log("SHOOTING_LIVE_PASS weapons="+weaponCount+" actualFrames="+(frames+weaponCount*99+180)+" flashes=FLAME_AND_LIGHT kinetic=TRAVEL beamArcFuel=DISTINCT pooledMissCleanup=PASS");
             game.ReturnToMenu();yield return null;yield return null;
             Require(ownerEffects==null,"Mission left shooting pools/materials alive");
             ShootingPresentationValidation.Finish(true,"SHOOTING_PRESENTATION_PASS");
+        }
+        private void ValidateRobotModels(EnemySpawner spawner)
+        {
+            int count=0;
+            foreach(EnemyKind kind in Enum.GetValues(typeof(EnemyKind)))
+            {
+                if(GameContent.GetEnemyFaction(kind)!=MissionFaction.Automatons) continue;
+                var enemy=EnemyController.Spawn(spawner.transform,new Vector3(1100f,35f,1100f),kind,1f,1f,spawner);
+                enemy.enabled=false;
+                var skins=enemy.GetComponentsInChildren<SkinnedMeshRenderer>();
+                var near=Array.Find(skins,r=>r.name.EndsWith("LOD0",StringComparison.Ordinal));
+                var far=Array.Find(skins,r=>r.name.EndsWith("LOD1",StringComparison.Ordinal));
+                Require(near!=null && far!=null && near.bones.Length>3 && far.bones.Length>3,"Missing skinned LOD: "+kind);
+                Require(near.sharedMaterials.Length==near.sharedMesh.subMeshCount && far.sharedMaterials.Length==far.sharedMesh.subMeshCount,
+                    "Incorrect robot material slots: "+kind);
+                Require(near.sharedMesh.triangles.Length>far.sharedMesh.triangles.Length,"Robot distant mesh not reduced: "+kind);
+                for(int i=0;i<20;i++) enemy.AnimationRig.Tick(Vector3.zero,1f/60f,false,false,-1,0,false,null,false);
+                RenderRobot(enemy.gameObject,near,kind);
+                Object.DestroyImmediate(enemy.gameObject);
+                count++;
+            }
+            Require(count==9,"Unexpected robot roster count: "+count);
+            Debug.Log("COMBAT_ROBOT_MODELS_PASS robots="+count+" weightedLod=PASS materials=PASS");
+        }
+        private void RenderRobot(GameObject subject,SkinnedMeshRenderer near,EnemyKind kind)
+        {
+            foreach(LODGroup lod in subject.GetComponentsInChildren<LODGroup>()) if(lod.enabled) lod.ForceLOD(0);
+            var mesh=new Mesh();near.BakeMesh(mesh);Bounds bounds=mesh.bounds;
+            Vector3 focal=near.transform.TransformPoint(bounds.center);
+            float radius=near.transform.TransformVector(bounds.extents).magnitude;
+            Object.DestroyImmediate(mesh);
+            RenderStudio(focal,radius,new Vector3(.76f,.34f,1.25f),"Robot_"+kind);
+        }
+        private void RenderHeldWeapon(GameObject weapon, WeaponType type)
+        {
+            foreach(LODGroup lod in weapon.GetComponentsInChildren<LODGroup>()) lod.ForceLOD(0);
+            Renderer[] meshes=weapon.GetComponentsInChildren<Renderer>();
+            Require(meshes.Length>=4,"Weapon did not load the near and distant meshes: "+type);
+            Bounds bounds=meshes[0].bounds;
+            foreach(Renderer mesh in meshes) if(!mesh.name.EndsWith("LOD1",StringComparison.Ordinal)) bounds.Encapsulate(mesh.bounds);
+            Vector3 view=weapon.transform.TransformDirection(new Vector3(1.2f,.44f,.28f));
+            var hidden=new System.Collections.Generic.List<Renderer>();
+            foreach(Renderer mesh in game.Player.GetComponentsInChildren<Renderer>())
+                if(mesh.enabled && !mesh.transform.IsChildOf(weapon.transform)) {mesh.enabled=false;hidden.Add(mesh);}
+            try {RenderStudio(bounds.center,bounds.extents.magnitude,view,"Weapon_"+type);}
+            finally
+            {
+                foreach(Renderer mesh in hidden) mesh.enabled=true;
+                foreach(LODGroup lod in weapon.GetComponentsInChildren<LODGroup>()) lod.ForceLOD(-1);
+            }
+        }
+        private void RenderStudio(Vector3 focal,float radius,Vector3 view,string label)
+        {
+            var key=new GameObject("Combat review light").AddComponent<Light>();
+            key.type=LightType.Directional;key.intensity=1.5f;key.transform.rotation=Quaternion.Euler(42f,-145f,0f);
+            var camera=new GameObject("Combat review camera").AddComponent<Camera>();
+            camera.gameObject.AddComponent<UniversalAdditionalCameraData>();camera.enabled=false;
+            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color(.085f,.102f,.12f);
+            camera.nearClipPlane=.025f;camera.farClipPlane=80f;camera.fieldOfView=36f;
+            camera.transform.position=focal+view.normalized*(radius*3.8f);
+            camera.transform.LookAt(focal);
+            var texture=RenderTexture.GetTemporary(720,600,24);var old=RenderTexture.active;
+            var image=new Texture2D(720,600,TextureFormat.RGB24,false);
+            try
+            {
+                camera.targetTexture=texture;camera.Render();RenderTexture.active=texture;
+                image.ReadPixels(new Rect(0,0,720,600),0,0);image.Apply();
+                File.WriteAllBytes(Path.Combine(folder,label+".png"),image.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture=null;RenderTexture.active=old;RenderTexture.ReleaseTemporary(texture);
+                Object.DestroyImmediate(image);
+                Object.DestroyImmediate(camera.gameObject);Object.DestroyImmediate(key.gameObject);
+            }
         }
         private void ValidateFlights(EnemySpawner spawner)
         {

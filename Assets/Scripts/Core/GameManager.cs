@@ -153,7 +153,7 @@ namespace MiniHelldivers
                 }
                 else if (State == GameState.DeploymentMap)
                 {
-                    OpenMissionSelection();
+                    if (Lan.Client) ShowLanLobby(); else OpenMissionSelection();
                 }
                 else if(State==GameState.MissionSelection)BackToMainMenu();
             }
@@ -163,6 +163,7 @@ namespace MiniHelldivers
         {
             if (Lan.Client || Lan.Connecting) return;
             if(State!=GameState.MainMenu && State!=GameState.DeploymentMap)return;
+            if (Lan.Hosting && !Lan.InMission) Lan.PublishPlan(null);
             State = GameState.MissionSelection;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -213,6 +214,8 @@ namespace MiniHelldivers
             {
                 HasSelectedLandingPoint = false;
             }
+            if (Lan.Hosting && State == GameState.MissionSelection) PublishLanPlan();
+            if (State == GameState.MissionSelection) hud.ResetDeploymentMenu();
             State = GameState.DeploymentMap;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -254,10 +257,12 @@ namespace MiniHelldivers
         public void ConfirmDeployment()
         {
             if (State != GameState.LoadoutMenu || !HasSelectedLandingPoint) return;
+            if (Lan.Client) { Lan.SubmitKit(SelectedLanKit()); return; }
             if (Lan.Hosting)
             {
                 if (Lan.Count < 2 && !Lan.AllowLateJoin) { hud.ShowBanner("独自部署前请开启中途加入，或等待队友入房。", 3f); return; }
-                Lan.StartDeployment(CreateLanDeployment());
+                if (Lan.PreparedCount < Lan.Count-1) { hud.ShowBanner("等待队友确认落点和配装。",3f); return; }
+                lanSeed = Lan.StartDeployment(SelectedLandingPoint);
             }
             StartMissionAsync(
                 SelectedDifficulty,
@@ -322,7 +327,7 @@ namespace MiniHelldivers
             if (!Lan.InMission && ReviewMapSeed.HasValue) context.SharedMapSeed = ReviewMapSeed;
 #endif
             var build = MissionBuilder.BuildMissionSteps(missionRoot, CurrentDifficulty, loadout, faction, this,
-                landingPoint, context, SetDeploymentProgress);
+                landingPoint, context, SetDeploymentProgress, Lan.InMission ? Lan.WorldLanding : null);
             if (Lan.InMission) build = WithMapSeed(build, lanSeed);
             foreach (object step in RunDeploymentSteps(build)) yield return step;
             missionContext = context; Player = context.Player; Mission = context.Mission;

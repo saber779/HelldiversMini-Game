@@ -14,7 +14,23 @@ namespace MiniHelldivers
         private int burstShots;
         private float mechanicalCycleTime=-1f;
         private WeaponType mechanicalCycleWeapon;
-        internal bool IsFiringRecently { get { return Time.time - lastShotTime < 0.28f; } }
+        private WeaponType lastPresentedShot;
+        internal bool IsFiringRecently => lastPresentedShot == currentType && !GrenadeEquipped && !IsReloading
+            && Time.time - lastShotTime < .28f;
+
+        private void RecordShotPresentation(WeaponType type)
+        {
+            lastPresentedShot = type;
+            lastShotTime = Time.time;
+        }
+
+        internal WeaponShotMotion SampleShotMotion()
+        {
+            if (lastPresentedShot != currentType || GrenadeEquipped || IsReloading || player == null
+                || !player.IsAlive || player.IsDiving || player.IsHandThrowing) return default;
+            return WeaponShotMotion.Sample(currentType, Time.time - lastShotTime, CurrentSpec.FireInterval,
+                player.IsAiming, player.Stance);
+        }
 
         public WeaponSpec CurrentSpec
         {
@@ -114,12 +130,14 @@ namespace MiniHelldivers
         private readonly Transform[] muzzlePoints = new Transform[WeaponCount];
         private readonly Transform[] magazineParts = new Transform[WeaponCount];
         private readonly Transform[] boltParts = new Transform[WeaponCount];
+        private readonly Transform[] shotCycleParts = new Transform[WeaponCount];
         private readonly Transform[] supportGrips = new Transform[WeaponCount];
         private readonly Transform[] rearGrips = new Transform[WeaponCount];
         private readonly Vector3[] baseLocalPositions = new Vector3[WeaponCount];
         private readonly Vector3[] baseLocalRotations = new Vector3[WeaponCount];
         private readonly Vector3[] magazineBasePositions = new Vector3[WeaponCount];
         private readonly Vector3[] boltBasePositions = new Vector3[WeaponCount];
+        private readonly Vector3[] shotCycleBasePositions = new Vector3[WeaponCount];
         private GameObject reloadHandMagazine;
         private readonly int[] magazines = new int[WeaponCount];
         private readonly int[] reserves = new int[WeaponCount];
@@ -166,21 +184,13 @@ namespace MiniHelldivers
 
             for (int i = 0; i < WeaponCount; i++)
             {
-                WeaponType type = (WeaponType)i;
-                WeaponSpec spec = GameContent.GetWeapon(type);
-                weaponModels[i] = BuildWeaponModel(type, spec);
+                WeaponSpec spec = GameContent.GetWeapon((WeaponType)i);
                 magazines[i] = spec.MagazineSize;
                 reserves[i] = spec.ReserveAmmo;
-                baseLocalPositions[i] = weaponModels[i].transform.localPosition;
-                baseLocalRotations[i] = weaponModels[i].transform.localEulerAngles;
-                if (magazineParts[i] != null)
-                {
-                    magazineBasePositions[i] = magazineParts[i].localPosition;
-                }
-                if (boltParts[i] != null)
-                {
-                    boltBasePositions[i] = boltParts[i].localPosition;
-                }
+            }
+            for (int slot = 0; slot < equippedTypes.Length; slot++)
+            {
+                EnsureWeaponModel(equippedTypes[slot]);
                 yield return null;
             }
 
@@ -192,6 +202,20 @@ namespace MiniHelldivers
             SelectedThrowable = ThrowableType.Stun;
             UpdateHeldThrowableVisual();
             SetWeapon(equippedTypes[0], true);
+        }
+
+        private void EnsureWeaponModel(WeaponType type)
+        {
+            int i = (int)type;
+            if (weaponModels[i] != null) return;
+            GameObject model = BuildWeaponModel(type,GameContent.GetWeapon(type));
+            weaponModels[i] = model;
+            baseLocalPositions[i] = model.transform.localPosition;
+            baseLocalRotations[i] = model.transform.localEulerAngles;
+            if (magazineParts[i] != null) magazineBasePositions[i] = magazineParts[i].localPosition;
+            if (boltParts[i] != null) boltBasePositions[i] = boltParts[i].localPosition;
+            if (shotCycleParts[i] != null) shotCycleBasePositions[i] = shotCycleParts[i].localPosition;
+            model.SetActive(false);
         }
 
         private void Update()
@@ -323,12 +347,23 @@ namespace MiniHelldivers
                 weaponParent.localRotation = Quaternion.identity;
                 return;
             }
+            ApplyShotAction();
             Vector3 target = player.GetAimTarget(CurrentSpec.Range + 30f);
             Vector3 direction = target - weaponParent.position;
             if (direction.sqrMagnitude > 0.05f)
             {
                 weaponParent.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
             }
+        }
+
+        internal void ApplyShotAction()
+        {
+            int index = (int)currentType;
+            Vector3 stroke = Vector3.back * SampleShotMotion().Action;
+            if (!IsReloading && boltParts[index] != null)
+                boltParts[index].localPosition = boltBasePositions[index] + stroke;
+            if (shotCycleParts[index] != null)
+                shotCycleParts[index].localPosition = shotCycleBasePositions[index] + stroke;
         }
 
         internal bool AdvanceCharge(bool held,float dt)
@@ -388,6 +423,7 @@ namespace MiniHelldivers
             RestoreCurrentWeaponPose();
             SetGrenadeAim(false);
             currentType = type;
+            EnsureWeaponModel(type);
             burstShots=0;mechanicalCycleTime=-1f;
             ChargeProgress=0f;
             HasGuidedLock=false;nextGuidedCheck=0;
@@ -397,7 +433,7 @@ namespace MiniHelldivers
 
             for (int i = 0; i < WeaponCount; i++)
             {
-                weaponModels[i].SetActive(i == (int)type);
+                if (weaponModels[i] != null) weaponModels[i].SetActive(i == (int)type);
             }
             if (grenadeModel != null)
             {
@@ -424,7 +460,7 @@ namespace MiniHelldivers
                 SetGrenadeAim(false);
                 for (int i = 0; i < WeaponCount; i++)
                 {
-                    weaponModels[i].SetActive(false);
+                    if (weaponModels[i] != null) weaponModels[i].SetActive(false);
                 }
                 if (grenadeModel != null)
                 {
@@ -435,7 +471,7 @@ namespace MiniHelldivers
 
             for (int i = 0; i < WeaponCount; i++)
             {
-                weaponModels[i].SetActive(i == (int)currentType);
+                if (weaponModels[i] != null) weaponModels[i].SetActive(i == (int)currentType);
             }
             if (grenadeModel != null)
             {
@@ -498,7 +534,7 @@ namespace MiniHelldivers
                 currentType==WeaponType.TacticalHeavyMachineGun || currentType==WeaponType.TacticalAntiMaterielRifle ? .8f : .66f,3,Random.Range(.97f,1.03f));
             LastProjectile = null;
             shotShakeStrength = 1f;
-            lastShotTime = Time.time;
+            RecordShotPresentation(currentType);
             EnemySpawner director = player.GetComponentInParent<EnemySpawner>();
             if (director != null) director.ReportGunfire(player.transform.position, CurrentSpec.Damage);
             nextFireTime = Time.time + CurrentSpec.FireInterval;
@@ -659,11 +695,11 @@ namespace MiniHelldivers
                 float t = Mathf.Clamp01(elapsed / duration);
                 ReloadProgress = t;
                 float dip = PoseMath.Envelope(t, 0.16f, 0.82f);
-                model.transform.localPosition = modelPosition
-                    + Vector3.down * dip * 0.16f
-                    + Vector3.back * dip * 0.08f;
-                model.transform.localRotation = modelRotation
-                    * Quaternion.Euler(10f * dip, -8f * dip, -18f * dip);
+                if (player.Avatar == null)
+                {
+                    model.transform.localPosition = modelPosition + Vector3.down * dip * .16f + Vector3.back * dip * .08f;
+                    model.transform.localRotation = modelRotation * Quaternion.Euler(10f * dip, -8f * dip, -18f * dip);
+                }
 
                 if (magazine != null)
                 {
@@ -764,6 +800,7 @@ namespace MiniHelldivers
             {
                 boltParts[index].localPosition = boltBasePositions[index];
             }
+            if (shotCycleParts[index] != null) shotCycleParts[index].localPosition = shotCycleBasePositions[index];
         }
 
         private void UpdateWeaponAnimation()
@@ -793,6 +830,8 @@ namespace MiniHelldivers
                 return;
             }
 
+            // The rig supplies both hand targets and the weapon motion together.
+            if (player.Avatar != null) return;
             int index = (int)currentType;
             float move = GameSettings.Held(GameAction.Forward) || GameSettings.Held(GameAction.Left)
                 || GameSettings.Held(GameAction.Backward) || GameSettings.Held(GameAction.Right)
@@ -853,7 +892,7 @@ namespace MiniHelldivers
             switchReadyTime = Time.time + 0.28f;
             for (int i = 0; i < WeaponCount; i++)
             {
-                weaponModels[i].SetActive(false);
+                if (weaponModels[i] != null) weaponModels[i].SetActive(false);
             }
             if (grenadeModel != null)
             {
@@ -1142,6 +1181,7 @@ namespace MiniHelldivers
                 {
                     if (part.name == "SupportGrip") supportGrips[index] = part;
                     if (part.name == "RearGrip") rearGrips[index] = part;
+                    if (part.name == "ShotCycle") shotCycleParts[index] = part;
                 }
                 return imported;
             }

@@ -28,12 +28,21 @@ namespace MiniHelldivers
     [Serializable] internal sealed class LanMessage
     {
         public string type, text, ticket;
-        public int version, id, count, layout, reason;
+        public int version, id, count, layout, prepared;
         public bool hasDeployment;
         public LanInput input;
         public LanDeployment deployment;
+        public LanKit kit;
         public LanWorld world;
         public LanEffect effect;
+    }
+    // Client frames never include a world snapshot. Keep the small-packet limit and avoid serializing empty world fields.
+    [Serializable] internal sealed class LanClientMessage
+    {
+        public string type, ticket;
+        public int version, layout;
+        public LanInput input;
+        public LanKit kit;
     }
     [Serializable] internal sealed class LanResumeRoom
     {
@@ -42,7 +51,11 @@ namespace MiniHelldivers
     }
     [Serializable] internal sealed class LanDeployment
     {
-        public int seed, difficulty, count, faction, mission;
+        public int seed, difficulty, faction, mission;
+        public Vector2 landing;
+    }
+    [Serializable] internal sealed class LanKit
+    {
         public Vector2 landing;
         public int primary, secondary, tactical;
         public int[] supports;
@@ -66,6 +79,7 @@ namespace MiniHelldivers
     [Serializable] internal struct LanSoldier
     {
         public int id, life, stance, weapon, ammo, reserve, grenade, grenades, stims, stratagem, sequenceIndex;
+        public int primary, secondary, tactical;
         public int flags;
         public Vector3 position, velocity;
         public float yaw, pitch, health, armor, stamina, reload, dive, oxygen, cooldown;

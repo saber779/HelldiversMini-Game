@@ -92,6 +92,10 @@ namespace MiniHelldivers
         internal float RaisedWeaponBlend { get { return raisedWeaponBlend; } }
         private Vector3 heldPosition;
         private Quaternion heldRotation;
+        private WeaponShotMotion shotMotion;
+        private Quaternion ShotGripRotation => player.transform.rotation * heldRotation * Quaternion.Euler(shotMotion.Pitch, 0f, 0f);
+        private Vector3 ShotGripPosition => player.transform.TransformPoint(heldPosition)
+            - (player.transform.rotation * heldRotation) * Vector3.forward * shotMotion.Travel;
         private bool holdingPoseInitialized;
         private Vector3 heldLeftTarget;
         private Vector3 heldLeftPosition;
@@ -412,9 +416,13 @@ namespace MiniHelldivers
                     player != null ? player.DiveLandingProgress : 0f, stance,
                     player != null && player.Weapon != null ? player.Weapon.CurrentType : WeaponType.PrimaryLiberator);
             FitProneToSurface(airborne, deltaTime);
+            shotMotion = twoHanded && !meleeGesture && throwGestureTimer <= 0f && player != null && player.Weapon != null
+                ? player.Weapon.SampleShotMotion() : default;
             if (!meleeGesture) ConstrainHeldItem(twoHanded, aiming, aimPoint, locomotion, deltaTime, impact);
             // Apply after the graph's hand pass and before smoothing, then solve
             // contacts again. This brace never changes the aim camera.
+            if (chest != null && shotMotion.Shoulder > 0f)
+                chest.localRotation *= Quaternion.Euler(-shotMotion.Shoulder, shotMotion.Shoulder * .38f, 0f);
             if (chest != null && !airborne && !diving)
                 chest.localRotation *= Quaternion.Euler(0f,motionTransitions.TorsoTwist*(1f-proneBlend)
                     * (aiming || reloadAction ? .3f : 1f),0f);
@@ -438,8 +446,7 @@ namespace MiniHelldivers
             if (!airborne && proneBlend > .45f && footPlacement != null)
                 footPlacement.FitProneBoots(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.45f, .82f, proneBlend)));
             if (!meleeGesture) FinalizeHandContacts(twoHanded, throwGestureTimer > 0f, deltaTime);
-            if (!meleeGesture && player != null) AttachHeldItem(twoHanded, throwGestureTimer > 0f,
-                player.transform.rotation * heldRotation);
+            if (!meleeGesture && player != null) AttachHeldItem(twoHanded, throwGestureTimer > 0f, ShotGripRotation);
             UpdateFingerGrip(twoHanded, aiming, deltaTime);
             UpdateSecondaryMotion(locomotion, running, deltaTime);
             // Blend the next frame from the pose that was actually rendered,
@@ -596,8 +603,8 @@ namespace MiniHelldivers
             float handSpeed = Mathf.Lerp(1.6f, 3.4f, diveBlend);
             heldPosition = Vector3.MoveTowards(heldPosition, Vector3.Lerp(heldPosition, localTarget, blend), dt * handSpeed);
             heldRotation = Quaternion.Slerp(heldRotation, localRotation, blend);
-            Quaternion worldRotation = player.transform.rotation * heldRotation;
-            SolveArmIk(armRight, elbowRight, wristRight, player.transform.TransformPoint(heldPosition));
+            Quaternion worldRotation = ShotGripRotation;
+            SolveArmIk(armRight, elbowRight, wristRight, ShotGripPosition);
             wristRight.rotation = worldRotation * Quaternion.Inverse(wristToAttachment);
             AttachHeldItem(gun, throwing, worldRotation);
             Vector3 leftTarget = gun && !throwing && player.Weapon != null && player.Weapon.SupportGrip != null
@@ -640,7 +647,7 @@ namespace MiniHelldivers
             {
                 Vector3 rightPole = armRight.position + ArmPole(1f);
                 Vector3 leftPole = armLeft.position + ArmPole(-1f);
-                actionAnimation.ApplyHands(player.transform.TransformPoint(heldPosition), wristRight.rotation,
+                actionAnimation.ApplyHands(ShotGripPosition, wristRight.rotation,
                     leftTarget, wristLeft.rotation, rightPole, leftPole);
                 // The rig evaluates in the same graph as the clip. Reattach after its final
                 // solve so the gun follows the actual wrist, including reach constraints.
@@ -654,8 +661,8 @@ namespace MiniHelldivers
         private void FinalizeHandContacts(bool gun, bool throwing, float dt)
         {
             if (!hasFinalHandTargets) return;
-            Quaternion rotation = player.transform.rotation * heldRotation;
-            SolveArmIk(armRight, elbowRight, wristRight, player.transform.TransformPoint(heldPosition));
+            Quaternion rotation = ShotGripRotation;
+            SolveArmIk(armRight, elbowRight, wristRight, ShotGripPosition);
             LimitFinalArm(armRight, elbowRight, ref finalArmRight, ref finalElbowRight, dt);
             wristRight.rotation = rotation * Quaternion.Inverse(wristToAttachment);
             AttachHeldItem(gun, throwing, rotation);
@@ -722,7 +729,8 @@ namespace MiniHelldivers
             foreach (FingerJoint finger in fingers)
             {
                 float angle = finger.Thumb ? 18f : finger.Segment == 1 ? 32f : finger.Segment == 2 ? 52f : 24f;
-                if (finger.Index && !finger.Left) angle *= aiming ? 0.65f : 0.4f;
+                if (finger.Index && !finger.Left)
+                    angle = angle * (aiming ? .65f : .4f) + shotMotion.Trigger * 13f;
                 if (finger.Left && !twoHanded) angle *= 0.35f;
                 if (finger.Left && reloading) angle *= Mathf.Lerp(.3f, .8f, PlayerMotionTransitions.MagazineGrip(progress));
                 Quaternion desired = finger.Rest * Quaternion.AngleAxis(angle, finger.Axis);

@@ -9,28 +9,56 @@ namespace MiniHelldivers
         internal bool LanPaused { get; private set; }
         private int lanSeed;
 
-        private LanDeployment CreateLanDeployment()
+        private void PublishLanPlan()
         {
-            lanSeed = System.Guid.NewGuid().GetHashCode();
-            return new LanDeployment { seed = lanSeed, count = Lan.Count, difficulty = SelectedDifficulty,
-                faction = (int)SelectedFaction, mission = (int)SelectedMissionType, landing = SelectedLandingPoint,
-                primary = (int)SelectedPrimary, secondary = (int)SelectedSecondary, tactical = (int)SelectedTactical,
-                supports = SelectedSupports.ConvertAll(type => (int)type).ToArray() };
+            Lan.PublishPlan(new LanDeployment { seed = System.Guid.NewGuid().GetHashCode(), difficulty = SelectedDifficulty,
+                faction = (int)SelectedFaction, mission = (int)SelectedMissionType });
         }
-        internal void StartLanClientDeployment(LanDeployment value)
+
+        private LanKit SelectedLanKit() => new LanKit { landing = SelectedLandingPoint,
+            primary = (int)SelectedPrimary, secondary = (int)SelectedSecondary, tactical = (int)SelectedTactical,
+            supports = SelectedSupports.ConvertAll(type => (int)type).ToArray() };
+
+        internal static bool ValidLanPlan(LanDeployment value) => value != null && value.difficulty >= 1 && value.difficulty <= 5
+            && System.Enum.IsDefined(typeof(MissionType), value.mission) && System.Enum.IsDefined(typeof(MissionFaction), value.faction);
+
+        internal static bool ValidLanKit(LanKit kit, LanDeployment plan)
         {
-            if (value.count < 1 || value.count > 4 || value.difficulty < 1 || value.difficulty > 5
-                || !System.Enum.IsDefined(typeof(MissionType), value.mission) || !System.Enum.IsDefined(typeof(MissionFaction), value.faction)
-                || !System.Enum.IsDefined(typeof(WeaponType), value.primary) || !System.Enum.IsDefined(typeof(WeaponType), value.secondary)
-                || !System.Enum.IsDefined(typeof(WeaponType), value.tactical) || value.supports?.Length > 8
-                || !(Mathf.Abs(value.landing.x) <= MissionBuilder.MapHalfExtent && Mathf.Abs(value.landing.y) <= MissionBuilder.MapHalfExtent))
-            { EndLanSession("房主的行动配置无效。"); return; }
+            if (kit == null || !ValidLanPlan(plan) || kit.supports?.Length > 4
+                || System.Array.IndexOf(GameContent.PrimaryWeapons,(WeaponType)kit.primary) < 0
+                || System.Array.IndexOf(GameContent.SecondaryWeapons,(WeaponType)kit.secondary) < 0
+                || System.Array.IndexOf(GameContent.TacticalWeapons,(WeaponType)kit.tactical) < 0
+                || !(Mathf.Abs(kit.landing.x) <= MissionBuilder.MapHalfExtent && Mathf.Abs(kit.landing.y) <= MissionBuilder.MapHalfExtent)) return false;
+            if (kit.supports != null) for (int i = 0; i < kit.supports.Length; i++)
+                if (System.Array.IndexOf(SupportCatalog.Offensive,(StratagemType)kit.supports[i]) < 0
+                    || System.Array.IndexOf(kit.supports,kit.supports[i]) != i) return false;
+            return MissionBuilder.IsValidLandingPoint(kit.landing,(MissionFaction)plan.faction,GameContent.GetDifficulty(plan.difficulty).ObjectiveCount);
+        }
+
+        internal void OpenLanPlan(LanDeployment plan, bool resetLanding)
+        {
+            if (resetLanding) HasSelectedLandingPoint = false;
+            SelectedDifficulty = plan.difficulty; SelectedFaction = (MissionFaction)plan.faction;
+            SelectedMissionType = (MissionType)plan.mission;
+            State = GameState.DeploymentMap;
+            hud.ResetDeploymentMenu();
+        }
+
+        internal void ShowLanLobby(bool keepBattlefield = false)
+        {
+            if (keepBattlefield && Player != null) Player.Camera.cullingMask = 0;
+            LanPaused = false; State = GameState.MainMenu;
+            hud.ResetPauseMenu(); hud.OpenLanMenu();
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+        }
+
+        internal void StartLanClientDeployment(LanDeployment value, LanKit kit)
+        {
             lanSeed = value.seed; SelectedMissionType = (MissionType)value.mission;
             SelectedSupports.Clear();
-            if (value.supports != null) foreach (int support in value.supports)
-                if (System.Enum.IsDefined(typeof(StratagemType), support)) SelectedSupports.Add((StratagemType)support);
-            StartMissionAsync(value.difficulty,(WeaponType)value.primary,(WeaponType)value.secondary,
-                (WeaponType)value.tactical,(MissionFaction)value.faction,value.landing);
+            if (kit.supports != null) foreach (int support in kit.supports) SelectedSupports.Add((StratagemType)support);
+            StartMissionAsync(value.difficulty,(WeaponType)kit.primary,(WeaponType)kit.secondary,
+                (WeaponType)kit.tactical,(MissionFaction)value.faction,kit.landing);
         }
         // Each iterator step owns its random stream; loading visuals and different frame rates
         // cannot consume world-generation random values between yields.

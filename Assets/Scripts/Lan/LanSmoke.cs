@@ -29,6 +29,7 @@ namespace MiniHelldivers
             bool host = args.Contains("-lanSmokeHost");
             yield return null;
             var game = GameManager.Instance;
+            if (!args.Contains("-lanSmokeLate")) game.Lan.TestRoomKey(port);
             if (args.Contains("-lanSmokeLate")) { yield return RunLate(game,args,port); yield break; }
             if (args.Contains("-lanSmokeSolo")) { yield return RunSolo(game); yield break; }
             if (host)
@@ -42,12 +43,17 @@ namespace MiniHelldivers
                 game.SelectedFaction = args.Contains("-lanBots") ? MissionFaction.Automatons : MissionFaction.Terminids;
                 game.OpenDeploymentMap();
                 if (!args.Contains("-lanArtStress") || !game.SetSelectedLandingPoint(new Vector2(124,181))) game.SelectRandomLandingPoint();
-                game.OpenLoadoutMenu(); game.ConfirmDeployment();
+                game.OpenLoadoutMenu();
+                game.ConfirmDeployment();
+                Check(game.State == GameState.LoadoutMenu,"host waits for independent guest confirmations");
+                yield return Until(() => game.Lan.PreparedCount == size-1,30f,"all guest loadouts are ready");
+                game.ConfirmDeployment();
             }
             else
             {
                 game.Lan.Join("127.0.0.1",port);
-                yield return Until(() => game.Lan.LocalId > 1,20f,"client joins");
+                yield return Until(() => game.State == GameState.DeploymentMap,25f,"host exposes the mission to guests");
+                ConfigureGuest(game);
             }
             yield return Until(() => game.State == GameState.Playing,155f,"mission start on both ends");
             yield return Until(() => game.Lan.Soldiers.Count == size,20f,"all soldiers replicated");
@@ -56,6 +62,10 @@ namespace MiniHelldivers
             {
                 var squad = game.Lan.Soldiers.Where(p=>p != game.Player).ToArray();
                 var positions = squad.Select(p=>p.transform.position).ToArray();
+                Check(squad.All(p=>p.Loadout.Primary == WeaponType.PrimaryDiligence
+                    && p.Loadout.Secondary == WeaponType.SecondarySenator && p.Loadout.Tactical == WeaponType.TacticalAutocannon
+                    && p.Stratagem.CurrentStratagem == StratagemType.Eagle500Kg)
+                    && game.Player.Loadout.Primary != squad[0].Loadout.Primary,"host honors each guest's chosen weapons and support");
                 game.PauseGame();
                 Check(game.LanPaused && Time.timeScale == 1f && game.State == GameState.Playing,"LAN menu must not pause mission");
                 yield return Until(() => squad.All(p=>p.Weapon.MagazineAmmo < p.Weapon.CurrentSpec.MagazineSize),18f,"client input fires on host");
@@ -85,7 +95,7 @@ namespace MiniHelldivers
                 int full = local.Weapon.CurrentSpec.MagazineSize;
                 var current = local.transform.position;
                 game.TestInput = () => Time.realtimeSinceStartup < start + 8f
-                    ? new LanInput { held = (1 << (int)GameAction.Forward) | (1 << (int)GameAction.Fire) } : default;
+                    ? new LanInput { held = (1 << (int)GameAction.Forward) | (1 << (int)GameAction.Fire), down = 1 << (int)GameAction.Fire } : default;
                 yield return Until(() => local.Weapon.MagazineAmmo < full,20f,"authoritative ammo replicated");
                 yield return Until(() => Vector3.Distance(current,local.transform.position) > 1f,12f,"authoritative movement replicated");
                 game.TestInput = null;
@@ -185,25 +195,31 @@ namespace MiniHelldivers
                 yield return Until(() => File.Exists(coordFile+".open"),80f,"fresh client was rejected while gate is closed");
                 lan.AllowLateJoin = true;
                 Debug.Log("LATE_GATE_OPEN");
-                yield return Until(() => lan.Count == 2,120f,"late join deploys a second soldier");
+                yield return Until(() => lan.TestSynced(2),120f,"late join deploys a second soldier");
                 var original = lan.Soldiers.Single(p => p != game.Player);
-                Check(lan.Soldiers.Count == 2 && Vector3.Distance(original.transform.position,game.Player.transform.position) < 35f
+                var picked = GuestLanding(game,original.LanId);
+                Check(Vector2.Distance(new Vector2(original.transform.position.x,original.transform.position.z),picked) < 3f
+                    && original.Loadout.Primary == WeaponType.PrimaryDiligence
+                    && original.Stratagem.CurrentStratagem == StratagemType.Eagle500Kg
                     && spawner.MaxAlive == SquadSpawnProfile.Budget(baseCap,SquadSpawnProfile.For(2).ActiveLimit)
-                    && game.Mission == mission,"reinforcement arrives nearby and subsequent spawns use the two-player tier");
+                    && game.Mission == mission,"independent landing, loadout and two-player spawn tier");
                 lan.AllowLateJoin = false;
                 yield return Until(() => original.Weapon.MagazineAmmo < original.Weapon.CurrentSpec.MagazineSize,28f,"new soldier can fire after synchronization");
+                original.TakeDamage(19f);
                 yield return Until(() => lan.TestOffline(original.LanId),30f,"socket drop detected on the host");
-                Check(lan.Count == 2 && lan.Soldiers.Contains(original),"disconnect reserves the existing soldier and spawn tier");
+                var parked = new LanSoldier(); original.CaptureLanState(ref parked);
+                original.TakeDamage(1000f);
+                Check(lan.Count == 2 && !original.gameObject.activeSelf && original.Health == parked.health,"disconnect reserves the untouched soldier and spawn tier");
                 Check(DestroyNest(),"host destroys a second nest while the client is offline");
                 yield return Until(() => lan.TestSynced(original.LanId),28f,"reconnect allowed with fresh joins disabled");
-                Check(lan.Soldiers.Contains(original) && lan.Soldiers.Count == 2,"reconnect reuses the original soldier, without a duplicate");
-                yield return Until(() => lan.TestOffline(original.LanId),45f,"host reserves the soldier when the client closes the game");
-                if (original.IsAlive) original.TakeDamage(1000f);
-                Check(!original.IsAlive,"the disconnected soldier can die before game restart");
+                Check(original.Health == parked.health && original.Weapon.MagazineAmmo == parked.ammo,"first reconnect preserves health and ammunition");
+                yield return Until(() => File.Exists(coordFile+".exited") && lan.TestOffline(original.LanId),45f,"host reserves the soldier when the client closes the game");
+                original.CaptureLanState(ref parked);
+                File.WriteAllText(coordFile+".soldier",JsonUtility.ToJson(parked));
                 Debug.Log("LATE_READY_FOR_RESTART");
                 yield return Until(() => lan.TestSynced(original.LanId),120f,"reopened game connected to the original seat");
-                yield return Until(() => original.IsAlive && original.LanLife > 0,16f,"dead reserve returns through normal redeployment");
-                Check(lan.Soldiers.Contains(original) && game.Mission == mission,"same soldier and mission survive restart");
+                Check(original.IsAlive && original.LanLife == parked.life && lan.Soldiers.Contains(original) && game.Mission == mission,
+                    "same living soldier and mission survive restart");
                 yield return Until(() => lan.Count == 1,30f,"confirmed abandon releases the seat");
                 Check(game.State == GameState.Playing && game.Mission == mission && spawner.MaxAlive == baseCap,"host keeps playing after teammate abandons");
             }
@@ -216,19 +232,33 @@ namespace MiniHelldivers
             {
                 int expected = int.Parse(File.ReadAllText(coordFile+".nests"));
                 lan.Join("127.0.0.1",port);
+                yield return Until(() => game.State == GameState.DeploymentMap,20f,"late guest receives the deployment map");
+                ConfigureGuest(game);
                 yield return Until(() => game.State == GameState.Playing,120f,"new player joins an in-progress match by IP");
                 var local = game.Player;
                 int id = lan.LocalId;
                 Check(id == 2 && lan.Count == 2 && LiveNests() == expected,"first snapshot carries prior nest destruction");
                 int full = local.Weapon.CurrentSpec.MagazineSize;
-                game.TestInput = () => new LanInput { held = 1 << (int)GameAction.Fire };
+                game.TestInput = () => new LanInput { held = 1 << (int)GameAction.Fire, down = 1 << (int)GameAction.Fire };
                 yield return Until(() => local.Weapon.MagazineAmmo < full,12f,"late join can fire and receives ammo updates");
                 game.TestInput = null;
+                yield return Until(() => local.Health < local.MaxHealth && local.IsAlive,12f,"guest receives partial damage");
                 lan.TestDisconnect(6f);
                 yield return Until(() => lan.Reconnecting,8f,"client detects the severed network connection");
                 yield return Until(() => !lan.Reconnecting && lan.Online && game.State == GameState.Playing,28f,"automatic reconnect returns to gameplay");
                 Check(id == lan.LocalId && local == game.Player && local.Weapon.MagazineAmmo < full && lan.HasSavedRoom
                     && LiveNests() == expected - 1,"reconnect keeps original slot, ammo and updates destruction missed offline");
+                var mission = game.Mission;
+                var layout = lan.MapLayout;
+                lan.Suspend();
+                Check(lan.Suspended && game.State == GameState.MainMenu && game.Player == local,"return to lobby retains loaded world");
+                float start = Time.realtimeSinceStartup;
+                lan.ResumeSavedRoom();
+                yield return Until(() => game.State == GameState.Playing && !lan.Reconnecting,10f,"return from lobby uses the loaded map");
+                Check(game.Player == local && game.Mission == mission && lan.MapLayout == layout && local.Health < local.MaxHealth
+                    && local.Weapon.MagazineAmmo < full,"warm resume preserves the injured soldier and ammo");
+                Debug.Log("LAN_REJOIN_WARM seconds="+(Time.realtimeSinceStartup-start).ToString("F2"));
+                File.WriteAllText(coordFile+".exited","true");
             }
             else if (role == "restart")
             {
@@ -238,7 +268,12 @@ namespace MiniHelldivers
                 yield return Until(() => !lan.Reconnecting && lan.Online && game.State == GameState.Playing,120f,"saved resume rebuilds the map and receives a world snapshot");
                 Check(lan.LocalId == 2 && lan.Count == 2 && LiveNests() == int.Parse(File.ReadAllText(coordFile+".nests"))-1,
                     "restart restores seat and existing progress");
-                yield return Until(() => game.Player.IsAlive && game.Player.LanLife > 0,16f,"restarted client receives normal redeployment");
+                var parked = JsonUtility.FromJson<LanSoldier>(File.ReadAllText(coordFile+".soldier"));
+                var restored = new LanSoldier(); game.Player.CaptureLanState(ref restored);
+                Check(parked.health > 0f && parked.health < game.Player.MaxHealth && restored.health == parked.health
+                    && restored.armor == parked.armor && restored.ammo == parked.ammo && restored.reserve == parked.reserve
+                    && restored.life == parked.life && restored.primary == parked.primary,
+                    "cold reconnect restores exact health, armor, ammo, reserve, life and selected weapon");
                 lan.RequestLeave();
                 yield return Until(() => game.State == GameState.MainMenu,8f,"abandon returns to the main menu");
                 Check(!lan.HasSavedRoom,"abandon clears saved reconnect credentials");
@@ -246,6 +281,22 @@ namespace MiniHelldivers
             else Check(false,"unknown scenario role " + role);
             Debug.Log("LAN_LATE_PASS role="+role);
             Application.Quit(0);
+        }
+
+        private static Vector2 GuestLanding(GameManager game,int id) => MissionBuilder.GetRandomValidLandingPoint(game.SelectedFaction,
+            GameContent.GetDifficulty(game.SelectedDifficulty).ObjectiveCount,7017+id);
+
+        private static void ConfigureGuest(GameManager game)
+        {
+            Check(game.SetSelectedLandingPoint(GuestLanding(game,game.Lan.LocalId)),"guest chooses a valid personal landing");
+            game.OpenLoadoutMenu();
+            Check(game.State == GameState.LoadoutMenu,"guest can enter the loadout menu");
+            game.SelectedPrimary = WeaponType.PrimaryDiligence;
+            game.SelectedSecondary = WeaponType.SecondarySenator;
+            game.SelectedTactical = WeaponType.TacticalAutocannon;
+            game.SelectedSupports.Clear(); game.SelectedSupports.Add(StratagemType.Eagle500Kg);
+            game.ConfirmDeployment();
+            Check(game.Lan.KitSubmitted && game.State == GameState.MainMenu,"guest submitted the kit; status="+game.Lan.Status);
         }
 
         private static int LiveNests() => NestObjective.Active.Count(n => n != null && n.gameObject.activeInHierarchy && !n.IsDestroyed);

@@ -9,10 +9,14 @@ namespace MiniHelldivers
         internal static void DeploymentLayout(Vector2 canvas, out Rect map, out Rect info)
         {
             float width = Mathf.Min(canvas.x - 40f, 1480f), left = (canvas.x - width) * .5f;
-            float mapSize = Mathf.Min(canvas.y - 176f, width - 336f, 820f);
-            map = new Rect(left, 112f, mapSize, mapSize);
-            info = new Rect(map.xMax + 20f, map.y, width - mapSize - 20f, map.height);
+            float totalWidth = Mathf.Min(width, Mathf.Min(canvas.y-178f,820f)+480f);
+            left = (canvas.x-totalWidth)*.5f;
+            float mapSize = Mathf.Min(canvas.y-178f,totalWidth-330f,820f);
+            map = new Rect(left,106f,mapSize,mapSize);
+            info = new Rect(map.xMax+18f,map.y,totalWidth-mapSize-18f,map.height);
         }
+
+        internal static float DeploymentFooterTop(float canvasHeight, Rect map) => Mathf.Min(canvasHeight-58f,map.yMax+16f);
 
         private void DrawDeploymentPresentation()
         {
@@ -24,7 +28,8 @@ namespace MiniHelldivers
             DrawRect(new Rect(0, 0, canvas.x, canvas.y), new Color(.016f, .025f, .029f, .99f));
             DeploymentLayout(canvas, out Rect map, out Rect info);
             DrawRect(new Rect(map.x, 25f, 4f, 57f), EquipmentGold);
-            GUI.Label(new Rect(map.x + 18f, 16f, map.width + info.width, 44f), "选择落地点", CachedStyle(200, titleStyle, fontSize: 32));
+            GUI.Label(new Rect(map.x+18f,16f,map.width+info.width-174f,46f),game.Lan.Online ? "选择个人落点" : "选择落地点",CachedStyle(200,titleStyle,fontSize:32));
+            GUI.Label(new Rect(info.xMax-150f,25f,150f,38f),"02 / 落点",CachedStyle(424,centerStyle,fontSize:16,color:EquipmentGold));
             GUI.Label(new Rect(map.x + 18f, 65f, map.width + info.width, 26f), GameContent.GetFactionName(game.SelectedFaction)
                 + "  ·  " + GameContent.GetDifficulty(game.SelectedDifficulty).Name + "  ·  " + MissionOperation.Name(game.SelectedMissionType), smallStyle);
             DrawTacticalMap(map, true, game.SelectedFaction, game.SelectedDifficulty);
@@ -49,7 +54,7 @@ namespace MiniHelldivers
             EquipmentPanel(info, false, EquipmentGold);
             float x = info.x + 20f, width = info.width - 40f;
             GUI.Label(new Rect(x, info.y + 16f, width, 26f), "部署简报", subtitleStyle);
-            GUI.Label(new Rect(x, info.y + 55f, width, 58f), "点击地图选择干燥平坦的地面。\n地图上方为北，蓝色区域为水域。", smallStyle);
+            GUI.Label(new Rect(x, info.y + 55f, width, 58f), game.Lan.Online ? "标记只为你选定落点。\n开战会部署到各自选定的位置。" : "点击地图选择干燥平坦的地面。\n地图上方为北，蓝色区域为水域。", smallStyle);
             DrawRect(new Rect(x, info.y + 124f, width, 1f), new Color(.2f, .3f, .32f));
             GUI.Label(new Rect(x, info.y + 140f, width, 24f), game.HasSelectedLandingPoint ? "● 落地点可部署" : "○ 等待选择落地点", CachedStyle(203, bodyStyle, fontSize: 18, color: EquipmentGold));
             if (game.HasSelectedLandingPoint)
@@ -63,16 +68,20 @@ namespace MiniHelldivers
             }
             GUI.Label(new Rect(x, info.y + 267f, width, 64f), "图例   L 落地点    E 撤离区\n橙 / 绿 据点    青色 行动目标", CachedStyle(205, smallStyle, fontSize: 13, color: EquipmentMuted));
             if (!string.IsNullOrEmpty(deploymentMapMessage))
-                GUI.Label(new Rect(x, info.yMax - 100f, width, 66f), deploymentMapMessage, CachedStyle(206, smallStyle, fontSize: 14, wordWrap: true, color: EquipmentGold));
-            float bottom = canvas.y - 50f;
+                GUI.Label(new Rect(x, info.yMax - 68f, width, 58f), deploymentMapMessage, CachedStyle(206, smallStyle, fontSize: 14, wordWrap: true, color: EquipmentGold));
+            float bottom = DeploymentFooterTop(canvas.y,map);
             GUIStyle regular = CachedStyle(207, buttonStyle, fontSize: 16, padding: stanceButtonPadding, alignment: TextAnchor.MiddleCenter);
             GUIStyle confirm = CachedStyle(208, selectedButtonStyle, fontSize: 16, padding: stanceButtonPadding, alignment: TextAnchor.MiddleCenter);
-            if (GUI.Button(new Rect(map.x, bottom, 156f, 36f), "← 返回任务选择", regular)) game.OpenMissionSelection();
-            if (GUI.Button(new Rect(info.x, bottom, (info.width - 12f) * .5f, 36f), "随机安全点", regular))
+            if (GUI.Button(new Rect(map.x,bottom,170f,44f),game.Lan.Client ? "← 返回联机大厅" : "← 返回任务选择",regular))
+            {
+                if (game.Lan.Client) game.ShowLanLobby(); else game.OpenMissionSelection();
+            }
+            if (GUI.Button(new Rect(info.x,bottom,(info.width-12f)*.5f,44f),"随机安全点",regular))
             { game.SelectRandomLandingPoint(); deploymentMapMessage = "已选择随机安全落地点"; }
-            GUI.enabled = game.HasSelectedLandingPoint;
-            if (GUI.Button(new Rect(info.center.x + 6f, bottom, (info.width - 12f) * .5f, 36f), "继续配装 →", confirm)) game.OpenLoadoutMenu();
-            GUI.enabled = true; GUI.matrix = matrix; GUI.backgroundColor = background;
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && game.HasSelectedLandingPoint;
+            if (GUI.Button(new Rect(info.center.x+6f,bottom,(info.width-12f)*.5f,44f),"继续配装 →",confirm)) game.OpenLoadoutMenu();
+            GUI.enabled = enabled; GUI.matrix = matrix; GUI.backgroundColor = background;
         }
 
         private void DrawMapTerrain(Rect rect, MissionFaction faction)

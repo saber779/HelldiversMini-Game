@@ -133,7 +133,7 @@ namespace MiniHelldivers
         public void Initialize(
             PlayerController owner,
             Transform missionRootTransform,
-            Terrain missionTerrain)
+            Terrain missionTerrain, IEnumerable<StratagemType> supports = null)
         {
             player = owner;
             game = GameManager.Instance;
@@ -141,7 +141,7 @@ namespace MiniHelldivers
             missionRoot = missionRootTransform;
             terrain = missionTerrain;
             tacticalSequence = GameContent.GetTacticalSequence(owner.Loadout.Tactical);
-            equippedSupports.Clear();equippedSupports.AddRange(game.SelectedSupports);
+            equippedSupports.Clear();equippedSupports.AddRange(supports ?? game.SelectedSupports);
             foreach(StratagemType type in SupportCatalog.Offensive) supportSequences[type]=SupportCatalog.Sequence(type);
             CurrentStratagem=equippedSupports.Count>0 ? equippedSupports[0] : StratagemType.SupplyPod;
             RefreshMatchingStratagems();

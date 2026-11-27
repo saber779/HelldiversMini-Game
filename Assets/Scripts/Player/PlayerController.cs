@@ -44,7 +44,7 @@ namespace MiniHelldivers
         public StratagemSystem Stratagem { get; private set; }
         public WeaponLoadout Loadout { get; private set; }
         public Transform WeaponMount { get; private set; }
-        public bool IsAlive { get { return Health > 0f; } }
+        public bool IsAlive { get { return Health > 0f && gameObject.activeInHierarchy; } }
         public bool IsRunning { get; private set; }
         public bool IsDiving { get; private set; }
         public bool IsDiveLanding { get; private set; }
@@ -246,7 +246,7 @@ namespace MiniHelldivers
 
         public void TakeDamage(float amount)
         {
-            if (LanReplica || !IsAlive || IsDiving)
+            if (LanReplica || !isActiveAndEnabled || !IsAlive || IsDiving)
             {
                 return;
             }
@@ -920,6 +920,8 @@ namespace MiniHelldivers
         {
             if (avatar != null)
             {
+                // Move the pump before solving the support hand, including replica poses.
+                Weapon?.ApplyShotAction();
                 Vector3 actualVelocity = controller != null && controller.enabled ? controller.velocity : horizontalVelocity;
                 float speed = new Vector2(actualVelocity.x, actualVelocity.z).magnitude / 7.2f;
                 bool twoHanded = Weapon != null

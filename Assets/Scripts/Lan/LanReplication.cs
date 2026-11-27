@@ -47,8 +47,12 @@ namespace MiniHelldivers
         internal void PublishResult() => SendWorld(true);
         private LanWorld CaptureWorld()
         {
-            var world = new LanWorld { count = Count, state = (int)game.State, players = new LanSoldier[soldiers.Count] };
-            for (int i = 0; i < soldiers.Count; i++) soldiers[i].CaptureLanState(ref world.players[i]);
+            var world = new LanWorld { count = Count, state = (int)game.State };
+            int active = 0;
+            foreach (var p in soldiers) if (p != null && p.gameObject.activeInHierarchy) active++;
+            world.players = new LanSoldier[active];
+            int index = 0;
+            foreach (var p in soldiers) if (p != null && p.gameObject.activeInHierarchy) p.CaptureLanState(ref world.players[index++]);
             var enemies = EnemyController.Active;
             world.enemies = new LanEnemy[enemies.Count];
             for (int i = 0; i < enemies.Count; i++)
@@ -100,12 +104,19 @@ namespace MiniHelldivers
             if (!ValidWorld(world)) return;
             remoteCount = Mathf.Clamp(world.count,1,4);
             visible.Clear();
+            int newSquadmates = catchUp ? 0 : 1;
+            var frameBudget = System.Diagnostics.Stopwatch.StartNew();
             foreach (LanSoldier s in world.players)
             {
                 if (s.id == LocalId) { context.Player.ApplyLanState(s); continue; }
                 if (s.id < 1 || s.id > 4 || !visible.Add(s.id)) continue;
                 if (!playerReplicas.TryGetValue(s.id,out var p))
-                { p = CreateSoldier(s.id,s.position,true); playerReplicas.Add(s.id,p); soldiers.Add(p); }
+                {
+                    if (newSquadmates-- <= 0) continue;
+                    p = MissionBuilder.CreateSquadPlayer(context,ToLoadout(s.primary,s.secondary,s.tactical),s.position);
+                    p.LanId = s.id; p.ConfigureLanReplica(false);
+                    playerReplicas.Add(s.id,p); soldiers.Add(p);
+                }
                 p.ApplyLanState(s);
             }
             stale.Clear(); foreach (int id in playerReplicas.Keys) if (!visible.Contains(id)) stale.Add(id);
@@ -114,14 +125,14 @@ namespace MiniHelldivers
 
             // Build a bounded number of rigs per update; prioritize combat close to the local camera.
             visible.Clear();
-            int nearBudget = 6, farBudget = 3;
+            int nearBudget = catchUp ? 0 : 2, farBudget = catchUp ? 0 : 1;
             foreach (LanEnemy state in world.enemies)
             {
                 if (state.id == 0 || !visible.Add(state.id)) continue;
                 if (!enemyReplicas.TryGetValue(state.id,out var enemy))
                 {
                     bool near = (state.position - context.Player.transform.position).sqrMagnitude < 80f*80f;
-                    if (near ? nearBudget-- <= 0 : farBudget-- <= 0) continue;
+                    if (frameBudget.Elapsed.TotalMilliseconds >= 4d || (near ? nearBudget-- <= 0 : farBudget-- <= 0)) continue;
                     if (!Enum.IsDefined(typeof(EnemyKind),state.kind)) continue;
                     enemy = EnemyController.Spawn(context.Root,state.position,(EnemyKind)state.kind,1f,1f,context.Spawner);
                     enemy.ConfigureLanReplica(); enemyReplicas.Add(state.id,enemy);
@@ -140,7 +151,7 @@ namespace MiniHelldivers
                 }
             if (world.brokenCover != null) foreach (int index in world.brokenCover)
                 if (index >= 0 && index < cover.Length && cover[index] != null && !cover[index].IsDestroyed)
-                    cover[index].TakeDamage(cover[index].Health + 1f,cover[index].transform.position);
+                    cover[index].ApplyLanBroken(!catchUp);
             UpdateWorldProps(world.objects);
             context.Mission.ApplyLanState(world);
             game.ApplyLanResult((GameState)world.state);

@@ -21,6 +21,7 @@ namespace MiniHelldivers
         internal void CaptureLanState(ref LanSoldier state)
         {
             state.id = LanId; state.life = LanLife; state.position = transform.position;
+            state.primary = (int)Loadout.Primary; state.secondary = (int)Loadout.Secondary; state.tactical = (int)Loadout.Tactical;
             state.yaw = transform.eulerAngles.y; state.pitch = pitch; state.stance = (int)Stance;
             state.velocity = controller.enabled ? controller.velocity : Vector3.zero;
             state.health = Health; state.armor = Armor; state.stamina = Stamina; state.stims = stimCharges;
@@ -97,7 +98,7 @@ namespace MiniHelldivers
                 heading = hit.point-origin;
             effects.BeamShot(origin,origin+heading,shotType);
             CombatAudio.Play(root,"weapon_"+shotType,origin,.62f,3);
-            lastShotTime = Time.time;
+            RecordShotPresentation(shotType);
             var handling = WeaponHandling.Get(shotType);
             if (!player.LanRemote) player.AddRecoil(GameContent.GetWeapon(shotType).Recoil * RecoilScale,handling.ReturnSpeed,handling.Lateral);
         }

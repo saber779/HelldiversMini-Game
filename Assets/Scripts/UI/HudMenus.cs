@@ -39,15 +39,19 @@ namespace MiniHelldivers
             DrawRect(new Rect(0, 0, canvasWidth, canvasHeight), new Color(.018f, .026f, .024f, .98f));
             float width = Mathf.Min(canvasWidth - 40f, 1480f), left = (canvasWidth - width) * .5f;
             DrawRect(new Rect(left, 24f, 4f, 58f), EquipmentGold);
-            GUI.Label(new Rect(left + 18f, 16f, width - 18f, 44f), "行动配置", CachedStyle(6, titleStyle, fontSize: 32));
+            GUI.Label(new Rect(left + 18f, 16f, width - 220f, 46f), game.Lan.Online ? "个人行动配装" : "行动配装",
+                CachedStyle(6, titleStyle, fontSize: 32));
+            GUI.Label(new Rect(left+width-200f,25f,200f,38f),game.Lan.Hosting
+                ? "队友已就绪：" + game.Lan.PreparedCount + " / " + (game.Lan.Count-1) : "03 / 配装",
+                CachedStyle(421,centerStyle,fontSize:16,color:EquipmentGold));
             GUI.Label(new Rect(left + 18f, 62f, width - 18f, 26f), GameContent.GetFactionName(game.SelectedFaction)
                 + " · " + GameContent.GetDifficulty(game.SelectedDifficulty).Name + " · " + MissionOperation.Name(game.SelectedMissionType)
-                + "     ① 任务  →  ② 落点  →  ③ 配装", smallStyle);
+                + (game.Lan.Online ? "    ·    武器和支援只应用于你自己的角色" : ""), smallStyle);
             float tabWidth = (width - 16f) / 3f;
             for (int i = 0; i < loadoutPages.Length; i++)
                 if (GUI.Button(new Rect(left + i * (tabWidth + 8f), 96f, tabWidth, 40f), loadoutPages[i],
                     CachedStyle(60 + i, loadoutPage == i ? selectedButtonStyle : buttonStyle,
-                        alignment: TextAnchor.MiddleCenter, fontSize: 18, color: loadoutPage == i ? new Color(1f,.78f,.2f) : new Color(.86f,.9f,.84f)))) loadoutPage = i;
+                        alignment: TextAnchor.MiddleCenter, padding: stanceButtonPadding, fontSize: 18, color: loadoutPage == i ? new Color(1f,.78f,.2f) : new Color(.86f,.9f,.84f)))) loadoutPage = i;
             Rect body = new Rect(left, 148f, width, Mathf.Max(220f, canvasHeight - 222f));
             GUI.BeginGroup(body);
             if (loadoutPage == 0) DrawBasicLoadout(body.size);
@@ -55,13 +59,20 @@ namespace MiniHelldivers
             else DrawSupportPage(body.size);
             GUI.EndGroup();
             float bottom = canvasHeight - 60f;
-            if (GUI.Button(new Rect(left, bottom, 130f, 42f), "← 返回落点", buttonStyle)) game.OpenDeploymentMap();
+            DrawRect(new Rect(left,bottom-8f,width,1f),new Color(.22f,.31f,.30f));
+            GUIStyle back = CachedStyle(422,buttonStyle,fontSize:16,padding:stanceButtonPadding,alignment:TextAnchor.MiddleCenter);
+            GUIStyle confirm = CachedStyle(423,selectedButtonStyle,fontSize:17,padding:stanceButtonPadding,alignment:TextAnchor.MiddleCenter);
+            if (GUI.Button(new Rect(left, bottom, 150f, 44f), "← 返回落点", back)) game.OpenDeploymentMap();
             string summary = "1  " + GameContent.GetWeapon(game.SelectedPrimary).Name + "   ·   2  "
                 + GameContent.GetWeapon(game.SelectedSecondary).Name + "\n3  "
                 + GameContent.GetWeapon(game.SelectedTactical).Name + "   ·   火力支援 " + game.SelectedSupports.Count + "/4";
-            if (width > 800f) GUI.Label(new Rect(left + 145f, bottom + 3f, width - 340f, 40f), summary, smallStyle);
-            if (GUI.Button(new Rect(left + width - 180f, bottom, 180f, 42f), "确认部署 →", selectedButtonStyle))
-                game.ConfirmDeployment();
+            GUI.Label(new Rect(left+166f,bottom+3f,width-390f,44f),summary,smallStyle);
+            bool enabled = GUI.enabled;
+            bool waiting = game.Lan.Hosting && game.Lan.PreparedCount < game.Lan.Count-1;
+            GUI.enabled = enabled && !waiting;
+            string launch = waiting ? "等待队友确认…" : game.Lan.Client ? "确认我的配装" : game.Lan.Hosting ? "确认并部署小队" : "确认部署";
+            if (GUI.Button(new Rect(left+width-210f,bottom,210f,44f),launch,confirm)) game.ConfirmDeployment();
+            GUI.enabled = enabled;
             GUI.matrix = savedMatrix; GUI.backgroundColor = savedBackground;
         }
 
@@ -118,15 +129,22 @@ namespace MiniHelldivers
                     + GameSettings.Hint(GameAction.Sprint) + " + " + GameSettings.Hint(GameAction.Forward) + " 起身。", bodyStyle);
                 if (GUI.Button(new Rect(24f, 182f, panel.width - 48f, 48f), "继续行动", buttonStyle)) game.ResumeGame();
                 if (GUI.Button(new Rect(24f, 246f, panel.width - 48f, 48f), "设置", buttonStyle)) { settingsOpen = true; pauseScroll = Vector2.zero; }
-                if (GUI.Button(new Rect(24f,310f,panel.width-48f,48f),game.Lan.InMission ? (game.Lan.Hosting ? "解散房间" : "放弃本局…") : "返回任务菜单",buttonStyle))
+                bool remote = game.Lan.Client && game.Lan.InMission;
+                if (GUI.Button(new Rect(24f,310f,panel.width-48f,48f),remote ? "返回联机大厅（保留状态）" : game.Lan.Hosting ? "解散房间" : "返回任务菜单",buttonStyle))
                 {
-                    if (game.Lan.Client && game.Lan.InMission) lanLeaveConfirmation = true;
-                    else game.ReturnToMenu();
+                    if (remote) game.Lan.Suspend(); else game.ReturnToMenu();
                 }
-                bool oldEnabled=GUI.enabled;
-                GUI.enabled=!game.Lan.Client && game.Mission!=null && game.Mission.Phase!=MissionPhase.ExtractionCode && game.Mission.Phase!=MissionPhase.ExtractionReady;
-                if(GUI.Button(new Rect(24f,374f,panel.width-48f,48f),"请求提前撤离…",buttonStyle))earlyExtractionConfirmation=true;
-                GUI.enabled=oldEnabled;
+                if (remote)
+                {
+                    if (GUI.Button(new Rect(24f,374f,panel.width-48f,48f),"永久放弃本局…",buttonStyle)) lanLeaveConfirmation = true;
+                }
+                else
+                {
+                    bool oldEnabled=GUI.enabled;
+                    GUI.enabled=oldEnabled && game.Mission!=null && game.Mission.Phase!=MissionPhase.ExtractionCode && game.Mission.Phase!=MissionPhase.ExtractionReady;
+                    if(GUI.Button(new Rect(24f,374f,panel.width-48f,48f),"请求提前撤离…",buttonStyle))earlyExtractionConfirmation=true;
+                    GUI.enabled=oldEnabled;
+                }
                 if (game.Lan.Hosting && GUI.Button(new Rect(24f,438f,panel.width-48f,48f),LateJoinLabel(),buttonStyle))
                     game.Lan.AllowLateJoin = !game.Lan.AllowLateJoin;
             }

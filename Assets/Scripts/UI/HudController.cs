@@ -318,16 +318,21 @@ namespace MiniHelldivers
             float left = (UiWidth - width) * 0.5f;
             float top = Mathf.Max(18f, UiHeight * 0.055f);
 
-            GUI.Label(new Rect(left, top, width, 58f), "MINI HELLDIVERS", titleStyle);
+            GUI.Label(new Rect(left, top, width - 326f, 58f), "MINI HELLDIVERS", titleStyle);
+            GUIStyle headerButton = CachedStyle(420,buttonStyle,fontSize:18,alignment:TextAnchor.MiddleCenter,padding:stanceButtonPadding);
+            GUI.backgroundColor = new Color(.16f,.26f,.23f);
+            if (GUI.Button(new Rect(left+width-310f,top+6f,182f,48f),
+                game.Lan.Hosting ? "联机房间 · " + game.Lan.Count + "/4" : "局域网联机",headerButton)) OpenLanMenu();
+            if (GUI.Button(new Rect(left+width-116f,top+6f,116f,48f),"设置",headerButton)) OpenSettings();
+            GUI.backgroundColor = Color.white;
             GUI.Label(
                 new Rect(left, top + 52f, width, 34f),
                 "第三人称战术射击原型  /  双派系高难度行动",
                 subtitleStyle);
 
-            float contentTop = top + 102f;
-            if (GUI.Button(new Rect(left + width - 200f,top + 67f,200f,32f),game.Lan.Hosting ? "局域网房间 · " + game.Lan.Count + "/4" : "局域网联机",buttonStyle)) lanMenu = true;
-            GUI.Label(new Rect(left,top+82f,width,18f),"资源仓库 · "+Archive.Materials.Summary,
-                CachedStyle(349,smallStyle,fontSize:12));
+            float contentTop = top + 118f;
+            GUI.Label(new Rect(left,top+85f,width,20f),"资源仓库 · "+Archive.Materials.Summary,
+                CachedStyle(349,smallStyle,fontSize:13));
             GUI.Label(
                 new Rect(left, contentTop, 280f, 36f),
                 "选择地图 / 战线",
@@ -345,7 +350,7 @@ namespace MiniHelldivers
                 "自动人机器人",
                 "制造机、步兵、狂暴者、重装者和步行机甲");
 
-            float difficultyTop = contentTop + 158f;
+            float difficultyTop = contentTop + 151f;
             GUI.Label(new Rect(left, difficultyTop, 220f, 28f), "选择难度 1 - 5", subtitleStyle);
 
             float cardGap = 8f;
@@ -381,7 +386,7 @@ namespace MiniHelldivers
                     CachedStyle(3, smallStyle, fontSize: 13));
             }
 
-            float controlsTop = difficultyTop + 174f;
+            float controlsTop = difficultyTop + 170f;
             GUI.Label(
                 new Rect(left, controlsTop, width - 310f, 70f),
                 "行动流程：选择任务 → 选择落地点 → 配装 → 确认部署。",
@@ -399,53 +404,154 @@ namespace MiniHelldivers
             GUI.backgroundColor = Color.white;
 
             GUI.backgroundColor=new Color(.15f,.22f,.17f);
-            if(GUI.Button(new Rect(left,controlsTop+78f,Mathf.Min(width,510f),44f),
-                "推荐试玩：边境清剿 · 虫族 · 预计 10–15 分钟",buttonStyle))game.SelectFrontierPreset();
+            if(GUI.Button(new Rect(left,controlsTop+35f,Mathf.Min(width-306f,510f),44f),
+                "推荐试玩：边境清剿 · 虫族 · 约 10–15 分钟",buttonStyle))game.SelectFrontierPreset();
             GUI.backgroundColor=Color.white;
-
-            if(GUI.Button(new Rect(left+width-180f,controlsTop+78f,180f,44f),"设置",buttonStyle))OpenSettings();
-
-            GUI.Label(
-                new Rect(left, UiHeight - 50f, width, 28f),
-                "本作为原创小型原型，不包含原作模型、贴图、音频或其他素材。",
-                smallStyle);
         }
 
-        private bool lanMenu;
-        private string lanHostAddress = "192.168.";
-        private string lanLocalAddresses;
+        internal void OpenLanMenu() { lanMenu = true; }
+        internal void ResetDeploymentMenu()
+        {
+            deploymentMapMessage = null; loadoutPage = 0;
+        }
+
+        private bool lanMenu, lanMoreAddressesOpen;
+        private string lanHostAddress = string.Empty;
+        private LanSession.HostAddress lanPrimaryAddress, lanVpnAddress;
+        private readonly List<LanSession.HostAddress> lanOtherAddresses = new List<LanSession.HostAddress>();
+        private Vector2 lanAddressScroll;
+        private string lanCopiedAddress;
+        private float lanCopyUntil;
+
+        private void RefreshLanAddresses()
+        {
+            lanPrimaryAddress = lanVpnAddress = null;
+            lanOtherAddresses.Clear();
+            lanAddressScroll = Vector2.zero;
+            foreach (var address in LanSession.Addresses())
+            {
+                if (address.IsVpn && lanVpnAddress == null) lanVpnAddress = address;
+                else if (!address.IsVpn && lanPrimaryAddress == null) lanPrimaryAddress = address;
+                else lanOtherAddresses.Add(address);
+            }
+        }
+
+        private void DrawLanAddress(Rect row, LanSession.HostAddress address, string label)
+        {
+            DrawRect(row, new Color(.10f,.14f,.12f,.85f));
+            GUI.Label(new Rect(row.x+8f,row.y+5f,150f,26f),address.Value,bodyStyle);
+            GUI.Label(new Rect(row.x+164f,row.y+6f,row.width-270f,25f),label,smallStyle);
+            bool copied = lanCopiedAddress == address.Value && Time.realtimeSinceStartup < lanCopyUntil;
+            if (GUI.Button(new Rect(row.xMax-92f,row.y,92f,row.height),copied ? "已复制" : "复制 IP",buttonStyle))
+            {
+                GUIUtility.systemCopyBuffer = address.Value;
+                lanCopiedAddress = address.Value;
+                lanCopyUntil = Time.realtimeSinceStartup + 2f;
+            }
+        }
         private void DrawLanRoom()
         {
             DrawRect(new Rect(0f,0f,UiWidth,UiHeight),new Color(.025f,.034f,.032f,.92f));
-            float width = Mathf.Min(UiWidth-36f,680f), left = (UiWidth-width)*.5f, top = Mathf.Max(18f,UiHeight*.19f);
+            const float width = 680f, rowHeight = 36f;
+            float left = (UiWidth-width)*.5f;
             var lan = game.Lan;
+            int rows = (lanPrimaryAddress != null ? 1 : 0) + (lanVpnAddress != null ? 1 : 0);
+            bool hasMore = lanOtherAddresses.Count > 0;
+            float moreHeight = hasMore && lanMoreAddressesOpen ? rowHeight*Mathf.Min(2,lanOtherAddresses.Count) : 0f;
+            float height = lan.Hosting ? 344f+rowHeight*Mathf.Max(1,rows)+(hasMore ? 34f : 0f)+moreHeight : 372f;
+            float top = Mathf.Max(18f,Mathf.Min(UiHeight*.19f,UiHeight-height-18f));
+            float exitY = top+334f;
             Color background = GUI.backgroundColor;
             GUI.backgroundColor = new Color(.20f,.28f,.24f);
             GUI.Label(new Rect(left,top,width,50f),"局域网行动",titleStyle);
-            GUI.Label(new Rect(left,top+65f,width,30f),lan.Status.Length > 0 ? lan.Status : "1–4 人 · 同一局域网 · IPv4 / TCP 47777",smallStyle);
+            GUI.Label(new Rect(left,top+58f,width,30f),lan.Status.Length > 0 ? lan.Status : "1–4 人 · IPv4 / TCP " + LanSession.Port,smallStyle);
             if (lan.Hosting)
             {
-                GUI.Label(new Rect(left,top+110f,width,30f),"小队：" + lan.Count + " / 4",subtitleStyle);
-                GUI.Label(new Rect(left,top+152f,width,32f),"房主地址：" + lanLocalAddresses,bodyStyle);
-                GUI.Label(new Rect(left,top+192f,width,29f),"新队友沿用房主配装；开启中途加入后，房主可以先出发。",smallStyle);
-                if (GUI.Button(new Rect(left,top+228f,width,38f),LateJoinLabel(),buttonStyle)) lan.AllowLateJoin = !lan.AllowLateJoin;
+                GUI.Label(new Rect(left,top+98f,width,30f),"小队：" + lan.Count + " / 4",subtitleStyle);
+                GUI.Label(new Rect(left,top+140f,width-100f,26f),"房主 IP · 队友只需要填写一个地址",bodyStyle);
+                if (GUI.Button(new Rect(left+width-92f,top+134f,92f,32f),"刷新",buttonStyle)) RefreshLanAddresses();
+                float y = top+172f;
+                if (lanPrimaryAddress != null)
+                {
+                    DrawLanAddress(new Rect(left,y,width,rowHeight-4f),lanPrimaryAddress,"同一路由器 · 推荐 · " + lanPrimaryAddress.Adapter);
+                    y += rowHeight;
+                }
+                if (lanVpnAddress != null)
+                {
+                    DrawLanAddress(new Rect(left,y,width,rowHeight-4f),lanVpnAddress,
+                        lanVpnAddress.IsRadmin ? "Radmin VPN · 需加入同一个虚拟网络" : "虚拟组网 · " + lanVpnAddress.Adapter);
+                    y += rowHeight;
+                }
+                if (lanPrimaryAddress == null && lanVpnAddress == null)
+                {
+                    GUI.Label(new Rect(left,y,width,30f),"未找到可用的 IPv4 地址。请连接网络，然后点刷新。",smallStyle);
+                    y += rowHeight;
+                }
+                if (hasMore)
+                {
+                    if (GUI.Button(new Rect(left,y,width,30f),lanMoreAddressesOpen ? "收起其他地址" : "其他地址（" + lanOtherAddresses.Count + "）",buttonStyle))
+                        lanMoreAddressesOpen = !lanMoreAddressesOpen;
+                    y += 34f;
+                    if (moreHeight > 0f)
+                    {
+                        float contentWidth = lanOtherAddresses.Count > 2 ? width-20f : width;
+                        lanAddressScroll = GUI.BeginScrollView(new Rect(left,y,width,moreHeight),lanAddressScroll,
+                            new Rect(0f,0f,contentWidth,lanOtherAddresses.Count*rowHeight));
+                        for (int i = 0; i < lanOtherAddresses.Count; i++)
+                        {
+                            var address = lanOtherAddresses[i];
+                            DrawLanAddress(new Rect(0f,i*rowHeight,contentWidth,rowHeight-4f),address,
+                                (address.IsVpn ? "虚拟组网 · " : "其他本地网卡 · ") + address.Adapter);
+                        }
+                        GUI.EndScrollView();
+                        y += moreHeight;
+                    }
+                }
+                GUI.Label(new Rect(left,y+8f,width,24f),"房主选择任务；每位队友独立选择落点、武器和火力支援。",smallStyle);
+                y += 38f;
+                if (GUI.Button(new Rect(left,y,width,38f),LateJoinLabel(),buttonStyle)) lan.AllowLateJoin = !lan.AllowLateJoin;
                 bool previous = GUI.enabled; GUI.enabled = previous && (lan.Count >= 2 || lan.AllowLateJoin);
-                if (GUI.Button(new Rect(left,top+278f,width,42f),"选择任务并部署",buttonStyle)) { lanMenu = false; game.OpenMissionSelection(); }
+                if (GUI.Button(new Rect(left,y+46f,width,42f),"选择任务并部署",buttonStyle)) { lanMenu = false; game.OpenMissionSelection(); }
                 GUI.enabled = previous;
+                exitY = y+96f;
+            }
+            else if (lan.Suspended)
+            {
+                GUI.Label(new Rect(left,top+124f,width,42f),"角色与装备由房主保留，可在本局结束前接回。",bodyStyle);
+                if (GUI.Button(new Rect(left,top+192f,width,48f),"返回上次对局",selectedButtonStyle)) lan.ResumeSavedRoom();
             }
             else if (lan.Client || lan.Connecting)
+            {
                 GUI.Label(new Rect(left,top+119f,width,40f),"小队：" + lan.Count + " / 4",subtitleStyle);
+                if (lan.HasPlan)
+                {
+                    GUI.Label(new Rect(left,top+165f,width,32f),"队友配装确认：" + lan.PreparedCount + " / " + (lan.Count-1),bodyStyle);
+                    if (GUI.Button(new Rect(left,top+208f,width,44f),lan.KitSubmitted ? "修改我的落点与配装" : "选择我的落点与配装",selectedButtonStyle))
+                        lan.EditKit();
+                }
+            }
             else
             {
                 if (GUI.Button(new Rect(left,top+105f,width,42f),"创建房间",buttonStyle))
-                { lan.Host(); lanLocalAddresses = LanSession.Addresses(); }
-                GUI.Label(new Rect(left,top+164f,width,26f),"加入房间 · 输入房主的 IPv4 地址",bodyStyle);
+                {
+                    lan.Host();
+                    if (lan.Hosting)
+                    {
+                        lanMoreAddressesOpen = false;
+                        lanCopiedAddress = null;
+                        RefreshLanAddresses();
+                    }
+                }
+                GUI.Label(new Rect(left,top+164f,width,26f),"加入房间 · 只填房主的一个 IPv4，例如 192.168.1.10",bodyStyle);
                 lanHostAddress = GUI.TextField(new Rect(left,top+198f,width-145f,38f),lanHostAddress,32);
                 if (GUI.Button(new Rect(left+width-134f,top+198f,134f,38f),"加入",buttonStyle)) lan.Join(lanHostAddress);
                 if (lan.HasSavedRoom && GUI.Button(new Rect(left,top+258f,width,38f),"返回上次对局",buttonStyle)) lan.ResumeSavedRoom();
             }
-            if (GUI.Button(new Rect(left,top+334f,width,38f),lan.Online || lan.Connecting ? "退出房间" : "返回主菜单",buttonStyle))
-            { lan.Stop(); lanMenu = false; }
+            if (GUI.Button(new Rect(left,exitY,width,38f),lan.Suspended ? "返回主菜单" : lan.Online || lan.Connecting ? "退出房间" : "返回主菜单",buttonStyle))
+            {
+                if (lan.Suspended) game.ReturnToMenu(); else lan.Stop();
+                lanMenu = false;
+            }
             GUI.backgroundColor = background;
         }
 
@@ -463,7 +569,7 @@ namespace MiniHelldivers
             {
                 GUI.Label(new Rect(left,top+60f,width,35f),lan.MayRetry ? lan.Status + " · 剩余 " + lan.RetrySeconds + " 秒" : "已联系到房主，正在同步战场",bodyStyle);
                 if (lan.MayRetry && GUI.Button(new Rect(left,top+110f,width,40f),"立即重试",buttonStyle)) lan.RetryNow();
-                if (GUI.Button(new Rect(left,top+162f,width,40f),"返回菜单（保留重连资格）",buttonStyle)) { lanMenu = true; game.ReturnToMenu(); }
+                if (GUI.Button(new Rect(left,top+162f,width,40f),"返回联机大厅",buttonStyle)) lan.Suspend();
             }
             GUI.backgroundColor = background;
         }
@@ -1556,8 +1662,10 @@ namespace MiniHelldivers
             if (game.Lan.Reconnecting && game.Lan.MayRetry)
                 GUI.Label(new Rect(left,top+130f,width,28f),game.Lan.Status + " · 剩余 " + game.Lan.RetrySeconds + " 秒",centerStyle);
             if (game.Lan.Client && GUI.Button(new Rect(left + (width-246f)*.5f,top+232f,246f,38f),"返回菜单（可稍后重连）",buttonStyle))
-            { lanMenu = true; game.ReturnToMenu(); }
+                game.Lan.Suspend();
             DrawBar(new Rect(left, top + 162f, width, 14f), game.DeploymentProgress, new Color(.5f, .83f, .62f));
+            if (game.Lan.Hosting && game.DeploymentProgress >= 1f)
+                GUI.Label(new Rect(left,top+230f,width,32f),"队友配装确认：" + game.Lan.PreparedCount + " / " + (game.Lan.Count-1),centerStyle);
             GUI.Label(new Rect(left, top + 194f, width, 32f), Mathf.RoundToInt(game.DeploymentProgress * 100f) + "%"
                 + (game.Lan.InMission && game.DeploymentProgress >= 1f ? " · 等待房主同步/小队就绪" : string.Empty), centerStyle);
         }
